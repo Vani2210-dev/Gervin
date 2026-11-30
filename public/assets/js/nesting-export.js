@@ -457,8 +457,8 @@ async function generateNestingWorkbook(orderData, suppliesData, filename, includ
 
 /**
  * Export two nesting files for an acrylic order:
- *  - Nesting      : items where BOTH height > 70 AND width > 70
- *  - Nesting Phào : items where height <= 70 OR width <= 70
+ *  - Nesting      : items where BOTH height >= 60 AND width >= 60
+ *  - Nesting Phào : items where height < 60 OR width < 60
  * 
  * @param {Object} customData - Optional order data object. Defaults to window.orderExportData.
  * @param {boolean} returnBlobs - If true, returns Array of { fileName, blob }. Defaults to false.
@@ -478,8 +478,8 @@ async function exportNestingFiles(customData = null, returnBlobs = false) {
 
     (orderData.supplies || []).forEach(supply => {
         const allItems = supply.items || [];
-        const nestItems = allItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 70 && (parseFloat(i.width) || 0) > 70);
-        const phaoItems = allItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) <= 70 || (parseFloat(i.width) || 0) <= 70));
+        const nestItems = allItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) >= 60 && (parseFloat(i.width) || 0) >= 60);
+        const phaoItems = allItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) < 60 || (parseFloat(i.width) || 0) < 60));
 
         if (nestItems.length) nestingSupplies.push({
             ...supply,
@@ -553,8 +553,8 @@ async function exportManufactureNestingFiles(moCode, ordersData) {
                 project_name: orderData.project_name || ''
             }));
 
-            const nestItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 70 && (parseFloat(i.width) || 0) > 70);
-            const phaoItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) <= 70 || (parseFloat(i.width) || 0) <= 70));
+            const nestItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) >= 60 && (parseFloat(i.width) || 0) >= 60);
+            const phaoItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) < 60 || (parseFloat(i.width) || 0) < 60));
 
             if (nestItems.length) nestingSupplies.push({
                 ...supply,
@@ -615,8 +615,8 @@ async function exportManufactureNestingFiles(moCode, ordersData) {
 
 /**
  * Xuất Nesting khi chọn nhiều đơn:
- *  - GỘP TOÀN BỘ tấm Nesting (> 70x70) của TẤT CẢ các đơn vào 1 file Nesting duy nhất (hoặc theo mã đơn nếu chỉ chọn 1 đơn)
- *  - GỘP TOÀN BỘ tấm phào (<= 70) của TẤT CẢ các đơn vào 1 file Nesting Phào duy nhất
+ *  - GỘP TOÀN BỘ tấm Nesting (>= 60x60) của TẤT CẢ các đơn vào 1 file Nesting duy nhất (hoặc theo mã đơn nếu chỉ chọn 1 đơn)
+ *  - GỘP TOÀN BỘ tấm phào (< 60) của TẤT CẢ các đơn vào 1 file Nesting Phào duy nhất
  *  - Sheet Kho DC tổng hợp toàn bộ các đơn
  *
  * @param {Array} ordersData - Danh sách data các đơn hàng
@@ -667,8 +667,8 @@ async function exportBulkNestingFiles(ordersData, returnBlobs = false) {
                 project_name: orderData.project_name || ''
             }));
 
-            const nestItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 70 && (parseFloat(i.width) || 0) > 70);
-            const phaoItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) <= 70 || (parseFloat(i.width) || 0) <= 70));
+            const nestItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) >= 60 && (parseFloat(i.width) || 0) >= 60);
+            const phaoItems = enrichedItems.filter(i => !isLaborItem(i) && (parseFloat(i.height) || 0) > 0 && (parseFloat(i.width) || 0) > 0 && ((parseFloat(i.height) || 0) < 60 || (parseFloat(i.width) || 0) < 60));
 
             if (nestItems.length > 0) {
                 allNestingSupplies.push({
@@ -719,7 +719,7 @@ async function exportBulkNestingFiles(ordersData, returnBlobs = false) {
     const finalNestingSupplies = groupSuppliesByMaterial(allNestingSupplies);
     const finalPhaoSupplies = groupSuppliesByMaterial(allPhaoSupplies);
 
-    // 1. Gộp TOÀN BỘ tấm Nesting chính (> 70x70) của TẤT CẢ các đơn vào 1 file Nesting duy nhất
+    // 1. Gộp TOÀN BỘ tấm Nesting chính (>= 60x60) của TẤT CẢ các đơn vào 1 file Nesting duy nhất
     if (finalNestingSupplies.length > 0) {
         const firstCust = validOrders.length === 1 ? getShortCustomerName(validOrders[0], validOrders[0].project_name) : 'Nhiều khách hàng';
         const dummyOrder = {
@@ -750,7 +750,7 @@ async function exportBulkNestingFiles(ordersData, returnBlobs = false) {
         }
     }
 
-    // 2. Gộp TOÀN BỘ tấm phào (<= 70) của TẤT CẢ các đơn vào 1 file Nesting Phào duy nhất
+    // 2. Gộp TOÀN BỘ tấm phào (< 60) của TẤT CẢ các đơn vào 1 file Nesting Phào duy nhất
     if (finalPhaoSupplies.length > 0) {
         const firstCust = validOrders.length === 1 ? getShortCustomerName(validOrders[0], validOrders[0].project_name) : 'Nhiều khách hàng';
         const dummyOrder = {
