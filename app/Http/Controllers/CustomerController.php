@@ -1246,7 +1246,7 @@ class CustomerController extends Controller
             'workshop_scale'      => 'nullable|string|max:255',
             'customer_proposal'   => 'nullable|string',
             'sale_proposal'       => 'nullable|string',
-            'initial_debt'        => 'nullable|numeric|min:0',
+            'initial_debt'        => 'nullable|numeric',
             'debt_limit'          => 'nullable|numeric|min:0',
             'policy'              => 'nullable|string',
             'is_retail'           => 'nullable|boolean',
@@ -1353,7 +1353,7 @@ class CustomerController extends Controller
             'workshop_scale'      => 'nullable|string|max:255',
             'customer_proposal'   => 'nullable|string',
             'sale_proposal'       => 'nullable|string',
-            'initial_debt'        => 'nullable|numeric|min:0',
+            'initial_debt'        => 'nullable|numeric',
             'debt_limit'          => 'nullable|numeric|min:0',
             'policy'              => 'nullable|string',
             'is_retail'           => 'nullable|boolean',
@@ -1428,7 +1428,12 @@ class CustomerController extends Controller
             $updateData['customer_code'] = trim($request->customer_code);
         }
 
+        $debtChanged = isset($updateData['debt']) && (float) $updateData['debt'] != (float) $customer->debt;
         $customer->update($updateData);
+
+        if ($debtChanged) {
+            \App\Services\CustomerDebtService::syncCustomerDailyDebts($customer);
+        }
 
         if ($user && ($user->can('assign customer') || $user->hasRole('Admin'))) {
             if ($request->has('user_ids')) {
@@ -1598,7 +1603,7 @@ class CustomerController extends Controller
             'phone'           => 'nullable|string|max:20',
             'address'         => 'nullable|string',
             'market_group_id' => 'nullable|exists:market_groups,id',
-            'debt'            => 'nullable|numeric|min:0',
+            'debt'            => 'nullable|numeric',
             'policy'          => 'nullable|string',
         ], [
             'name.required'        => 'Vui lòng nhập tên khách hàng.',

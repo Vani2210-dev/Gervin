@@ -674,7 +674,7 @@
                     <div class="grid grid-cols-2 gap-4 pt-1">
                         <div>
                             <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Công nợ ban đầu (₫)</label>
-                            <input type="number" name="initial_debt" min="0" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: 10000000" value="{{ old('initial_debt') }}">
+                            <input type="number" name="initial_debt" step="any" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: 10000000 (hoặc số âm nếu trả trước)" value="{{ old('initial_debt') }}">
                         </div>
                         <div>
                             <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Định mức công nợ (₫)</label>
@@ -898,7 +898,7 @@
                     <div class="grid grid-cols-2 gap-4 pt-1">
                         <div>
                             <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Công nợ ban đầu (₫)</label>
-                            <input type="number" id="edit_initial_debt" name="initial_debt" min="0" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: 10000000">
+                            <input type="number" id="edit_initial_debt" name="initial_debt" step="any" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: 10000000 (hoặc số âm nếu trả trước)">
                         </div>
                         <div>
                             <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Định mức công nợ (₫)</label>
