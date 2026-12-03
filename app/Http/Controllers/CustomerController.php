@@ -652,11 +652,58 @@ class CustomerController extends Controller
         $search = $request->input('search', '');
         $user = auth()->user();
 
+        // Unified Date Filter (đồng bộ với index)
+        $dateFilter = $this->getDateFilterParams($request);
+        $startDate  = $dateFilter['start_date'];
+        $endDate    = $dateFilter['end_date'];
+        $dateLabel  = $dateFilter['label'];
+        $dateMode   = $dateFilter['preset'];
+
         $query = Customer::query()->with(['marketGroup', 'users']);
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
             $query->whereIn('market_group_id', $userMarketGroupIds);
+        }
+
+        if ($request->filled('filter_market_group_id')) {
+            $query->where('market_group_id', $request->filter_market_group_id);
+        }
+
+        if ($startDate || $endDate) {
+            $query->where(function ($q) use ($startDate, $endDate) {
+                $q->whereHas('orders', function ($o) use ($startDate, $endDate) {
+                    if ($startDate) $o->where('order_date', '>=', $startDate . ' 00:00:00');
+                    if ($endDate) $o->where('order_date', '<=', $endDate . ' 23:59:59');
+                })->orWhereHas('customerPayments', function ($p) use ($startDate, $endDate) {
+                    if ($startDate) $p->where('payment_date', '>=', $startDate);
+                    if ($endDate) $p->where('payment_date', '<=', $endDate);
+                });
+            });
+        }
+
+        if ($request->filled('filter_customer_id')) {
+            $query->where('id', $request->filter_customer_id);
+        }
+
+        $debtLevel = $request->input('filter_debt_level');
+        if ($debtLevel) {
+            switch ($debtLevel) {
+                case '0-10':    $query->whereBetween('debt', [0, 10000000]); break;
+                case '10-30':   $query->whereBetween('debt', [10000000, 30000000]); break;
+                case '30-50':   $query->whereBetween('debt', [30000000, 50000000]); break;
+                case '50-100':  $query->whereBetween('debt', [50000000, 100000000]); break;
+                case '100-150': $query->whereBetween('debt', [100000000, 150000000]); break;
+                case '150+':    $query->where('debt', '>', 150000000); break;
+            }
+        }
+
+        if ($request->filled('filter_is_retail')) {
+            if ($request->filter_is_retail === '1' || $request->filter_is_retail === 'retail') {
+                $query->where('is_retail', true);
+            } elseif ($request->filter_is_retail === '0' || $request->filter_is_retail === 'agency') {
+                $query->where('is_retail', false);
+            }
         }
 
         if ($search) {
@@ -677,71 +724,131 @@ class CustomerController extends Controller
         if ($request->filled('filter_phone')) {
             $query->where('phone', 'like', '%' . $request->filter_phone . '%');
         }
-        if ($request->filled('filter_customer_id')) {
-            $query->where('id', $request->filter_customer_id);
-        }
-        if ($request->filled('filter_market_group_id')) {
-            $query->where('market_group_id', $request->filter_market_group_id);
-        }
         if ($request->filled('filter_user_id')) {
             $query->whereHas('users', function ($q) use ($request) {
                 $q->where('users.id', $request->filter_user_id);
             });
         }
 
-        $dateMode = $request->input('date_mode');
-        $dateVal = $request->input('date_val');
-        $startDate = null;
-        $endDate = null;
-        $dateLabel = 'Toàn thời gian';
-
-        if ($dateMode === 'day' && $dateVal) {
-            $startDate = $dateVal;
-            $endDate = $dateVal;
-            $dateLabel = 'Ngày ' . \Carbon\Carbon::parse($dateVal)->format('d/m/Y');
-        } elseif ($dateMode === 'month' && $dateVal) {
-            $cDate = \Carbon\Carbon::parse($dateVal . '-01');
-            $startDate = $cDate->copy()->startOfMonth()->toDateString();
-            $endDate = $cDate->copy()->endOfMonth()->toDateString();
-            $dateLabel = 'Tháng ' . $cDate->format('m/Y');
-        } elseif ($dateMode === 'year' && $dateVal) {
-            $startDate = $dateVal . '-01-01';
-            $endDate = $dateVal . '-12-31';
-            $dateLabel = 'Năm ' . $dateVal;
-        } elseif ($request->filled('filter_start_date') || $request->filled('filter_end_date')) {
-            $startDate = $request->filter_start_date;
-            $endDate = $request->filter_end_date;
-            $dateLabel = ($startDate ? 'Từ ' . \Carbon\Carbon::parse($startDate)->format('d/m/Y') : '') . ($endDate ? ' đến ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y') : '');
+        // Xác định tháng xét doanh thu Acrylic & chiết khấu tháng (đồng bộ với index)
+        $discountMonth = now()->format('Y-m');
+        if ($request->filled('discount_month')) {
+            $discountMonth = $request->input('discount_month');
+        } elseif ($dateMode === 'last_month') {
+            $discountMonth = now()->subMonth()->format('Y-m');
+        } elseif ($dateMode === 'this_month') {
+            $discountMonth = now()->format('Y-m');
+        } elseif ($startDate && $endDate) {
+            try {
+                $sYm = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eYm = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                if ($sYm === $eYm) {
+                    $discountMonth = $sYm;
+                }
+            } catch (\Throwable $e) {}
         }
 
-        $customers = $query->orderBy('name')->get();
+        $discountDate       = \Carbon\Carbon::parse($discountMonth . '-01');
+        $discountMonthLabel = $discountDate->format('m/Y');
+        $discountMonthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
+        $discountMonthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
+
+        $customers = $query->orderBy('id')->get();
+        $customerIds = $customers->pluck('id')->all();
+
+        // Batch-load đơn Acrylic mã GV cho toàn bộ danh sách xuất
+        $acrylicOrdersByCustomer = empty($customerIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $customerIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
+                ->with('supplies')
+                ->orderBy('order_date', 'asc')
+                ->get()
+                ->filter(function ($order) {
+                    return $order->hasGvSupplies();
+                })
+                ->groupBy('customer_id');
+
+        // Batch-load tổng thanh toán trong kỳ
+        $paidQuery = \App\Models\CustomerPayment::selectRaw('customer_id, SUM(amount) as total_paid')
+            ->whereIn('customer_id', empty($customerIds) ? [-1] : $customerIds);
+        if ($startDate) $paidQuery->where('payment_date', '>=', $startDate);
+        if ($endDate)   $paidQuery->where('payment_date', '<=', $endDate);
+        $paidByCustomer = $paidQuery->groupBy('customer_id')->pluck('total_paid', 'customer_id');
+
+        // Tính chiết khấu tháng và áp dụng bộ lọc trạng thái chiết khấu nếu có
+        $filterDiscountStatus = $request->input('filter_discount_status', '');
+        $exportRows = [];
+
+        foreach ($customers as $c) {
+            $calc = $c->calculateMonthlyDiscount($discountMonth, $acrylicOrdersByCustomer->get($c->id, collect()));
+
+            if ($filterDiscountStatus === 'eligible' && !(!$calc['is_applied'] && $calc['is_eligible'] && $calc['discount_amount'] > 0)) {
+                continue;
+            }
+            if ($filterDiscountStatus === 'applied' && !$calc['is_applied']) {
+                continue;
+            }
+            if ($filterDiscountStatus === 'has_policy' && !$calc['has_policy']) {
+                continue;
+            }
+
+            $exportRows[] = [
+                'customer' => $c,
+                'calc'     => $calc,
+                'paid'     => (float) ($paidByCustomer[$c->id] ?? 0),
+                'debt'     => (float) $c->total_debt,
+            ];
+        }
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Danh_sach_khach_hang');
 
+        $lastCol = 'T';
+
         // Banner Title
-        $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG & CÔNG NỢ');
-        $sheet->mergeCells('A1:L1');
-        $sheet->getStyle('A1')->getFont()->setSize(16)->setBold(true)->getColor()->setARGB('FF1E3A8A');
+        $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG, DOANH THU ACRYLIC, CHIẾT KHẤU & CÔNG NỢ');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $sheet->setCellValue('A2', 'Kỳ báo cáo: ' . $dateLabel . ' | Ngày xuất: ' . date('d/m/Y H:i'));
-        $sheet->mergeCells('A2:L2');
+        $sheet->setCellValue('A2', 'Kỳ thanh toán: ' . $dateLabel . ' | Tháng xét CK: ' . $discountMonthLabel . ' | Ngày xuất: ' . date('d/m/Y H:i'));
+        $sheet->mergeCells("A2:{$lastCol}2");
         $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
         $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $headers = [
-            'STT', 'Mã KH', 'Tên khách hàng', 'Số điện thoại', 'Địa chỉ',
-            'Nhóm thị trường', 'Nhân viên phụ trách', 'Trạng thái', 'Quy mô xưởng',
-            'Định mức nợ (₫)', 'Đã thu trong kỳ (₫)', 'Còn nợ hiện tại (₫)'
+            'STT',
+            'Mã KH',
+            'Tên khách hàng',
+            'Loại khách',
+            'Số điện thoại',
+            'Địa chỉ',
+            'Nhóm thị trường',
+            'Nhân viên phụ trách',
+            'Trạng thái',
+            'Chính sách KH',
+            'Quy mô xưởng',
+            'CK mặc định (%)',
+            'Số đơn Acrylic GV (T.' . $discountMonthLabel . ')',
+            'Doanh thu Acrylic (T.' . $discountMonthLabel . ') (₫)',
+            'Tỷ lệ CK tháng (%)',
+            'Chiết khấu tháng (T.' . $discountMonthLabel . ') (₫)',
+            'Trạng thái CK tháng',
+            'Định mức nợ (₫)',
+            'Đã thu trong kỳ (₫)',
+            'Còn nợ hiện tại (₫)',
         ];
-        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
         foreach ($headers as $idx => $h) {
             $sheet->setCellValue($cols[$idx] . '4', $h);
         }
 
-        $sheet->getStyle('A4:L4')->applyFromArray([
+        $sheet->getStyle("A4:{$lastCol}4")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
@@ -753,62 +860,102 @@ class CustomerController extends Controller
                 'startColor' => ['argb' => 'FF1E293B']
             ]
         ]);
-        $sheet->getRowDimension(4)->setRowHeight(28);
+        $sheet->getRowDimension(4)->setRowHeight(32);
 
         $row = 5;
-        $totalPaidSum = 0;
-        $totalDebtSum = 0;
+        $totalAcrylicCountSum   = 0;
+        $totalAcrylicRevenueSum = 0;
+        $totalDiscountAmountSum = 0;
+        $totalPaidSum           = 0;
+        $totalDebtSum           = 0;
 
-        foreach ($customers as $i => $c) {
-            $cPaymentQuery = $c->customerPayments();
-            if ($startDate) $cPaymentQuery->where('payment_date', '>=', $startDate);
-            if ($endDate)   $cPaymentQuery->where('payment_date', '<=', $endDate);
-            $paid = (float) $cPaymentQuery->sum('amount');
-            $debt = (float) $c->total_debt;
+        foreach ($exportRows as $i => $item) {
+            $c    = $item['customer'];
+            $calc = $item['calc'];
+            $paid = $item['paid'];
+            $debt = $item['debt'];
 
-            $totalPaidSum += $paid;
-            $totalDebtSum += $debt;
+            $fullAddress = implode(', ', array_filter([$c->address, $c->ward, $c->province]));
+
+            if ($calc['has_policy'] && $calc['is_policy_active']) {
+                if ($calc['is_applied']) {
+                    $discountStatusText = 'Đã chốt CK';
+                } elseif ($calc['is_eligible'] && $calc['discount_amount'] > 0) {
+                    $discountStatusText = 'Đủ ĐK - Chờ chốt';
+                } else {
+                    $discountStatusText = 'Chưa đạt mốc';
+                }
+            } elseif ($calc['has_policy'] && !$calc['is_policy_active']) {
+                $discountStatusText = 'Tạm dừng';
+            } else {
+                $discountStatusText = 'Chưa cài đặt';
+            }
+
+            $totalAcrylicCountSum   += (int) $calc['acrylic_count'];
+            $totalAcrylicRevenueSum += (float) $calc['acrylic_revenue'];
+            $totalDiscountAmountSum += (float) $calc['discount_amount'];
+            $totalPaidSum           += $paid;
+            $totalDebtSum           += $debt;
 
             $sheet->setCellValue('A' . $row, $i + 1);
             $sheet->setCellValue('B' . $row, $c->customer_code ?: '—');
             $sheet->setCellValue('C' . $row, $c->name);
-            $sheet->setCellValueExplicit('D' . $row, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('E' . $row, $c->address ?: '—');
-            $sheet->setCellValue('F' . $row, $c->marketGroup ? $c->marketGroup->name : 'Chưa phân nhóm');
-            $sheet->setCellValue('G' . $row, $c->users ? $c->users->pluck('name')->implode(', ') : '—');
-            $sheet->setCellValue('H' . $row, $c->status ?: '—');
-            $sheet->setCellValue('I' . $row, $c->workshop_scale ?: '—');
-            $sheet->setCellValue('J' . $row, (float) ($c->debt_limit ?? 0));
-            $sheet->setCellValue('K' . $row, $paid);
-            $sheet->setCellValue('L' . $row, $debt);
+            $sheet->setCellValue('D' . $row, $c->is_retail ? 'Khách lẻ' : 'Đại lý');
+            $sheet->setCellValueExplicit('E' . $row, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('F' . $row, $fullAddress ?: '—');
+            $sheet->setCellValue('G' . $row, $c->marketGroup ? $c->marketGroup->name : 'Chưa phân nhóm');
+            $sheet->setCellValue('H' . $row, $c->users && $c->users->count() ? $c->users->pluck('name')->implode(', ') : '—');
+            $sheet->setCellValue('I' . $row, $c->status ?: '—');
+            $sheet->setCellValue('J' . $row, $c->policy ?: '—');
+            $sheet->setCellValue('K' . $row, $c->workshop_scale ?: '—');
+            $sheet->setCellValue('L' . $row, (float) ($c->default_discount_percent ?? 0));
+            $sheet->setCellValue('M' . $row, (int) $calc['acrylic_count']);
+            $sheet->setCellValue('N' . $row, (float) $calc['acrylic_revenue']);
+            $sheet->setCellValue('O' . $row, (float) $calc['discount_percent']);
+            $sheet->setCellValue('P' . $row, (float) $calc['discount_amount']);
+            $sheet->setCellValue('Q' . $row, $discountStatusText);
+            $sheet->setCellValue('R' . $row, (float) ($c->debt_limit ?? 0));
+            $sheet->setCellValue('S' . $row, $paid);
+            $sheet->setCellValue('T' . $row, $debt);
 
             $row++;
         }
 
         // Summary row
-        $sheet->setCellValue('A' . $row, 'TỔNG CỘNG (' . count($customers) . ' khách hàng):');
-        $sheet->mergeCells("A{$row}:I{$row}");
-        $sheet->setCellValue('J' . $row, '');
-        $sheet->setCellValue('K' . $row, $totalPaidSum);
-        $sheet->setCellValue('L' . $row, $totalDebtSum);
+        $sheet->setCellValue('A' . $row, 'TỔNG CỘNG (' . count($exportRows) . ' khách hàng):');
+        $sheet->mergeCells("A{$row}:L{$row}");
+        $sheet->setCellValue('M' . $row, $totalAcrylicCountSum);
+        $sheet->setCellValue('N' . $row, $totalAcrylicRevenueSum);
+        $sheet->setCellValue('O' . $row, '');
+        $sheet->setCellValue('P' . $row, $totalDiscountAmountSum);
+        $sheet->setCellValue('Q' . $row, '');
+        $sheet->setCellValue('R' . $row, '');
+        $sheet->setCellValue('S' . $row, $totalPaidSum);
+        $sheet->setCellValue('T' . $row, $totalDebtSum);
 
         $lastRow = $row;
 
         // Styling
-        $sheet->getStyle("A4:L{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $sheet->getStyle("A4:{$lastCol}{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
         if ($lastRow > 5) {
             $sheet->getStyle("A5:B" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("C5:C" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-            $sheet->getStyle("D5:D" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E5:G" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-            $sheet->getStyle("H5:I" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("J5:L{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("D5:E" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("F5:K" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            $sheet->getStyle("L5:M{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("N5:N{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("O5:O{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("P5:P{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("Q5:Q{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("R5:T{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
 
         // Number formats
-        $sheet->getStyle("J5:L{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("N5:N{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("P5:P{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("R5:T{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 
-        $sheet->getStyle("A{$lastRow}:L{$lastRow}")->applyFromArray([
+        $sheet->getStyle("A{$lastRow}:{$lastCol}{$lastRow}")->applyFromArray([
             'font' => ['bold' => true],
             'fill' => [
                 'fillType' => Fill::FILL_SOLID,
@@ -821,7 +968,7 @@ class CustomerController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = 'Bao_Cao_Khach_Hang_Cong_No_' . date('Ymd_His') . '.xlsx';
+        $filename = 'Bao_Cao_Khach_Hang_Cong_No_T' . str_replace('/', '-', $discountMonthLabel) . '_' . date('Ymd_His') . '.xlsx';
 
         return response()->streamDownload(function() use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

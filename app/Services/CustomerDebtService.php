@@ -183,6 +183,10 @@ class CustomerDebtService
         // B. Nếu là khách lẻ (is_retail == true):
         // Khách lẻ thanh toán công nợ dứt điểm theo từng đơn riêng biệt, không có công nợ cũ lũy kế từ các đơn khác!
         if ($customer->is_retail) {
+            // Nếu khách lẻ có khoản trả trước (chưa gắn order_id) làm số dư nợ âm, tự động tính vào đã thanh toán đơn này
+            if ($thisOrderPaid <= 0 && $currentDebt < 0) {
+                $thisOrderPaid = min($orderTotal, abs($currentDebt));
+            }
             $totalCombinedDebt = max(0, $orderTotal - $thisOrderPaid);
             return [
                 'is_retail'           => true,
@@ -286,7 +290,13 @@ class CustomerDebtService
             }
         }
 
-        $oldDebt = max(0, $oldDebt);
+        // F. Nếu $oldDebt < 0 nghĩa là khách đã trả trước / trả dư vượt công nợ cũ (ví dụ thêm thanh toán nhưng không chọn gắn mã đơn):
+        // Phần trả dư (abs($oldDebt)) phải được chuyển sang "Đã thanh toán" của đơn này, tránh bị cắt về 0 làm mất khoản đã trả!
+        if ($oldDebt < 0) {
+            $thisOrderPaid += abs($oldDebt);
+            $oldDebt = 0;
+        }
+
         $totalCombinedDebt = max(0, $oldDebt + $orderTotal - $thisOrderPaid);
 
         if ($oldDebt == 0 && $thisOrderPaid == 0 && $totalCombinedDebt == 0 && $orderTotal == 0) {
