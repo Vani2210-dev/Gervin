@@ -185,28 +185,34 @@ class Customer extends Model
     /**
      * Tính toán chiết khấu tháng theo doanh số Acrylic (loại trừ min late và cánh kính)
      * @param string $yearMonth Định dạng 'YYYY-MM'
+     * @param \Illuminate\Support\Collection|null $preloadedOrders Danh sách đơn Acrylic mã GV đã load sẵn (tối ưu N+1)
      * @return array
      */
-    public function calculateMonthlyDiscount(string $yearMonth): array
+    public function calculateMonthlyDiscount(string $yearMonth, $preloadedOrders = null): array
     {
         $cDate = \Carbon\Carbon::parse($yearMonth . '-01');
-        $startOfMonth = $cDate->copy()->startOfMonth()->toDateTimeString();
-        $endOfMonth = $cDate->copy()->endOfMonth()->toDateTimeString();
 
-        // Lấy tất cả đơn hàng Acrylic hợp lệ trong tháng (loại trừ min_late, glass, flywood/service)
-        // Chỉ tính những đơn có các tấm có mã là GV (nếu không có mã nào GV thì tiền đơn đó không tính chiết khấu)
-        $acrylicOrders = $this->orders()
-            ->whereNotNhapKho()
-            ->where('type', 'acrylic')
-            ->whereNotIn('status', ['draft', 'cancelled'])
-            ->whereBetween('order_date', [$startOfMonth, $endOfMonth])
-            ->with('supplies')
-            ->orderBy('order_date', 'asc')
-            ->get()
-            ->filter(function ($order) {
-                return $order->hasGvSupplies();
-            })
-            ->values();
+        if ($preloadedOrders !== null) {
+            $acrylicOrders = $preloadedOrders->values();
+        } else {
+            $startOfMonth = $cDate->copy()->startOfMonth()->toDateTimeString();
+            $endOfMonth = $cDate->copy()->endOfMonth()->toDateTimeString();
+
+            // Lấy tất cả đơn hàng Acrylic hợp lệ trong tháng (loại trừ min_late, glass, flywood/service)
+            // Chỉ tính những đơn có các tấm có mã là GV (nếu không có mã nào GV thì tiền đơn đó không tính chiết khấu)
+            $acrylicOrders = $this->orders()
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$startOfMonth, $endOfMonth])
+                ->with('supplies')
+                ->orderBy('order_date', 'asc')
+                ->get()
+                ->filter(function ($order) {
+                    return $order->hasGvSupplies();
+                })
+                ->values();
+        }
 
         // Tổng doanh số Acrylic (mã GV) trong tháng
         $acrylicRevenue = (float) $acrylicOrders->sum(function ($order) {
@@ -215,6 +221,7 @@ class Customer extends Model
 
         // Lấy chính sách chiết khấu của khách
         $policy = $this->monthly_discount_policy ?? [];
+        $isPolicyActive = array_key_exists('is_active', $policy) ? (bool) $policy['is_active'] : true;
         $tiers = $policy['tiers'] ?? [];
         if (empty($tiers) && !empty($policy['min_amount'])) {
             $tiers = [
@@ -225,14 +232,17 @@ class Customer extends Model
             ];
         }
 
+        $hasPolicy = !empty($tiers);
+        $effectiveTiers = $isPolicyActive ? $tiers : [];
+
         // Sắp xếp các mốc doanh số từ cao xuống thấp để lấy mức chiết khấu cao nhất đạt được
-        usort($tiers, function ($a, $b) {
+        usort($effectiveTiers, function ($a, $b) {
             return ($b['min_amount'] ?? 0) <=> ($a['min_amount'] ?? 0);
         });
 
         $matchedTier = null;
         $highestPercent = 0;
-        foreach ($tiers as $tier) {
+        foreach ($effectiveTiers as $tier) {
             $minAmount = (float) ($tier['min_amount'] ?? 0);
             if ($minAmount > 0 && $acrylicRevenue >= $minAmount) {
                 $matchedTier = $tier;
@@ -244,8 +254,8 @@ class Customer extends Model
         // Nếu chưa đạt mốc nào, tìm mốc nhỏ nhất để thông báo còn thiếu bao nhiêu
         $nextTier = null;
         $amountNeeded = 0;
-        if (!$matchedTier && !empty($tiers)) {
-            $lowestTier = end($tiers);
+        if (!$matchedTier && !empty($effectiveTiers)) {
+            $lowestTier = end($effectiveTiers);
             $minAmount = (float) ($lowestTier['min_amount'] ?? 0);
             if ($minAmount > $acrylicRevenue) {
                 $nextTier = $lowestTier;
@@ -270,7 +280,9 @@ class Customer extends Model
             'acrylic_count'     => $acrylicOrders->count(),
             'acrylic_revenue'   => $acrylicRevenue,
             'policy'            => $policy,
-            'tiers'             => $tiers,
+            'has_policy'        => $hasPolicy,
+            'is_policy_active'  => $isPolicyActive,
+            'tiers'             => $effectiveTiers,
             'matched_tier'      => $matchedTier,
             'discount_percent'  => $highestPercent,
             'discount_amount'   => $discountAmount,

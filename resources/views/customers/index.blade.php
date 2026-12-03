@@ -99,6 +99,12 @@
                                 <input type="hidden" name="date_mode" value="{{ $dateMode }}">
                                 <input type="hidden" name="date_val" value="{{ $dateVal }}">
                             @endif
+                            @if(request()->filled('discount_month'))
+                                <input type="hidden" name="discount_month" value="{{ $discountMonth }}">
+                            @endif
+                            @if(!empty($filterDiscountStatus))
+                                <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
+                            @endif
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
                                 <input type="text" name="search" class="form-control form-control-sm border-neutral-200 rounded-lg pl-9 pr-3 w-60 md:w-72" placeholder="Tìm kiếm tên, SĐT, mã..." value="{{ $search }}">
@@ -110,7 +116,7 @@
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
                             Lọc nâng cao
                         </button>
-                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || ($dateMode !== 'all' && request()->filled('date_mode')))
+                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || ($dateMode !== 'all' && request()->filled('date_mode')))
                         <a href="{{ route('customers.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -136,11 +142,52 @@
                     </div>
                 </div>
 
-                {{-- Tầng 2: Bộ lọc thời gian & Hiển thị --}}
+                {{-- Tầng 2: Bộ lọc thời gian, Chiết khấu tháng & Hiển thị --}}
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Bộ lọc ngày tháng chung --}}
                         <x-date-filter :action="route('customers.index')" />
+
+                        {{-- Chọn tháng chiết khấu & Lọc trạng thái & Nút chốt hàng loạt --}}
+                        <div class="flex items-center flex-wrap gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-neutral-600 whitespace-nowrap">Tháng CK:</span>
+                                <input type="month" value="{{ $discountMonth }}"
+                                    onchange="updateCustomerQueryParam('discount_month', this.value)"
+                                    class="form-control form-control-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 font-bold text-neutral-800 cursor-pointer w-auto">
+                            </div>
+
+                            <select onchange="updateCustomerQueryParam('filter_discount_status', this.value)"
+                                class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
+                                <option value="" {{ empty($filterDiscountStatus) ? 'selected' : '' }}>Tất cả KH</option>
+                                <option value="eligible" {{ ($filterDiscountStatus ?? '') === 'eligible' ? 'selected' : '' }}>Đủ ĐK chờ chốt ({{ $eligibleDiscountCount }})</option>
+                                <option value="applied" {{ ($filterDiscountStatus ?? '') === 'applied' ? 'selected' : '' }}>Đã chốt CK ({{ $appliedDiscountCount }})</option>
+                                <option value="has_policy" {{ ($filterDiscountStatus ?? '') === 'has_policy' ? 'selected' : '' }}>Có chính sách CK</option>
+                            </select>
+
+                            @can('edit customer')
+                                @if($eligibleDiscountCount > 0)
+                                    <form method="POST" action="{{ route('customers.bulk-apply-monthly-discount') }}" class="m-0 inline-block"
+                                        onsubmit="return confirm('Xác nhận chốt chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách hàng đủ điều kiện?\nTổng tiền giảm trừ công nợ: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫')">
+                                        @csrf
+                                        <input type="hidden" name="month" value="{{ $discountMonth }}">
+                                        <button type="submit"
+                                            class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold shadow-2xs transition whitespace-nowrap"
+                                            title="Chốt và tạo phiếu chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách đủ điều kiện (Tổng: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫)">
+                                            <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
+                                            <span>Chốt CK tháng {{ $discountMonthLabel }} ({{ $eligibleDiscountCount }} KH)</span>
+                                        </button>
+                                    </form>
+                                @else
+                                    <button type="button" disabled
+                                        class="btn bg-neutral-200 text-neutral-500 text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold cursor-not-allowed whitespace-nowrap"
+                                        title="Không có khách hàng nào đủ điều kiện hoặc chưa chốt chiết khấu trong tháng {{ $discountMonthLabel }}">
+                                        <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
+                                        <span>Chốt CK tháng {{ $discountMonthLabel }} (0 KH)</span>
+                                    </button>
+                                @endif
+                            @endcan
+                        </div>
                     </div>
 
                     {{-- Per page --}}
@@ -151,6 +198,12 @@
                             @if($dateMode && $dateMode !== 'all')
                                 <input type="hidden" name="date_mode" value="{{ $dateMode }}">
                                 <input type="hidden" name="date_val" value="{{ $dateVal }}">
+                            @endif
+                            @if(request()->filled('discount_month'))
+                                <input type="hidden" name="discount_month" value="{{ $discountMonth }}">
+                            @endif
+                            @if(!empty($filterDiscountStatus))
+                                <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
                             @endif
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
@@ -189,6 +242,14 @@
                                 <th scope="col">Chính sách KH</th>
                                 <th scope="col" class="text-center whitespace-nowrap">Khách lẻ</th>
                                 <th scope="col">Nhóm thị trường</th>
+                                <th scope="col" class="text-right whitespace-nowrap">
+                                    Doanh thu Acrylic
+                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(Tháng {{ $discountMonthLabel }})</div>
+                                </th>
+                                <th scope="col" class="text-right whitespace-nowrap">
+                                    Chiết khấu tháng
+                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(Tháng {{ $discountMonthLabel }})</div>
+                                </th>
                                 <th scope="col" class="text-right">
                                     Đã thanh toán
                                     <div style="font-size: 10px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
@@ -279,6 +340,62 @@
                                         <span class="text-xs text-neutral-400 italic">Chưa phân nhóm</span>
                                     @endif
                                 </td>
+                                <td class="text-right whitespace-nowrap">
+                                    <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="block hover:opacity-80 transition-opacity" title="Xem chi tiết doanh số Acrylic tháng {{ $discountMonthLabel }}">
+                                        <span class="text-sm font-bold {{ ($c->monthly_acrylic_revenue ?? 0) > 0 ? 'text-primary-600' : 'text-neutral-400' }}">
+                                            {{ number_format($c->monthly_acrylic_revenue ?? 0, 0, ',', '.') }} đ
+                                        </span>
+                                        @if(($c->monthly_acrylic_count ?? 0) > 0)
+                                            <div class="text-[10px] text-neutral-500 font-medium">{{ $c->monthly_acrylic_count }} đơn GV</div>
+                                        @endif
+                                    </a>
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    @if($c->monthly_discount_has_policy && $c->monthly_discount_is_active)
+                                        @if(($c->monthly_discount_amount ?? 0) > 0)
+                                            <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="block hover:opacity-80 transition-opacity">
+                                                <span class="text-sm font-bold text-emerald-600">
+                                                    {{ number_format($c->monthly_discount_amount, 0, ',', '.') }} đ
+                                                </span>
+                                            </a>
+                                            <div class="mt-0.5 flex items-center justify-end gap-1">
+                                                @if($c->monthly_discount_is_applied)
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                        Đã chốt ({{ $c->monthly_discount_percent }}%)
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                                        {{ $c->monthly_discount_percent }}% · Chờ chốt
+                                                    </span>
+                                                    @can('edit customer')
+                                                    <form method="POST" action="{{ route('customers.apply-monthly-discount', $c) }}" class="m-0 inline-block"
+                                                        onsubmit="return confirm('Xác nhận chốt chiết khấu tháng {{ $discountMonthLabel }} cho {{ addslashes($c->name) }} (-{{ number_format($c->monthly_discount_amount, 0, ',', '.') }}₫ vào công nợ)?')">
+                                                        @csrf
+                                                        <input type="hidden" name="month" value="{{ $discountMonth }}">
+                                                        <input type="hidden" name="redirect_to" value="index">
+                                                        <button type="submit" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer" title="Chốt chiết khấu tháng {{ $discountMonthLabel }} cho khách này">
+                                                            Chốt
+                                                        </button>
+                                                    </form>
+                                                    @endcan
+                                                @endif
+                                            </div>
+                                        @else
+                                            <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="block hover:opacity-80 transition-opacity">
+                                                <span class="text-sm font-semibold text-neutral-400">0 đ</span>
+                                                @if(($c->monthly_discount_amount_needed ?? 0) > 0)
+                                                    <div class="text-[10px] text-neutral-400" title="Còn thiếu {{ number_format($c->monthly_discount_amount_needed, 0, ',', '.') }}₫ để đạt {{ $c->monthly_discount_next_percent }}%">
+                                                        Thiếu {{ number_format($c->monthly_discount_amount_needed, 0, ',', '.') }}đ
+                                                    </div>
+                                                @endif
+                                            </a>
+                                        @endif
+                                    @elseif($c->monthly_discount_has_policy && !$c->monthly_discount_is_active)
+                                        <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="text-xs text-neutral-400 italic hover:underline">Tạm dừng</a>
+                                    @else
+                                        <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="text-xs text-neutral-400 hover:underline">—</a>
+                                    @endif
+                                </td>
                                 <td class="text-right">
                                     <span class="text-base font-bold text-success-600">
                                         {{ number_format($c->period_paid, 0, ',', '.') }} đ
@@ -348,7 +465,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="10" class="text-center text-neutral-400 py-8">
+                                <td colspan="13" class="text-center text-neutral-400 py-8">
                                     Không tìm thấy khách hàng nào.
                                 </td>
                             </tr>
@@ -2276,5 +2393,18 @@ select.tomselected {
         <div id="image-lightbox-caption" class="mt-3 text-white/90 text-xs md:text-sm font-medium bg-neutral-900/80 px-4 py-1.5 rounded-full border border-white/10 max-w-xl text-center truncate"></div>
     </div>
 </div>
+
+<script>
+function updateCustomerQueryParam(key, value) {
+    const url = new URL(window.location.href);
+    if (value) {
+        url.searchParams.set(key, value);
+    } else {
+        url.searchParams.delete(key);
+    }
+    url.searchParams.delete('page');
+    window.location.href = url.toString();
+}
+</script>
 
 @endsection

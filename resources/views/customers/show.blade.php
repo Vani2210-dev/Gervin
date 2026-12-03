@@ -243,11 +243,11 @@
                 <span>Chiết khấu tháng & Công nợ</span>
                 @if(!empty($monthlyDiscountCalc['is_applied']))
                     <span id="tab-badge-discount" class="px-2 py-0.5 rounded-full text-xs font-extrabold {{ $currTab === 'discount' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800' }}">
-                        Đã chốt CK
+                        Đã chốt {{ number_format($monthlyDiscountCalc['discount_amount'], 0, ',', '.') }}₫
                     </span>
                 @elseif(!empty($monthlyDiscountCalc['is_eligible']))
                     <span id="tab-badge-discount" class="px-2 py-0.5 rounded-full text-xs font-extrabold {{ $currTab === 'discount' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800' }}">
-                        Đạt {{ $monthlyDiscountCalc['discount_percent'] }}%
+                        {{ number_format($monthlyDiscountCalc['discount_amount'], 0, ',', '.') }}₫ ({{ $monthlyDiscountCalc['discount_percent'] }}%)
                     </span>
                 @elseif((float)($customer->default_discount_percent ?? 0) > 0)
                     <span id="tab-badge-discount" class="px-2 py-0.5 rounded-full text-xs font-extrabold {{ $currTab === 'discount' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800' }}">
@@ -996,22 +996,19 @@
                         <iconify-icon icon="solar:calculator-minimalistic-bold-duotone"></iconify-icon>
                     </div>
                     <div>
-                        <h6 class="font-bold text-base text-neutral-800 m-0">Kiểm tra doanh số & Cập nhật công nợ tháng {{ $monthlyDiscountCalc['month_label'] }}</h6>
-                        <span class="text-xs text-neutral-400">Tự động đối soát tổng doanh số đơn hàng Acrylic trong tháng được chọn</span>
+                        <h6 class="font-bold text-base text-neutral-800 m-0">Doanh số & Chiết khấu tháng {{ $monthlyDiscountCalc['month_label'] }}</h6>
+                        <span class="text-xs text-neutral-400">Tự động tính doanh số Acrylic mã GV và tiền chiết khấu theo chính sách đã cài đặt của khách hàng</span>
                     </div>
                 </div>
 
-                {{-- Bộ lọc chọn tháng --}}
+                {{-- Bộ lọc chọn tháng (tự động cập nhật khi đổi tháng) --}}
                 <form method="GET" action="{{ route('customers.show', $customer) }}" class="flex items-center gap-2 m-0">
                     <input type="hidden" name="tab" value="discount">
                     <div class="flex items-center gap-2 bg-neutral-50 p-2 rounded-xl border border-neutral-200">
                         <span class="text-xs font-semibold text-neutral-500 pl-2">Chọn tháng:</span>
                         <input type="month" name="discount_month" value="{{ $selectedDiscountMonth }}"
-                            class="form-control rounded-lg text-xs py-1.5 px-3 bg-white border border-neutral-300 font-bold text-neutral-800">
-                        <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
-                            <iconify-icon icon="lucide:filter" class="text-sm"></iconify-icon>
-                            Kiểm tra
-                        </button>
+                            onchange="this.form.submit()"
+                            class="form-control rounded-lg text-xs py-1.5 px-3 bg-white border border-neutral-300 font-bold text-neutral-800 cursor-pointer">
                     </div>
                 </form>
             </div>

@@ -109,6 +109,84 @@ class CustomerController extends Controller
                 $q->where('phone', 'like', "%{$request->filter_phone}%");
             });
 
+        // Xác định tháng tính doanh thu Acrylic & chiết khấu tháng
+        $discountMonth = now()->format('Y-m');
+        if ($request->filled('discount_month')) {
+            $discountMonth = $request->input('discount_month');
+        } elseif ($dateMode === 'last_month') {
+            $discountMonth = now()->subMonth()->format('Y-m');
+        } elseif ($dateMode === 'this_month') {
+            $discountMonth = now()->format('Y-m');
+        } elseif ($startDate && $endDate) {
+            try {
+                $sYm = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eYm = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                if ($sYm === $eYm) {
+                    $discountMonth = $sYm;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $discountDate = \Carbon\Carbon::parse($discountMonth . '-01');
+        $discountMonthLabel = $discountDate->format('m/Y');
+        $discountMonthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
+        $discountMonthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
+
+        // Tính tổng hợp toàn bộ khách hàng có chính sách chiết khấu tháng (trong phạm vi quyền xem)
+        $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
+        if ($user && !$user->canViewAllMarketGroups()) {
+            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $policyScopeQuery->whereIn('market_group_id', $userMarketGroupIds);
+        }
+        $policyCustomers = $policyScopeQuery->get();
+        $policyCustomerIds = $policyCustomers->pluck('id')->all();
+
+        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
+                ->with('supplies')
+                ->orderBy('order_date', 'asc')
+                ->get()
+                ->filter(function ($order) {
+                    return $order->hasGvSupplies();
+                })
+                ->groupBy('customer_id');
+
+        $eligibleCustomerIds = [];
+        $appliedCustomerIds  = [];
+        $hasPolicyActiveIds  = [];
+        $eligibleDiscountTotal = 0;
+
+        foreach ($policyCustomers as $pc) {
+            $pCalc = $pc->calculateMonthlyDiscount($discountMonth, $policyAcrylicOrdersByCustomer->get($pc->id, collect()));
+            if ($pCalc['has_policy']) {
+                $hasPolicyActiveIds[] = $pc->id;
+            }
+            if ($pCalc['is_applied']) {
+                $appliedCustomerIds[] = $pc->id;
+            } elseif ($pCalc['is_eligible'] && $pCalc['discount_amount'] > 0) {
+                $eligibleCustomerIds[] = $pc->id;
+                $eligibleDiscountTotal += $pCalc['discount_amount'];
+            }
+        }
+
+        $eligibleDiscountCount = count($eligibleCustomerIds);
+        $appliedDiscountCount  = count($appliedCustomerIds);
+
+        // Lọc theo trạng thái chiết khấu tháng nếu người dùng chọn
+        $filterDiscountStatus = $request->input('filter_discount_status', '');
+        if ($filterDiscountStatus === 'eligible') {
+            $customersQuery->whereIn('id', empty($eligibleCustomerIds) ? [-1] : $eligibleCustomerIds);
+        } elseif ($filterDiscountStatus === 'applied') {
+            $customersQuery->whereIn('id', empty($appliedCustomerIds) ? [-1] : $appliedCustomerIds);
+        } elseif ($filterDiscountStatus === 'has_policy') {
+            $customersQuery->whereIn('id', empty($hasPolicyActiveIds) ? [-1] : $hasPolicyActiveIds);
+        }
+
         $matchingQuery = clone $customersQuery;
         $matchingCustomerIds = $matchingQuery->pluck('id');
         $totalCustomersCount = $matchingCustomerIds->count();
@@ -122,11 +200,44 @@ class CustomerController extends Controller
         $paidStartDate = $startDate;
         $paidEndDate   = $endDate;
 
+        // Batch-load đơn Acrylic mã GV cho các khách hàng ở trang hiện tại chưa có trong danh sách policy
+        $pageCustomerIds = $customers->pluck('id')->all();
+        $missingPageIds = array_values(array_diff($pageCustomerIds, $policyCustomerIds));
+        $extraAcrylicOrdersByCustomer = empty($missingPageIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $missingPageIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
+                ->with('supplies')
+                ->orderBy('order_date', 'asc')
+                ->get()
+                ->filter(function ($order) {
+                    return $order->hasGvSupplies();
+                })
+                ->groupBy('customer_id');
+
         foreach ($customers as $c) {
             $cPaymentQuery = $c->customerPayments();
             if ($paidStartDate) $cPaymentQuery->where('payment_date', '>=', $paidStartDate);
             if ($paidEndDate)   $cPaymentQuery->where('payment_date', '<=', $paidEndDate);
             $c->period_paid = $cPaymentQuery->sum('amount');
+
+            $ordersForCustomer = $policyAcrylicOrdersByCustomer->has($c->id)
+                ? $policyAcrylicOrdersByCustomer->get($c->id)
+                : $extraAcrylicOrdersByCustomer->get($c->id, collect());
+
+            $calc = $c->calculateMonthlyDiscount($discountMonth, $ordersForCustomer);
+            $c->monthly_acrylic_revenue        = $calc['acrylic_revenue'];
+            $c->monthly_acrylic_count          = $calc['acrylic_count'];
+            $c->monthly_discount_percent       = $calc['discount_percent'];
+            $c->monthly_discount_amount        = $calc['discount_amount'];
+            $c->monthly_discount_is_applied    = $calc['is_applied'];
+            $c->monthly_discount_has_policy    = $calc['has_policy'];
+            $c->monthly_discount_is_active     = $calc['is_policy_active'];
+            $c->monthly_discount_amount_needed = $calc['amount_needed'];
+            $c->monthly_discount_next_percent  = $calc['next_tier']['percent'] ?? 0;
         }
 
         $allPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds);
@@ -181,7 +292,9 @@ class CustomerController extends Controller
             'startDate', 'endDate', 'paidStartDate', 'paidEndDate',
             'totalCustomersCount', 'totalDebtSum', 'totalPeriodPaidSum',
             'lostCustomersCount', 'newCustomersCount',
-            'dateMode', 'dateVal', 'dateLabel'
+            'dateMode', 'dateVal', 'dateLabel',
+            'discountMonth', 'discountMonthLabel',
+            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus'
         ));
     }
 
@@ -410,15 +523,99 @@ class CustomerController extends Controller
 
         $month = $request->input('month', now()->format('Y-m'));
         $note = $request->input('note');
+        $redirectTo = $request->input('redirect_to');
 
         try {
             $result = $customer->applyMonthlyDiscount($month, $note, auth()->id());
+            $msg = 'Đã chốt chiết khấu tháng ' . $result['calc']['month_label'] . ' cho ' . $customer->name . ' (-' . number_format($result['calc']['discount_amount'], 0, ',', '.') . '₫ vào công nợ)!';
+            if ($redirectTo === 'index') {
+                return redirect()->back()->with('success', $msg);
+            }
             return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $month])
-                ->with('success', 'Đã áp dụng giảm trừ ' . number_format($result['calc']['discount_amount'], 0, ',', '.') . '₫ vào công nợ tháng ' . $result['calc']['month_label'] . ' thành công!');
+                ->with('success', $msg);
         } catch (\Throwable $e) {
+            if ($redirectTo === 'index') {
+                return redirect()->back()->with('error', $e->getMessage());
+            }
             return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $month])
                 ->with('error', $e->getMessage());
         }
+    }
+
+    public function bulkApplyMonthlyDiscount(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->can('edit customer') || $user->hasRole('Admin')), 403, 'Bạn không có quyền chốt chiết khấu khách hàng.');
+
+        $month = $request->input('month', now()->format('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            return redirect()->back()->with('error', 'Tháng không hợp lệ.');
+        }
+
+        $discountDate = \Carbon\Carbon::parse($month . '-01');
+        $monthLabel = $discountDate->format('m/Y');
+        $monthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
+        $monthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
+
+        $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
+        if (!$user->canViewAllMarketGroups()) {
+            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $policyScopeQuery->whereIn('market_group_id', $userMarketGroupIds);
+        }
+
+        $policyCustomers = $policyScopeQuery->get();
+        $policyCustomerIds = $policyCustomers->pluck('id')->all();
+
+        if (empty($policyCustomerIds)) {
+            return redirect()->back()->with('error', "Không có khách hàng nào đã cài đặt chính sách chiết khấu tháng {$monthLabel}.");
+        }
+
+        $ordersByCustomer = \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
+            ->whereNotNhapKho()
+            ->where('type', 'acrylic')
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->whereBetween('order_date', [$monthStart, $monthEnd])
+            ->with('supplies')
+            ->orderBy('order_date', 'asc')
+            ->get()
+            ->filter(function ($order) {
+                return $order->hasGvSupplies();
+            })
+            ->groupBy('customer_id');
+
+        $appliedCount = 0;
+        $totalDiscountAmount = 0;
+        $errors = [];
+
+        foreach ($policyCustomers as $customer) {
+            $calc = $customer->calculateMonthlyDiscount($month, $ordersByCustomer->get($customer->id, collect()));
+            if (!$calc['has_policy'] || !$calc['is_policy_active'] || $calc['is_applied'] || !$calc['is_eligible'] || $calc['discount_amount'] <= 0) {
+                continue;
+            }
+
+            try {
+                $res = $customer->applyMonthlyDiscount($month, null, $user->id);
+                $appliedCount++;
+                $totalDiscountAmount += $res['calc']['discount_amount'];
+            } catch (\Throwable $e) {
+                $errors[] = "{$customer->name}: {$e->getMessage()}";
+            }
+        }
+
+        if ($appliedCount === 0) {
+            $msg = "Không có khách hàng nào đủ điều kiện (hoặc chưa chốt) chiết khấu trong tháng {$monthLabel}.";
+            if (!empty($errors)) {
+                $msg .= ' Lỗi: ' . implode('; ', array_slice($errors, 0, 3));
+            }
+            return redirect()->back()->with('error', $msg);
+        }
+
+        $successMsg = "Đã chốt và tạo phiếu chiết khấu tháng {$monthLabel} cho {$appliedCount} khách hàng đủ điều kiện (Tổng giảm trừ công nợ: " . number_format($totalDiscountAmount, 0, ',', '.') . "₫)!";
+        if (!empty($errors)) {
+            $successMsg .= ' (' . count($errors) . ' khách lỗi)';
+        }
+
+        return redirect()->back()->with('success', $successMsg);
     }
 
     public function cancelMonthlyDiscount(Request $request, Customer $customer)
