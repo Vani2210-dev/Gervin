@@ -43,6 +43,51 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 });
 
+// PWA Assets (fallback nếu webroot public_html tách riêng khỏi thư mục public của git)
+Route::get('/manifest.json', function () {
+    $path = file_exists(base_path('public/manifest.json')) ? base_path('public/manifest.json') : public_path('manifest.json');
+    if (file_exists($path)) {
+        return response()->file($path, ['Content-Type' => 'application/manifest+json; charset=utf-8']);
+    }
+    return response()->json([
+        'id' => '/',
+        'name' => 'Phần mềm Gỗ Gervin',
+        'short_name' => 'Gỗ Gervin',
+        'start_url' => '/',
+        'scope' => '/',
+        'display' => 'standalone',
+        'background_color' => '#ffffff',
+        'theme_color' => '#ffffff',
+        'icons' => [
+            ['src' => '/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => '/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ['src' => '/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => '/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+        ],
+    ], 200, ['Content-Type' => 'application/manifest+json; charset=utf-8']);
+});
+
+Route::get('/sw.js', function () {
+    $path = file_exists(base_path('public/sw.js')) ? base_path('public/sw.js') : public_path('sw.js');
+    $content = file_exists($path)
+        ? file_get_contents($path)
+        : "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request));});";
+    return response($content, 200, [
+        'Content-Type' => 'application/javascript; charset=utf-8',
+        'Service-Worker-Allowed' => '/',
+        'Cache-Control' => 'no-cache, no-store, must-revalidate',
+    ]);
+});
+
+Route::get('/{icon}', function (string $icon) {
+    $path = file_exists(base_path('public/' . $icon)) ? base_path('public/' . $icon) : public_path($icon);
+    abort_unless(file_exists($path), 404);
+    return response()->file($path, [
+        'Content-Type' => 'image/png',
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+})->where('icon', 'icon-192\.png|icon-512\.png|apple-touch-icon\.png');
+
 Route::controller(HomeController::class)->group(function () {
     Route::get('calendar-Main','calendarMain')->name('calendarMain');
     Route::get('chatempty','chatempty')->name('chatempty');
