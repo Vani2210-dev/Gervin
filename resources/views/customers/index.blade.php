@@ -1497,6 +1497,20 @@ function previewCustomerPhotos(photos, custName) {
                     <option value="agency" {{ request('filter_is_retail') === 'agency' ? 'selected' : '' }}>Chỉ khách đại lý (Tính nợ lũy kế)</option>
                 </select>
             </div>
+
+            <div class="form-group">
+                <label class="form-label font-semibold text-sm text-neutral-600">Chiết khấu tháng</label>
+                <select name="filter_discount_status" id="filter_discount_status" class="form-select rounded-lg w-full">
+                    <option value="">Tất cả khách hàng</option>
+                    <option value="eligible" {{ ($filterDiscountStatus ?? '') === 'eligible' ? 'selected' : '' }}>Đủ ĐK chiết khấu - Chờ chốt ({{ $eligibleDiscountCount }})</option>
+                    <option value="applied" {{ ($filterDiscountStatus ?? '') === 'applied' ? 'selected' : '' }}>Đã chốt chiết khấu tháng ({{ $appliedDiscountCount }})</option>
+                    <option value="has_policy" {{ ($filterDiscountStatus ?? '') === 'has_policy' ? 'selected' : '' }}>Có cài chính sách chiết khấu</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label font-semibold text-sm text-neutral-600">Tháng xét chiết khấu</label>
+                <input type="month" name="discount_month" class="form-control rounded-lg" value="{{ $discountMonth }}">
+            </div>
             
             <div class="form-group">
                 <label class="form-label font-semibold text-sm text-neutral-600">Tên khách hàng</label>
