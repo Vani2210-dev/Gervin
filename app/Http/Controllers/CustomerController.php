@@ -457,6 +457,15 @@ class CustomerController extends Controller
     {
         abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền cập nhật khách hàng này.');
 
+        $discountMonth = $request->input('discount_month', now()->format('Y-m'));
+
+        if ($request->boolean('clear_policy')) {
+            $customer->update(['monthly_discount_policy' => null]);
+
+            return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $discountMonth])
+                ->with('success', 'Đã xóa chính sách chiết khấu tháng thành công!');
+        }
+
         $tiers = [];
         if ($request->has('tiers') && is_array($request->tiers)) {
             foreach ($request->tiers as $t) {
@@ -480,15 +489,22 @@ class CustomerController extends Controller
             }
         }
 
+        if (empty($tiers)) {
+            $customer->update(['monthly_discount_policy' => null]);
+
+            return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $discountMonth])
+                ->with('success', 'Đã xóa chính sách chiết khấu tháng thành công!');
+        }
+
         $policy = [
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $request->boolean('is_active'),
             'tiers'     => $tiers,
             'note'      => $request->input('note', ''),
         ];
 
         $customer->update(['monthly_discount_policy' => $policy]);
 
-        return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $request->input('discount_month', now()->format('Y-m'))])
+        return redirect()->route('customers.show', ['customer' => $customer->id, 'tab' => 'discount', 'discount_month' => $discountMonth])
             ->with('success', 'Cập nhật chính sách chiết khấu tháng thành công!');
     }
 

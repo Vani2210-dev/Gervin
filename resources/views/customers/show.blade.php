@@ -1787,9 +1787,11 @@
         <button type="button" onclick="closeModal('modal-monthly-discount-policy')" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-100 transition-colors">&times;</button>
     </div>
 
-    <form action="{{ route('customers.monthly-discount-policy.save', $customer) }}" method="POST"
+    <form id="monthly-discount-policy-form" action="{{ route('customers.monthly-discount-policy.save', $customer) }}" method="POST"
           class="flex flex-col flex-1 min-h-0 overflow-hidden m-0">
         @csrf
+        <input type="hidden" name="discount_month" value="{{ $selectedDiscountMonth }}">
+        <input type="hidden" name="clear_policy" id="policy_clear_flag" value="0">
         <div class="p-6 overflow-y-auto space-y-4">
             {{-- Bật/tắt chính sách --}}
             <div class="p-4 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-4">
@@ -1801,6 +1803,7 @@
                         Khi bật, hệ thống sẽ đối soát doanh số đơn Acrylic hàng tháng theo các mốc cấu hình bên dưới
                     </span>
                 </div>
+                <input type="hidden" name="is_active" value="0">
                 <label class="relative inline-flex items-center cursor-pointer shrink-0">
                     <input type="checkbox" id="policy_is_active" name="is_active" value="1" class="sr-only peer"
                            {{ ($policy['is_active'] ?? true) ? 'checked' : '' }}>
@@ -1871,16 +1874,27 @@
             </div>
         </div>
 
-        <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/70 flex items-center justify-end gap-3 flex-shrink-0">
-            <button type="button" onclick="closeModal('modal-monthly-discount-policy')"
-                    class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">
-                Đóng
-            </button>
-            <button type="submit"
-                    class="btn btn-primary px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-2 shadow-xs">
-                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
-                Lưu chính sách
-            </button>
+        <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/70 flex items-center justify-between gap-3 flex-shrink-0">
+            <div>
+                @if(!empty($tiers))
+                <button type="button" onclick="clearMonthlyDiscountPolicy()"
+                        class="btn bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-4 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 transition">
+                    <iconify-icon icon="lucide:trash-2" class="text-sm"></iconify-icon>
+                    Xóa chính sách
+                </button>
+                @endif
+            </div>
+            <div class="flex items-center gap-3">
+                <button type="button" onclick="closeModal('modal-monthly-discount-policy')"
+                        class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">
+                    Đóng
+                </button>
+                <button type="submit"
+                        class="btn btn-primary px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-2 shadow-xs">
+                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                    Lưu chính sách
+                </button>
+            </div>
         </div>
     </form>
 </x-modal>
@@ -1921,23 +1935,27 @@ function switchCustomerTab(tabName) {
     window.history.replaceState({}, '', url);
 }
 
+let discountTierNextIdx = {{ count($modalTiers ?? []) }};
+
 function addDiscountTierRow() {
     const container = document.getElementById('discount-tiers-container');
     if (!container) return;
-    const count = container.querySelectorAll('.discount-tier-row').length;
+    const emptyMsg = document.getElementById('discount-tiers-empty-msg');
+    if (emptyMsg) emptyMsg.remove();
+    const idx = discountTierNextIdx++;
     const row = document.createElement('div');
     row.className = 'discount-tier-row flex items-center gap-3 p-3 rounded-xl bg-white border border-neutral-200';
     row.innerHTML = `
         <div class="flex-1">
             <label class="text-xs font-semibold text-neutral-600 block mb-1">Mốc doanh số từ (₫)</label>
-            <input type="number" name="tiers[${count}][min_amount]" value="50000000" min="0" step="100000" required
+            <input type="number" name="tiers[${idx}][min_amount]" value="50000000" min="0" step="100000" required
                    class="form-control rounded-lg text-xs py-2 px-3 w-full border border-neutral-300 font-bold"
                    placeholder="Ví dụ: 50000000">
         </div>
         <div class="w-32">
             <label class="text-xs font-semibold text-neutral-600 block mb-1">Chiết khấu (%)</label>
             <div class="relative">
-                <input type="number" name="tiers[${count}][percent]" value="5" min="0.1" max="100" step="0.1" required
+                <input type="number" name="tiers[${idx}][percent]" value="5" min="0.1" max="100" step="0.1" required
                        class="form-control rounded-lg text-xs py-2 px-3 w-full border border-neutral-300 font-bold text-emerald-600 pr-6"
                        placeholder="5">
                 <span class="absolute right-2 top-2 text-xs font-bold text-neutral-400 pointer-events-none">%</span>
@@ -1957,15 +1975,29 @@ function addDiscountTierRow() {
 function removeDiscountTierRow(btn) {
     const container = document.getElementById('discount-tiers-container');
     if (!container) return;
-    const rows = container.querySelectorAll('.discount-tier-row');
-    if (rows.length <= 1) {
-        alert('Cần có ít nhất một mốc doanh số chiết khấu.');
-        return;
-    }
     const row = btn.closest('.discount-tier-row');
     if (row) {
         row.remove();
     }
+    const remaining = container.querySelectorAll('.discount-tier-row');
+    if (remaining.length === 0 && !document.getElementById('discount-tiers-empty-msg')) {
+        const msg = document.createElement('div');
+        msg.id = 'discount-tiers-empty-msg';
+        msg.className = 'p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 text-center';
+        msg.textContent = 'Đã xóa hết mốc. Bấm "Lưu chính sách" để xóa chính sách chiết khấu tháng này, hoặc bấm "+ Thêm mốc" để thêm lại.';
+        container.appendChild(msg);
+    }
+}
+
+function clearMonthlyDiscountPolicy() {
+    if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ chính sách chiết khấu tháng của khách hàng này?')) {
+        return;
+    }
+    const form = document.getElementById('monthly-discount-policy-form');
+    const clearFlag = document.getElementById('policy_clear_flag');
+    if (!form || !clearFlag) return;
+    clearFlag.value = '1';
+    form.submit();
 }
 
 function toggleDetailsSection() {
