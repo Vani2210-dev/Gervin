@@ -1818,7 +1818,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             worksheet.mergeCells('C5:O5');
             const minLateTitle = (orderData.is_nhap_kho || (orderData.order_code && /[._-]?NK$/i.test(orderData.order_code)))
                 ? 'PHIẾU NHẬP KHO'
-                : 'LỆNH SẢN XUẤT';
+                : (orderData.relation_type === 'rework' ? 'ĐƠN HÀNG SỬA TẤM' : 'LỆNH SẢN XUẤT');
             setCell(5, 3, minLateTitle, true, 'center', 16);
 
             worksheet.getRow(6).height = 18;

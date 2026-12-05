@@ -457,6 +457,11 @@ class Order extends Model
      */
     public function isLsx(): bool
     {
+        // Đơn sửa tấm (rework) của khách không phải Lệnh sản xuất nội bộ
+        if ($this->relation_type === 'rework' && !$this->isNhapKho()) {
+            return false;
+        }
+
         // 1. Loại đơn min_late là lệnh sản xuất ép tấm
         if ($this->type === 'min_late') {
             return true;

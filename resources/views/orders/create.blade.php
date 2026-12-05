@@ -31,8 +31,14 @@
                     $relationSuffix = ' (Tận dụng tấm)';
                 }
             }
-            $title = ($typeLabels[$orderType] ?? 'Tạo đơn hàng') . $relationSuffix;
-            $subTitle = 'Tạo mới: ' . ($typeLabels[$orderType] ?? ucfirst($orderType)) . $relationSuffix;
+            $isReworkCreate = (isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework') || request('relation_type') === 'rework';
+            if ($isReworkCreate) {
+                $title = 'Đơn hàng sửa tấm';
+                $subTitle = 'Tạo mới: Đơn hàng sửa tấm';
+            } else {
+                $title = ($typeLabels[$orderType] ?? 'Tạo đơn hàng') . $relationSuffix;
+                $subTitle = 'Tạo mới: ' . ($typeLabels[$orderType] ?? ucfirst($orderType)) . $relationSuffix;
+            }
             $action = route('orders.store');
             $acrylicOrder = $acrylicOrder ?? null;
             $isDraftCreate = $isDraftCreate ?? false;

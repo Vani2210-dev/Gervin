@@ -191,16 +191,27 @@
                     </div>
                     <div class="flex items-center gap-2">
                         @php
+                            $isReworkType = $acrylicOrder->relation_type === 'rework';
                             $typeColors = [
                                 'acrylic' => 'bg-primary-100 text-primary-600 border border-primary-200',
                                 'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
                                 'glass' => 'bg-info-100 text-info-600 border border-info-200',
+                                'Flywood' => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                'service' => 'bg-purple-100 text-purple-700 border border-purple-300',
                             ];
                             $typeLabels = [
                                 'acrylic' => 'Acrylic',
                                 'min_late' => 'Lệnh sản xuất',
                                 'glass' => 'Glass',
+                                'Flywood' => 'Flywood',
+                                'service' => 'Dịch vụ & Vật tư',
                             ];
+                            $displayTypeColor = $isReworkType
+                                ? 'bg-orange-100 text-orange-700 border border-orange-200'
+                                : ($typeColors[$acrylicOrder->type] ?? 'bg-neutral-100 text-neutral-600');
+                            $displayTypeLabel = $isReworkType
+                                ? 'Sửa tấm'
+                                : ($typeLabels[$acrylicOrder->type] ?? $acrylicOrder->type);
                             $statusColors = [
                                 'draft' => 'bg-neutral-100 text-neutral-600 border border-neutral-200',
                                 'pending' => 'bg-warning-100 text-warning-600 border border-warning-200',
@@ -219,8 +230,8 @@
                             ];
                         @endphp
                         <span
-                            class="px-3 py-1 rounded-full text-xs font-semibold {{ $typeColors[$acrylicOrder->type] ?? 'bg-neutral-100 text-neutral-600' }}">
-                            {{ $typeLabels[$acrylicOrder->type] ?? $acrylicOrder->type }}
+                            class="px-3 py-1 rounded-full text-xs font-semibold {{ $displayTypeColor }}">
+                            {{ $displayTypeLabel }}
                         </span>
                         @if($acrylicOrder->isNhapKho())
                             <span class="px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-300 flex items-center gap-1.5 shadow-2xs">

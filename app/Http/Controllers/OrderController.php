@@ -112,7 +112,11 @@ class OrderController extends Controller
                 }
             })
             ->when($request->filled('filter_type'), function ($q) use ($request) {
-                $q->where('type', $request->filter_type);
+                if ($request->filter_type === 'rework') {
+                    $q->where('relation_type', 'rework');
+                } else {
+                    $q->where('type', $request->filter_type);
+                }
             })
             ->when($isViewingNhapKho && $request->filled('filter_warehouse_status'), function ($q) use ($request) {
                 $whStatus = $request->filter_warehouse_status;
@@ -470,7 +474,11 @@ class OrderController extends Controller
                 $q->where('status', $request->filter_status);
             })
             ->when($request->filled('filter_type'), function ($q) use ($request) {
-                $q->where('type', $request->filter_type);
+                if ($request->filter_type === 'rework') {
+                    $q->where('relation_type', 'rework');
+                } else {
+                    $q->where('type', $request->filter_type);
+                }
             })
             ->when($isViewingNhapKho && $request->filled('filter_warehouse_status'), function ($q) use ($request) {
                 $whStatus = $request->filter_warehouse_status;
@@ -569,9 +577,12 @@ class OrderController extends Controller
             $totalMeters += $meters;
             $totalAmount += $amount;
 
+            $typeLabel = $o->relation_type === 'rework'
+                ? 'Sửa tấm'
+                : ($typeLabels[$o->type] ?? ($o->type ?: '—'));
             $sheet->setCellValue('A' . $row, $i + 1);
             $sheet->setCellValue('B' . $row, $o->order_code ?: '—');
-            $sheet->setCellValue('C' . $row, $typeLabels[$o->type] ?? ($o->type ?: '—'));
+            $sheet->setCellValue('C' . $row, $typeLabel);
             $sheet->setCellValue('D' . $row, $isNK ? 'Nhập kho Gervin' : ($o->customer ? $o->customer->name : '—'));
             $sheet->setCellValue('E' . $row, $o->customer_name ?: '—');
             $rowPhone = $o->phone ?: ($o->customer ? $o->customer->phone : '');

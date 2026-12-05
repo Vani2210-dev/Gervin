@@ -1,10 +1,11 @@
 @php
     $currentOrderType = $orderType ?? ($acrylicOrder->type ?? old('type', 'acrylic'));
     $isDraftCreate = $isDraftCreate ?? false;
+    $isReworkForm = (isset($acrylicOrder) && ($acrylicOrder->relation_type ?? null) === 'rework') || request('relation_type') === 'rework';
     $orderTypeLabels = [
         'acrylic' => 'Acrylic',
         'glass' => 'Glass',
-        'min_late' => 'Lệnh sản xuất',
+        'min_late' => $isReworkForm ? 'Đơn sửa tấm' : 'Lệnh sản xuất',
         'Flywood' => 'Flywood',
         'service' => 'Dịch vụ & Vật tư',
     ];

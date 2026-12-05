@@ -431,6 +431,7 @@
                                 <td class="px-3 align-middle whitespace-nowrap">
                                     @if($order->type)
                                         @php
+                                            $isReworkType = $order->relation_type === 'rework';
                                             $typeColors = [
                                                 'acrylic' => 'bg-primary-100 text-primary-600 border border-primary-200',
                                                 'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
@@ -445,9 +446,15 @@
                                                 'Flywood' => 'Flywood',
                                                 'service' => 'Dịch vụ & Vật tư',
                                             ];
+                                            $displayTypeColor = $isReworkType
+                                                ? 'bg-orange-100 text-orange-700 border border-orange-200'
+                                                : ($typeColors[$order->type] ?? 'bg-neutral-100 text-neutral-600');
+                                            $displayTypeLabel = $isReworkType
+                                                ? 'Sửa tấm'
+                                                : ($typeLabels[$order->type] ?? $order->type);
                                         @endphp
-                                        <span class="px-2 py-0.5 rounded border text-xs font-semibold {{ $typeColors[$order->type] ?? 'bg-neutral-100 text-neutral-600' }}">
-                                            {{ $typeLabels[$order->type] ?? $order->type }}
+                                        <span class="px-2 py-0.5 rounded border text-xs font-semibold {{ $displayTypeColor }}">
+                                            {{ $displayTypeLabel }}
                                         </span>
                                     @else
                                         <span class="text-neutral-400 text-xs">—</span>
@@ -713,6 +720,7 @@
                     <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
                     <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
                     <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Lệnh sản xuất (Min-late)</option>
+                    <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                     <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
                     <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ & Vật tư</option>
                 </select>
