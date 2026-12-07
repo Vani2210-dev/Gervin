@@ -267,7 +267,7 @@ class Order extends Model
         $sheets = 0;
         if ($this->relationLoaded('supplies')) {
             foreach ($this->supplies as $supply) {
-                if (in_array($this->type, ['min_late', 'Flywood'])) {
+                if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
                     if ($supply->relationLoaded('minLateItems')) {
                         $sheets += (float) $supply->minLateItems->sum('quantity');
                     }
@@ -289,7 +289,7 @@ class Order extends Model
                 }
             }
         } else {
-            if (in_array($this->type, ['min_late', 'Flywood'])) {
+            if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
                 $sheets = (float) $this->minLateItems()->sum('min_late_order_items.quantity');
             } elseif ($this->type === 'glass') {
                 $sheets = (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
@@ -313,7 +313,7 @@ class Order extends Model
         $meters = 0;
         if ($this->relationLoaded('supplies')) {
             foreach ($this->supplies as $supply) {
-                if (in_array($this->type, ['min_late', 'Flywood']) && $supply->relationLoaded('minLateItems')) {
+                if (in_array($this->type, ['min_late', 'Flywood', 'lic']) && $supply->relationLoaded('minLateItems')) {
                     foreach ($supply->minLateItems as $item) {
                         $itemMeters = (float) ($item->straight_paste_length ?? 0)
                                     + (float) ($item->beveled_length ?? 0)
@@ -358,7 +358,7 @@ class Order extends Model
                 }
             }
         } else {
-            if (in_array($this->type, ['min_late', 'Flywood'])) {
+            if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
                 foreach ($this->minLateItems as $item) {
                     $itemMeters = (float) ($item->straight_paste_length ?? 0)
                                 + (float) ($item->beveled_length ?? 0)
@@ -903,7 +903,7 @@ class Order extends Model
             if ($this->type === 'glass') {
                 $items = $supply->glassItems;
                 $totalPlatesExpected += (int) ($items->sum('wing_quantity') ?: $items->sum('quantity'));
-            } elseif (in_array($this->type, ['min_late', 'Flywood'])) {
+            } elseif (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
                 $items = $supply->minLateItems;
                 $totalPlatesExpected += (int) $items->sum('quantity');
             } else {
@@ -1047,7 +1047,7 @@ class Order extends Model
         $allPlateCodeIds = [];
         if ($this->supplies) {
             foreach ($this->supplies as $supply) {
-                $items = $this->type === 'min_late'
+                $items = in_array($this->type, ['min_late', 'Flywood', 'lic'])
                     ? $supply->minLateItems
                     : ($this->type === 'glass' ? $supply->glassItems : $supply->items);
                 if ($items) {

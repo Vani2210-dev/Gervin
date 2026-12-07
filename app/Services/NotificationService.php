@@ -176,6 +176,7 @@ class NotificationService
             'glass'    => 'Kính nhôm',
             'min_late' => 'Min/Late',
             'Flywood'  => 'Flywood',
+            'lic'      => 'Gia công lic',
             'service'  => 'Gia công dịch vụ',
         ];
         $typeName = $typeNames[$order->type] ?? ucfirst($order->type);

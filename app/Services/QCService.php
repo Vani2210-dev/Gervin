@@ -304,7 +304,7 @@ class QCService
         $width = 0;
         $thickness = 17; // default standard board thickness
 
-        if (in_array($type, ['min_late', 'Flywood'])) {
+        if (in_array($type, ['min_late', 'Flywood', 'lic'])) {
             $size = $item->size ?? [];
             if (is_string($size)) {
                 $size = json_decode($size, true) ?? [];

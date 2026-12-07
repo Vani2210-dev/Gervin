@@ -5,6 +5,7 @@
         'glass' => 'Glass',
         'service' => 'Dịch vụ & Vật tư',
         'Flywood' => 'Flywood',
+        'lic' => 'Gia công lic',
     ];
     $isReworkOrder = ($acrylicOrder->relation_type ?? null) === 'rework';
     $typeLabel = $acrylicOrder->isNhapKho()
@@ -36,7 +37,7 @@
     }
 
     $totalItems = $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood'])) return $s->minLateItems;
+        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic'])) return $s->minLateItems;
         if ($acrylicOrder->type === 'glass') return $s->glassItems;
         return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày');
     })->sum(fn($i) => $i->quantity ?? $i->wing_quantity ?? 0);
@@ -367,7 +368,7 @@
                                             </tfoot>
                                         </table>
 
-                                    @elseif(in_array($acrylicOrder->type, ['min_late', 'Flywood']))
+                                    @elseif(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic']))
                                         {{-- Bảng Min Late / Flywood --}}
                                         @php $sumQty = 0; @endphp
                                         <table class="w-full" style="border-collapse: collapse; min-width: 100%;">

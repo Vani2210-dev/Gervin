@@ -5,6 +5,7 @@
         'glass' => 'Đơn hàng gia công cánh kính',
         'min_late' => 'Đơn hàng gia công Min-late',
         'Flywood' => 'Đơn hàng gia công Flywood',
+        'lic' => 'Đơn hàng gia công lic',
     ];
 
     $typeDescriptions = [
@@ -12,6 +13,7 @@
         'glass' => 'Quy trình xử lý cho đơn hàng gia công cánh kính.',
         'min_late' => 'Quy trình xử lý cho đơn hàng gia công Min-late.',
         'Flywood' => 'Quy trình xử lý cho đơn hàng gia công Flywood.',
+        'lic' => 'Quy trình xử lý cho đơn hàng gia công lic.',
     ];
 @endphp
 
@@ -94,6 +96,15 @@
                             'badge' => 'bg-amber-100 text-amber-600',
                             'button' => 'bg-amber-600 hover:bg-amber-700 text-white',
                             'reworkOutline' => 'border border-amber-600 text-amber-600 hover:bg-amber-50 bg-transparent',
+                        ],
+                        'lic' => [
+                            'icon' => 'solar:ruler-pen-bold',
+                            'iconBg' => 'bg-purple-100',
+                            'iconText' => 'text-purple-600',
+                            'linkText' => 'text-purple-600',
+                            'badge' => 'bg-purple-100 text-purple-600',
+                            'button' => 'bg-purple-600 hover:bg-purple-700 text-white',
+                            'reworkOutline' => 'border border-purple-600 text-purple-600 hover:bg-purple-50 bg-transparent',
                         ],
                     ][$type];
                 @endphp

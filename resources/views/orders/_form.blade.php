@@ -7,6 +7,7 @@
         'glass' => 'Glass',
         'min_late' => $isReworkForm ? 'Đơn sửa tấm' : 'Min-Late',
         'Flywood' => 'Flywood',
+        'lic' => 'Gia công lic',
         'service' => 'Dịch vụ & Vật tư',
     ];
     $isEdit = isset($acrylicOrder) && !$isDraftCreate;
@@ -375,7 +376,7 @@
                 <div class="space-y-6">
                     @if($currentOrderType === 'acrylic')
                         @include('orders.acrylic')
-                    @elseif(in_array($currentOrderType, ['min_late', 'Flywood']))
+                    @elseif(in_array($currentOrderType, ['min_late', 'Flywood', 'lic']))
                         @include('orders.min_late')
                     @elseif($currentOrderType === 'glass')
                         @include('orders.glass')
@@ -1275,7 +1276,7 @@ function _doUpdateOrderSummary() {
     let totalArea = 0;
     let totalAmount = 0;
     
-    if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood') {
+    if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') {
         // Tự động đồng bộ 3 dòng dịch vụ sửa tấm (LIC1, ML48, ML49) nếu là đơn sửa tấm
         if (window.isReworkOrder) {
             let reworkPlates = 0;
@@ -1455,7 +1456,7 @@ function _doUpdateOrderSummary() {
     let suppliesOnlyAmount = 0;
     let paymentDetailsOnlyAmount = 0;
     if (!window.isWarrantyOrder) {
-        if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood') {
+        if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') {
             suppliesOnlyAmount = roundedTotalAmount;
         } else {
             document.querySelectorAll('.order-item-row').forEach(row => {

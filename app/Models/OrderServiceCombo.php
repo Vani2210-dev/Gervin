@@ -35,6 +35,7 @@ class OrderServiceCombo extends Model
             'min_late'   => 'Đơn hàng Min-late',
             'acrylic'    => 'Acrylic',
             'Flywood'    => 'Flywood',
+            'lic'        => 'Gia công lic',
             'glass'      => 'Kính',
             'service'    => 'Dịch vụ & Vật tư',
             'rework'     => 'Đơn sửa tấm',

@@ -54,6 +54,40 @@ class PackingPackageController extends Controller
         $completedPackages = $completedQuery->paginate($perPageCompleted, ['*'], 'completed_page')
             ->withQueryString();
 
+        // Nạp mã đơn hàng liên quan cho các kiện trên trang hiện tại (tránh N+1)
+        $allPackages = $draftPackages->getCollection()->concat($completedPackages->getCollection());
+        if ($allPackages->isNotEmpty()) {
+            $allPackages->load(['packagedItems.itemCode', 'items.itemCode']);
+            $allCodes = $allPackages->flatMap(function ($pkg) {
+                $pkgItems = $pkg->packagedItems->isNotEmpty() ? $pkg->packagedItems : $pkg->items;
+                return $pkgItems->map(fn ($it) => $it->itemCode)->filter();
+            });
+            $this->loadMorphCodeRelations($allCodes);
+
+            foreach ($allPackages as $pkg) {
+                $pkgItems = $pkg->packagedItems->isNotEmpty() ? $pkg->packagedItems : $pkg->items;
+                $ordersMap = [];
+                foreach ($pkgItems as $pkgItem) {
+                    $code = $pkgItem->itemCode;
+                    $order = null;
+                    if ($code instanceof AcrylicOrderItemCode) {
+                        $order = $code->acrylicOrderItem?->orderSupply?->order;
+                    } elseif ($code instanceof GlassOrderItemCode) {
+                        $order = $code->glassOrderItem?->orderSupply?->order;
+                    } elseif ($code instanceof MinLateOrderItemCode) {
+                        $order = $code->minLateOrderItem?->orderSupply?->order;
+                    }
+                    if ($order && !isset($ordersMap[$order->id])) {
+                        $ordersMap[$order->id] = [
+                            'id' => $order->id,
+                            'order_code' => $order->order_code ?: ('Đơn nháp #' . $order->id),
+                        ];
+                    }
+                }
+                $pkg->order_codes = array_values($ordersMap);
+            }
+        }
+
         return view('packing.index', [
             'draftPackages' => $draftPackages,
             'completedPackages' => $completedPackages,

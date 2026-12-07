@@ -281,11 +281,13 @@
                                             $typeBadgeClass = match($order->type) {
                                                 'glass' => 'bg-cyan-50 text-cyan-700 border border-cyan-200',
                                                 'min_late' => 'bg-amber-50 text-amber-700 border border-amber-200',
+                                                'lic' => 'bg-purple-50 text-purple-700 border border-purple-200',
                                                 default => 'bg-indigo-50 text-indigo-700 border border-indigo-200',
                                             };
                                             $typeLabel = match($order->type) {
                                                 'glass' => 'Kính',
                                                 'min_late' => 'Min-Late',
+                                                'lic' => 'Gia công lic',
                                                 default => 'Acrylic',
                                             };
                                         @endphp

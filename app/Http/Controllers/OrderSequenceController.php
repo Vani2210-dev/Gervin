@@ -122,7 +122,7 @@ class OrderSequenceController extends Controller
                     $items = $supply->glassItems;
                     $totalCount = $items->sum('wing_quantity') ?: $items->sum('quantity');
                     $cncCount = $totalCount;
-                } elseif (in_array($order->type, ['min_late', 'Flywood'])) {
+                } elseif (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $items = $supply->minLateItems;
                     $totalCount = $items->sum('quantity');
                     $cncCount = $items->where('cnc', 1)->sum('quantity');

@@ -459,7 +459,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
         const orderType = (orderData.type || '').toLowerCase();
         const isAcrylic = orderType === 'acrylic';
         const isGlass = orderType === 'glass';
-        const isMinLateOrFlywood = ['min_late', 'flywood', 'plywood'].includes(orderType);
+        const isMinLateOrFlywood = ['min_late', 'flywood', 'plywood', 'lic'].includes(orderType);
         const isService = orderType === 'service';
 
         let currentRow = 12;

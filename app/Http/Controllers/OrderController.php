@@ -18,7 +18,7 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class OrderController extends Controller
 {
-    private const ORDER_TYPES = ['acrylic', 'glass', 'min_late', 'Flywood'];
+    private const ORDER_TYPES = ['acrylic', 'glass', 'min_late', 'Flywood', 'lic'];
 
     protected $acrylicOrderService;
     protected $minLateOrderService;
@@ -559,6 +559,7 @@ class OrderController extends Controller
             'min_late' => 'Min Late',
             'glass'    => 'Cánh kính',
             'Flywood'  => 'Flywood',
+            'lic'      => 'Gia công lic',
             'service'  => 'Dịch vụ & Vật tư',
         ];
 
@@ -735,7 +736,7 @@ class OrderController extends Controller
             'supplies' => $acrylicOrder->supplies->map(function ($supply) use ($acrylicOrder) {
                 $items = [];
                 $orderTypeLower = strtolower($acrylicOrder->type ?? '');
-                if (in_array($orderTypeLower, ['min_late', 'flywood', 'plywood'])) {
+                if (in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic'])) {
                     $items = $supply->minLateItems->map(function ($item) {
                         $sizes = $item->size ?? [];
                         if (is_string($sizes)) {
@@ -854,7 +855,7 @@ class OrderController extends Controller
             }) : [],
             'dc_stock_matches' => call_user_func(function () use ($acrylicOrder) {
                 $orderTypeLower = strtolower($acrylicOrder->type ?? '');
-                if (!in_array($orderTypeLower, ['acrylic', 'min_late', 'flywood', 'plywood'])) {
+                if (!in_array($orderTypeLower, ['acrylic', 'min_late', 'flywood', 'plywood', 'lic'])) {
                     return [];
                 }
                 $dcStockMatches = [];
@@ -864,7 +865,7 @@ class OrderController extends Controller
                     $name = trim($supply->supply_name ?? '');
 
                     // Chiều vân: 0 hoặc 2
-                    $itemsColl = in_array($orderTypeLower, ['min_late', 'flywood', 'plywood'])
+                    $itemsColl = in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic'])
                         ? $supply->minLateItems
                         : $supply->items;
 
@@ -1029,7 +1030,7 @@ class OrderController extends Controller
 
             $request->validate([
                 'draft_order_id' => 'required|integer',
-                'type' => 'required|in:acrylic,glass,min_late,Flywood,service',
+                'type' => 'required|in:acrylic,glass,min_late,Flywood,lic,service',
             ]);
 
             $draftOrder = Order::find($request->draft_order_id);
@@ -1764,7 +1765,7 @@ class OrderController extends Controller
                 $items = $supply->glassItems;
                 $totalCount = $items->sum('wing_quantity') ?: $items->sum('quantity');
                 $cncCount = $totalCount;
-            } elseif (in_array($order->type, ['min_late', 'Flywood'])) {
+            } elseif (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                 $items = $supply->minLateItems;
                 $totalCount = $items->sum('quantity');
                 $cncCount = $items->where('cnc', 1)->sum('quantity');
@@ -2027,7 +2028,7 @@ class OrderController extends Controller
     {
         $norm = strtolower(trim($type ?? ''));
         return match ($norm) {
-            'min_late', 'flywood' => $this->minLateOrderService,
+            'min_late', 'flywood', 'lic' => $this->minLateOrderService,
             'glass' => $this->glassOrderService,
             'service' => $this->serviceOrderService,
             default => $this->acrylicOrderService,
@@ -2404,7 +2405,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -2445,7 +2446,7 @@ class OrderController extends Controller
                 $cnc = 0;
                 $direction = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $size = $originalItem->size ?? [];
                     if (is_string($size)) {
                         $size = json_decode($size, true) ?? [];
@@ -2730,7 +2731,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -2762,7 +2763,7 @@ class OrderController extends Controller
                 $origHeight = null;
                 $origWidth = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $size = $originalItem->size ?? [];
                     if (is_string($size)) {
                         $size = json_decode($size, true) ?? [];
@@ -2777,7 +2778,7 @@ class OrderController extends Controller
                 $itemData['notes'] = $originalItem->notes ?? '';
                 $itemData['old_size'] = ($origHeight ?? '?') . ' x ' . ($origWidth ?? '?');
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     \App\Models\MinLateOrderItem::create($itemData);
                 } elseif ($order->type === 'glass') {
                     \App\Models\GlassOrderItem::create($itemData);
@@ -2873,7 +2874,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -2902,7 +2903,7 @@ class OrderController extends Controller
                 unset($itemData['id']);
                 $itemData['order_supply_id'] = $newSupplyId;
 
-                if (in_array($order->type, ['min_late', 'Flywood'])) {
+                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
                     \App\Models\MinLateOrderItem::create($itemData);
                 } elseif ($order->type === 'glass') {
                     \App\Models\GlassOrderItem::create($itemData);

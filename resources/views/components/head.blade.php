@@ -53,6 +53,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.min.css">
     <!-- main css -->
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/mobile-table-cards.css') }}?v={{ file_exists(public_path('assets/css/mobile-table-cards.css')) ? filemtime(public_path('assets/css/mobile-table-cards.css')) : time() }}">
     @vite(['resources/css/app.css'])
 
     <style>

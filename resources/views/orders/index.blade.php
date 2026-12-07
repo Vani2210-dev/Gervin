@@ -437,6 +437,7 @@
                                                 'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
                                                 'glass' => 'bg-info-100 text-info-600 border border-info-200',
                                                 'Flywood' => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                                'lic' => 'bg-purple-100 text-purple-700 border border-purple-300',
                                                 'service' => 'bg-purple-100 text-purple-700 border border-purple-300',
                                             ];
                                             $typeLabels = [
@@ -444,6 +445,7 @@
                                                 'min_late' => 'Min-Late',
                                                 'glass' => 'Glass',
                                                 'Flywood' => 'Flywood',
+                                                'lic' => 'Gia công lic',
                                                 'service' => 'Dịch vụ & Vật tư',
                                             ];
                                             $displayTypeColor = $isReworkType
@@ -722,6 +724,7 @@
                     <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
                     <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                     <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                    <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
                     <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ & Vật tư</option>
                 </select>
             </div>
@@ -1306,7 +1309,7 @@
                 </a>
             </li>
 
-            @if(in_array(strtolower($order->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood']))
+            @if(in_array(strtolower($order->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
             {{-- Tải file xả tem cho Kỹ thuật --}}
             <li>
                 <a href="{{ route('orders.show', $order) }}?export_nesting=1" class="flex items-center gap-2 px-4 py-2 hover:bg-neutral-50 text-emerald-700 font-medium transition-colors">

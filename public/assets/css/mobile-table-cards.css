@@ -1,0 +1,186 @@
+/* Mobile List Table -> Grid Card View (Data only, no column headers) */
+@media (max-width: 767.98px) {
+    .has-mobile-card-table {
+        overflow-x: visible !important;
+        overflow-y: visible !important;
+    }
+
+    table.is-mobile-card-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        border: 0 !important;
+        background: transparent !important;
+        border-spacing: 0 !important;
+        table-layout: auto !important;
+    }
+
+    table.is-mobile-card-table > thead {
+        display: none !important;
+    }
+
+    table.is-mobile-card-table > tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+        width: 100% !important;
+        padding: 4px 2px !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0 10px !important;
+        width: 100% !important;
+        background-color: #ffffff !important;
+        border: 1px solid #bfdbfe !important;
+        border-radius: 14px !important;
+        padding: 10px 12px !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+        position: relative !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr[style*="display: none"],
+    table.is-mobile-card-table > tbody > tr.hidden {
+        display: none !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td {
+        position: static !important;
+        right: auto !important;
+        left: auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        border: 0 !important;
+        border-right: 0 !important;
+        border-bottom: 1px dashed #e2e8f0 !important;
+        border-radius: 0 !important;
+        padding: 8px 4px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: anywhere !important;
+        text-align: left !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 4px 6px !important;
+        background: transparent !important;
+        font-size: 13px !important;
+        line-height: 1.4 !important;
+        box-sizing: border-box !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td::before,
+    table.is-mobile-card-table > tbody > tr > td:last-child::before {
+        display: none !important;
+        content: none !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td[style*="display: none"],
+    table.is-mobile-card-table > tbody > tr > td.hidden {
+        display: none !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td .truncate {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td [class*="max-w-"] {
+        max-width: 100% !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-full {
+        grid-column: 1 / -1 !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-full > .inline-flex,
+    table.is-mobile-card-table > tbody > tr > td.mtc-full > .flex {
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-actions {
+        grid-column: 1 / -1 !important;
+        border-bottom: 0 !important;
+        padding-top: 10px !important;
+        padding-bottom: 2px !important;
+        justify-content: flex-start !important;
+        gap: 8px !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-actions > div {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-empty {
+        grid-column: 1 / -1 !important;
+        border-bottom: 0 !important;
+        justify-content: center !important;
+        text-align: center !important;
+        padding: 20px 8px !important;
+    }
+
+    table.is-mobile-card-table > tbody > tr > td.mtc-last-row {
+        border-bottom: 0 !important;
+    }
+
+    table.is-mobile-card-table > tfoot {
+        display: block !important;
+        width: 100% !important;
+        padding: 4px 2px !important;
+    }
+
+    table.is-mobile-card-table > tfoot > tr {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0 10px !important;
+        background-color: #f8fafc !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 12px !important;
+        padding: 8px 12px !important;
+    }
+
+    table.is-mobile-card-table > tfoot > tr > td {
+        position: static !important;
+        border: 0 !important;
+        border-right: 0 !important;
+        padding: 4px !important;
+        white-space: normal !important;
+        text-align: left !important;
+        background: transparent !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    table.is-mobile-card-table > tfoot > tr > td[colspan] {
+        grid-column: 1 / -1 !important;
+    }
+
+    table.is-mobile-card-table > tfoot > tr > td::before {
+        display: none !important;
+        content: none !important;
+    }
+
+    /* Dark mode support */
+    .dark table.is-mobile-card-table > tbody > tr {
+        background-color: rgb(30 41 59) !important;
+        border-color: rgb(51 65 85) !important;
+    }
+
+    .dark table.is-mobile-card-table > tbody > tr > td {
+        border-bottom-color: rgb(51 65 85) !important;
+    }
+
+    .dark table.is-mobile-card-table > tfoot > tr {
+        background-color: rgb(15 23 42) !important;
+        border-color: rgb(51 65 85) !important;
+    }
+}

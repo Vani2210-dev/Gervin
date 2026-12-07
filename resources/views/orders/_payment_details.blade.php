@@ -24,7 +24,7 @@
         $paymentDetailsList = $acrylicOrder->paymentDetails;
     }
     $hasPaymentDetails = !$isWarranty && $paymentDetailsList->count() > 0;
-    $isMinLateOrder = in_array($currentOrderType ?? '', ['min_late', 'Flywood', 'plywood']);
+    $isMinLateOrder = in_array($currentOrderType ?? '', ['min_late', 'Flywood', 'plywood', 'lic']);
     $woodBoardPrices = $woodBoardPrices ?? \App\Models\WoodBoardPrice::orderBy('code', 'asc')->get();
     $glassPrices = $glassPrices ?? \App\Models\GlassPrice::orderBy('code', 'asc')->get();
     $minLatePrices = $minLatePrices ?? \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
@@ -155,6 +155,7 @@
                             'min_late'   => 'Min-Late',
                             'acrylic'    => 'Acrylic',
                             'Flywood'    => 'Flywood',
+                            'lic'        => 'Gia công lic',
                             'glass'      => 'Kính',
                             'service'    => 'Dịch vụ & Vật tư',
                             'rework'     => 'Đơn sửa tấm',

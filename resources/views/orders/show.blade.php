@@ -58,7 +58,7 @@
         $allOrderPlateProductIds = [];
         foreach ($acrylicOrder->supplies as $s) {
             $itemsList = match($acrylicOrder->type) {
-                'min_late', 'Flywood' => $s->minLateItems,
+                'min_late', 'Flywood', 'lic' => $s->minLateItems,
                 'glass' => $s->glassItems,
                 default => $s->items,
             };
@@ -197,6 +197,7 @@
                                 'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
                                 'glass' => 'bg-info-100 text-info-600 border border-info-200',
                                 'Flywood' => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                'lic' => 'bg-purple-100 text-purple-700 border border-purple-300',
                                 'service' => 'bg-purple-100 text-purple-700 border border-purple-300',
                             ];
                             $typeLabels = [
@@ -204,6 +205,7 @@
                                 'min_late' => 'Min-Late',
                                 'glass' => 'Glass',
                                 'Flywood' => 'Flywood',
+                                'lic' => 'Gia công lic',
                                 'service' => 'Dịch vụ & Vật tư',
                             ];
                             $displayTypeColor = $isReworkType
@@ -564,7 +566,7 @@
                     </div>
 
                     <div class="p-6">
-                        @if(in_array($acrylicOrder->type, ['min_late', 'Flywood']))
+                        @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic']))
                             {{-- Min Late items - horizontal stage columns --}}
                             @include('orders._plate_progress_table', [
                                 'items' => $supply->minLateItems,
@@ -631,7 +633,7 @@
                 </div>
             @endforeach
 
-            @if(in_array($acrylicOrder->type, ['min_late', 'acrylic', 'glass']) && isset($acrylicOrder->paymentDetails) && $acrylicOrder->paymentDetails->count() > 0)
+            @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic', 'acrylic', 'glass']) && isset($acrylicOrder->paymentDetails) && $acrylicOrder->paymentDetails->count() > 0)
                 <div class="card p-0 rounded-xl border-0 overflow-hidden shadow-sm bg-white border-l-4 border-l-primary-500 mt-6">
                     <div class="card-header border-b border-neutral-200 bg-white py-4 px-6 flex items-center justify-between">
                         <div class="flex items-center gap-3">
@@ -644,7 +646,7 @@
 
                     <div class="p-6">
                         @php
-                            $hasPriceOnly = in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
+                            $hasPriceOnly = in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
                         @endphp
                         <div class="overflow-x-auto">
                             <table class="table bordered-table sm-table mb-0 min-w-[800px]">
@@ -700,7 +702,7 @@
                         <span class="text-neutral-500">Tổng số sản phẩm:</span>
                         <span class="font-semibold text-neutral-800" id="summary-total-items">
                             {{ $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood']))
+        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']))
             return $s->minLateItems;
         if ($acrylicOrder->type === 'glass')
             return $s->glassItems;
@@ -1022,7 +1024,7 @@
                     class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold border border-neutral-200 text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm text-sm bg-white cursor-pointer">
                     <iconify-icon icon="lucide:file-spreadsheet" class="text-base"></iconify-icon> Xuất Excel (.xlsx)
                 </button>
-                @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood']))
+                @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
                     <button type="button" onclick="exportNestingFiles()"
                         class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm text-sm cursor-pointer">
                         <iconify-icon icon="lucide:table-2" class="text-lg"></iconify-icon> Tải file xả tem Nesting (Kỹ thuật)
@@ -1102,7 +1104,7 @@
         window.orderExportData = @json($exportData);
     </script>
     <script src="{{ asset('assets/js/order-export.js') }}?v={{ file_exists(public_path('assets/js/order-export.js')) ? filemtime(public_path('assets/js/order-export.js')) : time() }}"></script>
-    @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood']))
+    @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
         <script src="{{ asset('assets/js/nesting-export.js') }}?v={{ file_exists(public_path('assets/js/nesting-export.js')) ? filemtime(public_path('assets/js/nesting-export.js')) : time() }}"></script>
     @endif
     <script>
@@ -1265,7 +1267,7 @@
 
                 <div class="overflow-y-auto overflow-x-auto border border-neutral-200 rounded-lg" style="max-height: calc(95vh - 220px);">
                     @php $displayStt = 1; @endphp
-                    @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood']))
+                    @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']))
                         {{-- Bảng cho đơn Melamine/Laminate/Flywood --}}
                         <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1400px]">
                             <thead class="bg-neutral-50 sticky top-0 z-10">

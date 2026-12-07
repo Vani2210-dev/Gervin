@@ -1,7 +1,7 @@
 function isSupportedNestingType(type) {
     if (!type) return false;
     const t = String(type).trim().toLowerCase();
-    return ['acrylic', 'min_late', 'flywood', 'plywood'].includes(t);
+    return ['acrylic', 'min_late', 'flywood', 'plywood', 'lic'].includes(t);
 }
 
 function isLaborItem(item) {

@@ -101,6 +101,7 @@
                         <thead class="packing-page__draft-thead">
                             <tr class="packing-page__draft-head-row">
                                 <th scope="col" class="packing-page__draft-head-cell col-package-code border-r border-neutral-200 last:border-r-0">Mã kiện</th>
+                                <th scope="col" class="packing-page__draft-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--created-at border-r border-neutral-200 last:border-r-0">Thời gian tạo</th>
@@ -116,6 +117,21 @@
                                         <span class="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 font-mono text-xs font-semibold text-neutral-800">
                                              {{ $package->id }}
                                         </span>
+                                    </td>
+                                    <td class="packing-page__draft-cell col-order-code border-r border-neutral-200 last:border-r-0">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
+                                                @foreach($package->order_codes as $ord)
+                                                    <a href="{{ route('orders.show', $ord['id']) }}"
+                                                       class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 transition-colors"
+                                                       title="Xem đơn hàng {{ $ord['order_code'] }}">
+                                                        {{ $ord['order_code'] }}
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
                                     </td>
                                     <td class="packing-page__draft-cell packing-page__draft-cell--name border-r border-neutral-200 last:border-r-0 font-bold text-neutral-900">
                                         {{ $package->name }}
@@ -174,7 +190,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__draft-empty-row">
-                                    <td colspan="6" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
+                                    <td colspan="7" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -224,6 +240,7 @@
                         <thead class="packing-page__completed-thead">
                             <tr class="packing-page__completed-head-row">
                                 <th scope="col" class="packing-page__completed-head-cell col-package-code border-r border-neutral-200 last:border-r-0">Mã kiện</th>
+                                <th scope="col" class="packing-page__completed-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--created-at border-r border-neutral-200 last:border-r-0">Thời gian tạo</th>
@@ -239,6 +256,21 @@
                                         <span class="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 font-mono text-xs font-semibold text-neutral-800">
                                             {{ $package->id }}
                                         </span>
+                                    </td>
+                                    <td class="packing-page__completed-cell col-order-code border-r border-neutral-200 last:border-r-0">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
+                                                @foreach($package->order_codes as $ord)
+                                                    <a href="{{ route('orders.show', $ord['id']) }}"
+                                                       class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 transition-colors"
+                                                       title="Xem đơn hàng {{ $ord['order_code'] }}">
+                                                        {{ $ord['order_code'] }}
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
                                     </td>
                                     <td class="packing-page__completed-cell packing-page__completed-cell--name border-r border-neutral-200 last:border-r-0 font-bold text-neutral-900">{{ $package->name }}</td>
                                     <td class="packing-page__completed-cell packing-page__completed-cell--packer border-r border-neutral-200 last:border-r-0">
@@ -307,7 +339,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__completed-empty-row">
-                                    <td colspan="6" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
+                                    <td colspan="7" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
                                 </tr>
                             @endforelse
                         </tbody>

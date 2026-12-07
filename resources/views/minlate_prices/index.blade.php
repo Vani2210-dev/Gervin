@@ -7,6 +7,7 @@
         'min_late'   => 'Đơn hàng Min-late',
         'acrylic'    => 'Acrylic',
         'Flywood'    => 'Flywood',
+        'lic'        => 'Gia công lic',
         'glass'      => 'Kính',
         'service'    => 'Dịch vụ & Vật tư',
         'rework'     => 'Đơn sửa tấm',
@@ -425,6 +426,7 @@
                                            placeholder="Tên tổ hợp..." required>
                                     <span class="px-2.5 py-1 rounded-md text-xs font-bold border {{ match($combo->order_type) {
                                         'Flywood'    => 'bg-amber-100 text-amber-800 border-amber-300',
+                                        'lic'        => 'bg-purple-100 text-purple-800 border-purple-300',
                                         'min_late'   => 'bg-blue-100 text-blue-800 border-blue-300',
                                         'acrylic'    => 'bg-sky-100 text-sky-800 border-sky-300',
                                         'rework'     => 'bg-rose-100 text-rose-800 border-rose-300',

@@ -88,8 +88,8 @@ class DashboardController extends Controller
             'acrylic_revenue' => (clone $orderQuery)->where('type', 'acrylic')->sum('total_amount'),
             'glass_orders' => (clone $orderQuery)->where('type', 'glass')->count(),
             'glass_revenue' => (clone $orderQuery)->where('type', 'glass')->sum('total_amount'),
-            'min_late_orders' => (clone $orderQuery)->where('type', 'min_late')->count(),
-            'min_late_revenue' => (clone $orderQuery)->where('type', 'min_late')->sum('total_amount'),
+            'min_late_orders' => (clone $orderQuery)->whereIn('type', ['min_late', 'lic'])->count(),
+            'min_late_revenue' => (clone $orderQuery)->whereIn('type', ['min_late', 'lic'])->sum('total_amount'),
 
             // Tài chính & Doanh thu
             'revenue_month' => $revenueMonth,

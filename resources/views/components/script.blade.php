@@ -29,5 +29,7 @@
     <script src="{{ asset('assets/js/app.js') }}"></script>
     <!-- Table Column Visibility Toggle -->
     <script src="{{ asset('assets/js/table-column-toggle.js') }}"></script>
+    <!-- Mobile Table Grid Cards -->
+    <script src="{{ asset('assets/js/mobile-table-cards.js') }}?v={{ file_exists(public_path('assets/js/mobile-table-cards.js')) ? filemtime(public_path('assets/js/mobile-table-cards.js')) : time() }}"></script>
 
     <?php echo (isset($script) ? $script   : '')?>

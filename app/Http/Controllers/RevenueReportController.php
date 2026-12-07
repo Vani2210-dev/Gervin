@@ -274,7 +274,7 @@ class RevenueReportController extends Controller
             
             // Cánh kính & Min Late (Không tính đơn bảo hành và đơn bổ sung đã trả ván/không nợ)
             $cGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            $cMinLate = (float) $cPeriodOrders->where('type', 'min_late')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
             
             // Thương mại & Flywood
             $cLaminateCommercial = 0;
@@ -826,7 +826,7 @@ class RevenueReportController extends Controller
                 $cMonthAcrylicM = (float) $cPeriodOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthAcrylicW = (int) $cPeriodOrders->where('relation_type', 'warranty')->count();
                 $cMonthGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthMinLate = (float) $cPeriodOrders->where('type', 'min_late')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cMonthMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthLaminateTM = 0;
                 $cMonthFlywoodTM = (float) $cPeriodOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthPaid = (float) $cPeriodPayments->sum('amount');
@@ -1079,7 +1079,7 @@ class RevenueReportController extends Controller
                 $cAcrylicM = (float) $cDayOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cAcrylicW = (int) $cDayOrders->where('relation_type', 'warranty')->count();
                 $cGla = (float) $cDayOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMin = (float) $cDayOrders->where('type', 'min_late')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cMin = (float) $cDayOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cLam = 0;
                 $cPly = (float) $cDayOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
 

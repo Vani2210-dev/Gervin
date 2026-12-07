@@ -247,7 +247,7 @@
                     <div class="info-row">
                         <span class="info-label">Phân loại:</span>
                         <span class="info-val" style="font-weight: bold; text-transform: uppercase;">
-                            {{ in_array($order->type, ['min_late', 'Flywood', 'flywood']) ? ($order->type === 'glass' ? 'Đơn kính' : ($order->type === 'acrylic' ? 'Acrylic' : ($order->type === 'Flywood' ? 'Flywood' : 'Min/Late'))) : 'Acrylic' }}
+                            {{ in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic']) ? ($order->type === 'Flywood' ? 'Flywood' : ($order->type === 'lic' ? 'Gia công lic' : 'Min/Late')) : ($order->type === 'glass' ? 'Đơn kính' : 'Acrylic') }}
                             (Sửa tấm)
                         </span>
                     </div>
@@ -288,7 +288,7 @@
             @php $stt = 1; @endphp
             @foreach($order->supplies as $supply)
                 @php
-                    if (in_array($order->type, ['min_late', 'Flywood', 'flywood'])) {
+                    if (in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic'])) {
                         $items = $supply->minLateItems;
                     } elseif ($order->type === 'glass') {
                         $items = $supply->glassItems;
@@ -319,7 +319,7 @@
                         // Determine new size
                         $newSize = '';
                         $hasSize = false;
-                        if (in_array($order->type, ['min_late', 'Flywood', 'flywood'])) {
+                        if (in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic'])) {
                             $sizes = $item->size ?? [];
                             if (is_string($sizes)) {
                                 $sizes = json_decode($sizes, true) ?? [];
