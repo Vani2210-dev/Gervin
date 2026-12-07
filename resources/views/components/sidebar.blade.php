@@ -165,8 +165,8 @@
             @if(auth()->user()->can('view dispatch') || auth()->user()->can('view delivery'))
             <li class="{{ request()->routeIs('processes.dispatch') || request()->routeIs('processes.delivery') ? 'active-page' : '' }}">
                 <a href="{{ route('processes.dispatch') }}">
-                    <iconify-icon icon="lucide:truck" class="menu-icon"></iconify-icon>
-                    <span>Điều vận & Giao nhận</span>
+                    <iconify-icon icon="lucide:check-circle-2" class="menu-icon"></iconify-icon>
+                    <span>Nhận hàng</span>
                 </a>
             </li>
             @endif

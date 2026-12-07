@@ -37,64 +37,40 @@ class DispatchPackageController extends Controller
         $search = trim($request->input('search', ''));
         $perPage = (int) $request->input('per_page', 15);
         $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
-        $activeMode = $request->input('mode', $request->is('*delivery*') ? 'delivery' : 'dispatch');
+        $activeMode = 'delivery';
 
-        // 1. Lấy danh sách lịch sử theo chế độ
-        if ($activeMode === 'delivery') {
-            $query = PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
-                ->whereNotNull('delivered_at')
-                ->orderByDesc('delivered_at');
-            $this->applyDateFilter($query, $request, 'delivered_at');
-        } else {
-            $query = PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
-                ->whereNotNull('dispatched_at')
-                ->orderByDesc('dispatched_at');
-            $this->applyDateFilter($query, $request, 'dispatched_at');
-        }
+        // 1. Lịch sử kiện đã nhận hàng
+        $query = PackingPackage::with(['packer', 'items.itemCode'])
+            ->whereNotNull('delivered_at')
+            ->orderByDesc('delivered_at');
+        $this->applyDateFilter($query, $request, 'delivered_at');
 
         $packages = $query->get();
         $historyRows = $this->buildHistoryRows($packages);
         $historyRows = $this->filterHistoryRows($historyRows, $range, $search);
         $historyRows = $this->paginateHistoryRows($historyRows, $perPage, $request);
 
-        // 2. Kiện ĐANG CHỜ XUẤT XƯỞNG (Đã đóng gói xong, chưa xuất)
-        $pendingDispatchPackages = PackingPackage::with(['packer', 'items.itemCode'])
+        // 2. Kiện CHỜ NHẬN HÀNG (Đã đóng gói hoàn tất, chưa nhận hàng)
+        $pendingDeliveryPackages = PackingPackage::with(['packer', 'items.itemCode'])
             ->where('status', 'completed')
-            ->whereNull('dispatched_at')
-            ->orderByDesc('id')
-            ->get();
-        $pendingDispatchRows = $this->buildPendingRows($pendingDispatchPackages);
-
-        // 3. Kiện ĐANG ĐI GIAO (Đã xuất xưởng, chưa giao xong)
-        $pendingDeliveryPackages = PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
-            ->where('status', 'completed')
-            ->whereNotNull('dispatched_at')
             ->whereNull('delivered_at')
-            ->orderByDesc('dispatched_at')
+            ->orderByDesc('updated_at')
             ->get();
         $pendingDeliveryRows = $this->buildDeliveryPendingRows($pendingDeliveryPackages);
 
-        // 4. Danh sách xe giao hàng khả dụng
-        $vehicles = Vehicle::where('status', 'active')->orderBy('name')->get();
-
-        // 5. Thống kê hôm nay
-        $todayDispatchCount = $this->getTodayDispatchCount();
+        // 3. Thống kê hôm nay
         $todayDeliveryCount = PackingPackage::whereNotNull('delivered_at')->whereDate('delivered_at', today())->count();
 
         return view('dispatch.index', [
-            'historyRows'            => $historyRows,
-            'pendingDispatchRows'    => $pendingDispatchRows,
-            'pendingDispatchCount'   => $pendingDispatchPackages->count(),
-            'pendingDeliveryRows'    => $pendingDeliveryRows,
-            'pendingDeliveryCount'   => $pendingDeliveryPackages->count(),
-            'vehicles'               => $vehicles,
-            'todayDispatchCount'     => $todayDispatchCount,
-            'todayDeliveryCount'     => $todayDeliveryCount,
-            'activeMode'             => $activeMode,
-            'range'                  => $range,
-            'search'                 => $search,
-            'perPage'                => $perPage,
-            'currentUser'            => Auth::user(),
+            'historyRows'          => $historyRows,
+            'pendingDeliveryRows'  => $pendingDeliveryRows,
+            'pendingDeliveryCount' => $pendingDeliveryPackages->count(),
+            'todayDeliveryCount'   => $todayDeliveryCount,
+            'activeMode'           => $activeMode,
+            'range'                => $range,
+            'search'               => $search,
+            'perPage'              => $perPage,
+            'currentUser'          => Auth::user(),
         ]);
     }
 
@@ -406,6 +382,7 @@ class DispatchPackageController extends Controller
                 'delivery_address' => $packageOrder?->address ?? '-',
                 'total_items'      => $effectiveItems->count(),
                 'operator'         => $package->packer?->name ?? '-',
+                'packed_time'      => $package->updated_at?->format('H:i d/m/Y') ?? '-',
                 'vehicle_info'     => $package->vehicle ? ($package->vehicle->plate_number . ' - ' . $package->vehicle->name) : 'Chưa gán xe',
                 'dispatched_time'  => $package->dispatched_at?->format('H:i d/m/Y') ?? '-',
                 'view_url'         => route('processes.packing.show', $package),
@@ -482,7 +459,7 @@ class DispatchPackageController extends Controller
             'operator'         => $package->packer?->name ?? '-',
             'dispatched_time'  => $package->dispatched_at?->format('H:i:s d/m/Y') ?? '-',
             'delivered_time'   => $package->delivered_at?->format('H:i:s d/m/Y') ?? '-',
-            'notes'            => $package->dispatched_note ?? ($package->delivered_note ?? '-'),
+            'notes'            => filled($package->delivered_note) ? $package->delivered_note : (filled($package->dispatched_note) ? $package->dispatched_note : '-'),
             'view_url'         => route('processes.packing.show', $package),
         ];
     }

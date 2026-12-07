@@ -318,27 +318,16 @@
             </a>
             @endcan
 
-            {{-- 7. Xuất xưởng --}}
-            @can('view dispatch')
-            <a href="{{ route('processes.dispatch') }}" class="card border border-neutral-200 rounded-xl hover:border-indigo-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
-                <div class="w-12 h-12 mx-auto bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white rounded-xl flex justify-center items-center mb-3 transition-colors">
-                    <iconify-icon icon="lucide:truck" class="text-2xl"></iconify-icon>
-                </div>
-                <h6 class="text-xs font-bold text-neutral-800 mb-1">7. Xuất xưởng</h6>
-                <span class="text-xs font-semibold text-indigo-600">{{ $stats['packages_ready_dispatch'] }} chờ xuất</span>
-            </a>
-            @endcan
-
-            {{-- 8. Giao hàng --}}
-            @can('view delivery')
-            <a href="{{ route('processes.delivery') }}" class="card border border-neutral-200 rounded-xl hover:border-teal-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
+            {{-- 7. Nhận hàng --}}
+            @if(auth()->user()->can('view dispatch') || auth()->user()->can('view delivery'))
+            <a href="{{ route('processes.dispatch') }}" class="card border border-neutral-200 rounded-xl hover:border-teal-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
                 <div class="w-12 h-12 mx-auto bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white rounded-xl flex justify-center items-center mb-3 transition-colors">
-                    <iconify-icon icon="lucide:navigation" class="text-2xl"></iconify-icon>
+                    <iconify-icon icon="lucide:check-circle-2" class="text-2xl"></iconify-icon>
                 </div>
-                <h6 class="text-xs font-bold text-neutral-800 mb-1">8. Giao hàng</h6>
-                <span class="text-xs font-semibold text-teal-600">{{ $stats['packages_dispatched'] }} đang giao</span>
+                <h6 class="text-xs font-bold text-neutral-800 mb-1">7. Nhận hàng</h6>
+                <span class="text-xs font-semibold text-teal-600">{{ $stats['packages_ready_delivery'] }} chờ nhận</span>
             </a>
-            @endcan
+            @endif
         </div>
     </div>
     @endcanany

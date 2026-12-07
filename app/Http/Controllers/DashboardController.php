@@ -112,10 +112,9 @@ class DashboardController extends Controller
             'qr_scans_today' => \App\Models\QrScanLog::whereDate('created_at', $today)->count(),
             'total_users' => \App\Models\User::count(),
 
-            // Đóng gói & Giao nhận
+            // Đóng gói & Nhận hàng
             'packages_total' => \App\Models\PackingPackage::count(),
-            'packages_ready_dispatch' => \App\Models\PackingPackage::where('status', 'completed')->whereNull('dispatched_at')->count(),
-            'packages_dispatched' => \App\Models\PackingPackage::whereNotNull('dispatched_at')->whereNull('delivered_at')->count(),
+            'packages_ready_delivery' => \App\Models\PackingPackage::where('status', 'completed')->whereNull('delivered_at')->count(),
             'packages_delivered' => \App\Models\PackingPackage::whereNotNull('delivered_at')->count(),
         ];
 

@@ -386,15 +386,15 @@ class PackingPackageController extends Controller
 
     public function destroyItem(Request $request, PackingPackage $package, PackingPackageItem $item)
     {
-        if ($package->dispatched_at) {
+        if ($package->delivered_at) {
             if ($request->expectsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Kiện đã xuất xưởng, không thể xóa linh kiện.',
+                    'message' => 'Kiện đã xác nhận nhận hàng, không thể xóa linh kiện.',
                 ], 400);
             }
 
-            return back()->with('error', 'Kiện đã xuất xưởng, không thể xóa linh kiện.');
+            return back()->with('error', 'Kiện đã xác nhận nhận hàng, không thể xóa linh kiện.');
         }
 
         if ($package->status === 'completed') {
@@ -495,8 +495,8 @@ class PackingPackageController extends Controller
 
     public function reopen(PackingPackage $package)
     {
-        if ($package->dispatched_at) {
-            return back()->with('error', 'Kiện đã xuất xưởng, không thể mở lại.');
+        if ($package->delivered_at) {
+            return back()->with('error', 'Kiện đã xác nhận nhận hàng, không thể mở lại.');
         }
 
         $package->update(['status' => 'draft']);
@@ -508,8 +508,8 @@ class PackingPackageController extends Controller
 
     public function update(Request $request, PackingPackage $package)
     {
-        if ($package->dispatched_at) {
-            return back()->with('error', 'Kiện đã xuất xưởng, không thể chỉnh sửa.');
+        if ($package->delivered_at) {
+            return back()->with('error', 'Kiện đã xác nhận nhận hàng, không thể chỉnh sửa.');
         }
 
         $validated = $request->validate([
@@ -525,10 +525,10 @@ class PackingPackageController extends Controller
 
     public function destroy(PackingPackage $package)
     {
-        if ($package->dispatched_at) {
+        if ($package->delivered_at) {
             return redirect()
                 ->route('processes.packing')
-                ->with('error', 'Kiện đã xuất xưởng, không thể xóa.');
+                ->with('error', 'Kiện đã xác nhận nhận hàng, không thể xóa.');
         }
 
         $package->delete();

@@ -18,9 +18,20 @@ class DeliveryPackageController extends Controller
 {
     public function __construct()
     {
-        // Kiểm tra phân quyền truy cập cho trang giao hàng
-        $this->middleware('permission:view delivery')->only(['index', 'preview']);
-        $this->middleware('permission:complete delivery')->only(['confirm', 'bulkConfirm']);
+        // Kiểm tra phân quyền truy cập cho trang nhận hàng / giao nhận
+        $this->middleware(function ($request, $next) {
+            if (!auth()->user()->can('view delivery') && !auth()->user()->can('view dispatch')) {
+                abort(403, 'Bạn không có quyền truy cập chức năng này.');
+            }
+            return $next($request);
+        })->only(['index', 'preview']);
+
+        $this->middleware(function ($request, $next) {
+            if (!auth()->user()->can('complete delivery') && !auth()->user()->can('complete dispatch')) {
+                abort(403, 'Bạn không có quyền thực hiện thao tác này.');
+            }
+            return $next($request);
+        })->only(['confirm', 'bulkConfirm']);
     }
 
     /**
@@ -66,9 +77,9 @@ class DeliveryPackageController extends Controller
         $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
         $page = max((int) $request->input('page', 1), 1);
 
-        // Tự động xác nhận giao hàng nếu chế độ Fast Scan (auto_confirm) đang bật
+        // Tự động xác nhận nhận hàng nếu chế độ Fast Scan (auto_confirm) đang bật
         $autoConfirm = $request->boolean('auto_confirm');
-        if ($autoConfirm && $package->status === 'completed' && $package->dispatched_at && ! $package->delivered_at) {
+        if ($autoConfirm && $package->status === 'completed' && ! $package->delivered_at) {
             $now = now();
             $package->update([
                 'delivered_at'   => $now,
@@ -85,11 +96,11 @@ class DeliveryPackageController extends Controller
             return response()->json([
                 'success'        => true,
                 'auto_confirmed' => true,
-                'message'        => "Đã tự động xác nhận giao hàng kiện {$package->name} thành công!",
+                'message'        => "Đã tự động xác nhận nhận hàng kiện {$package->name} thành công!",
                 'data'           => [
                     ...$this->buildPreviewData($package, $perPage, $page),
-                    'status_label'   => 'Đã giao',
-                    'status_detail'  => 'Kiện đã được tự động xác nhận giao hàng.',
+                    'status_label'   => 'Đã nhận hàng',
+                    'status_detail'  => 'Kiện đã được tự động xác nhận nhận hàng.',
                     'can_confirm'    => false,
                     'confirmed_at'   => $now->format('H:i:s d/m/Y'),
                     'today_count'    => $this->getTodayDeliveryCount(),
@@ -101,7 +112,7 @@ class DeliveryPackageController extends Controller
         return response()->json([
             'success' => true,
             'message' => $package->delivered_at
-                ? 'Kiện này đã được giao hàng trước đó.'
+                ? 'Kiện này đã được xác nhận nhận hàng trước đó.'
                 : 'Đã tìm thấy thông tin kiện.',
             'data'    => $this->buildPreviewData($package, $perPage, $page),
         ]);
@@ -141,21 +152,14 @@ class DeliveryPackageController extends Controller
         if ($package->status !== 'completed') {
             return response()->json([
                 'success' => false,
-                'message' => 'Chỉ có thể giao khi kiện đã hoàn tất đóng gói và xuất xưởng.',
-            ], 422);
-        }
-
-        if (! $package->dispatched_at) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kiện hàng này chưa được xuất xưởng. Không thể thực hiện giao hàng.',
+                'message' => 'Chỉ có thể xác nhận nhận hàng khi kiện đã hoàn tất đóng gói.',
             ], 422);
         }
 
         if ($package->delivered_at) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kiện này đã được xác nhận giao hàng trước đó.',
+                'message' => 'Kiện này đã được xác nhận nhận hàng trước đó.',
             ], 422);
         }
 
@@ -205,14 +209,13 @@ class DeliveryPackageController extends Controller
         $now = now();
         $packages = PackingPackage::whereIn('id', $validated['package_ids'])
             ->where('status', 'completed')
-            ->whereNotNull('dispatched_at')
             ->whereNull('delivered_at')
             ->get();
 
         if ($packages->isEmpty()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Không có kiện nào đủ điều kiện để xác nhận giao hàng.',
+                'message' => 'Không có kiện nào đủ điều kiện để xác nhận nhận hàng.',
             ], 422);
         }
 
@@ -229,7 +232,7 @@ class DeliveryPackageController extends Controller
 
         return response()->json([
             'success'         => true,
-            'message'         => "Đã xác nhận giao hàng thành công cho {$count} kiện hàng!",
+            'message'         => "Đã xác nhận nhận hàng thành công cho {$count} kiện hàng!",
             'delivered_count' => $count,
             'today_count'     => $this->getTodayDeliveryCount(),
         ]);
@@ -289,11 +292,10 @@ class DeliveryPackageController extends Controller
             })->pluck('packing_package_id')->unique();
 
             if ($orderPackageIds->isNotEmpty()) {
-                // Ưu tiên kiện đã xuất xưởng nhưng chưa giao
+                // Ưu tiên kiện đã đóng gói xong nhưng chưa nhận hàng
                 $pkg = PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
                     ->whereIn('id', $orderPackageIds)
                     ->where('status', 'completed')
-                    ->whereNotNull('dispatched_at')
                     ->whereNull('delivered_at')
                     ->first()
                     ?? PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
@@ -550,13 +552,13 @@ class DeliveryPackageController extends Controller
         }
 
         $packageOrder = $this->resolvePackageOrder($effectiveItems);
-        $packageCode = (string) $package->id;
+        $packageCode = $package->name ?: (string) $package->id;
         $orderCode = $packageOrder?->order_code ?? '—';
         $customerName = $packageOrder?->customer_name ?? '—';
         $customerPhone = $packageOrder?->phone ?? '—';
         $deliveryAddress = $packageOrder?->address ?? '—';
         $totalItems = $effectiveItems->count();
-        $canConfirm = $package->status === 'completed' && $package->dispatched_at && ! $package->delivered_at;
+        $canConfirm = $package->status === 'completed' && ! $package->delivered_at;
         $paginatedItems = $this->paginatePackageItems($effectiveItems, $perPage, $page);
         $itemRows = $paginatedItems->getCollection()
             ->map(fn (PackingPackageItem $packageItem) => $this->formatDeliveryPackageItem($packageItem))
@@ -567,24 +569,25 @@ class DeliveryPackageController extends Controller
             : $this->resolvePackageItemSizeMeta(null);
 
         return [
-            'package_id'     => $package->id,
-            'package_code'   => $packageCode,
-            'package_name'   => $package->name,
-            'delivered_note' => $package->delivered_note ?? '',
+            'package_id'       => $package->id,
+            'package_code'     => $packageCode,
+            'package_name'     => $package->name,
+            'order_code'       => $orderCode,
+            'customer_name'    => $customerName,
+            'customer_phone'   => $customerPhone,
+            'delivery_address' => $deliveryAddress,
+            'total_items'      => $totalItems,
+            'delivered_note'   => $package->delivered_note ?? '',
             'status_label'   => $package->delivered_at
-                ? 'Đã giao'
-                : ($package->dispatched_at
-                    ? 'Đã xuất xưởng (Chưa giao)'
-                    : ($package->status === 'completed'
-                        ? 'Đã hoàn tất đóng gói (Chưa xuất xưởng)'
-                        : 'Đang đóng gói (Chưa xuất xưởng)')),
+                ? 'Đã nhận hàng'
+                : ($package->status === 'completed'
+                    ? 'Chờ nhận hàng'
+                    : 'Đang đóng gói'),
             'status_detail'  => $package->delivered_at
-                ? 'Kiện này đã được xác nhận giao hàng thành công.'
-                : ($package->dispatched_at
-                    ? 'Kiện đã xuất xưởng, sẵn sàng xác nhận giao hàng.'
-                    : ($package->status === 'completed'
-                        ? 'Kiện đã hoàn tất đóng gói nhưng chưa được xuất xưởng. Cần xuất xưởng trước khi giao hàng.'
-                        : 'Kiện chưa hoàn tất đóng gói và chưa xuất xưởng. Chỉ xem thông tin, chưa thể giao hàng.')),
+                ? 'Kiện này đã được xác nhận nhận hàng thành công.'
+                : ($package->status === 'completed'
+                    ? 'Kiện đã đóng gói hoàn tất, sẵn sàng xác nhận nhận hàng.'
+                    : 'Kiện chưa hoàn tất đóng gói. Chỉ xem thông tin, chưa thể xác nhận nhận hàng.'),
             'can_confirm'    => $canConfirm,
             'order_info'     => [
                 ['label' => 'Mã đơn', 'value' => $orderCode],
@@ -597,10 +600,8 @@ class DeliveryPackageController extends Controller
                 ['label' => 'Người đóng gói', 'value' => $package->packer?->name ?? '—'],
                 ['label' => 'Tổng SL linh kiện', 'value' => (string) $totalItems],
                 ['label' => 'Trạng thái kiện', 'value' => $package->delivered_at
-                    ? 'Đã giao hàng'
-                    : ($package->dispatched_at
-                        ? 'Đã xuất xưởng'
-                        : ($package->status === 'completed' ? 'Đã đóng gói hoàn tất' : 'Đang đóng gói'))],
+                    ? 'Đã nhận hàng'
+                    : ($package->status === 'completed' ? 'Đã đóng gói hoàn tất' : 'Đang đóng gói')],
             ],
             'package_items'  => $itemRows,
             'package_items_meta' => [

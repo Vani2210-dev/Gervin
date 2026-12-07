@@ -25,6 +25,45 @@
             transform: none !important;
             box-shadow: none !important;
         }
+
+        @media (max-width: 767.98px) {
+            .packing-package-page__actions {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+
+            .packing-package-page__actions > form {
+                display: block;
+                width: 100%;
+                margin: 0;
+            }
+
+            .packing-package-page__actions .btn {
+                width: 100%;
+                min-height: 42px;
+                padding: 8px 10px !important;
+                justify-content: center;
+                align-items: center;
+                gap: 6px;
+                font-size: 13px;
+                line-height: 1.25;
+                white-space: nowrap;
+            }
+
+            .packing-package-page__actions > .packing-package-page__action-primary,
+            .packing-package-page__actions > :nth-child(odd):last-child,
+            .packing-package-page__actions > :nth-child(odd):has(+ .packing-package-page__action-primary) {
+                grid-column: 1 / -1;
+            }
+
+            .packing-package-page__actions > .packing-package-page__action-primary .btn,
+            .packing-package-page__actions > button.packing-package-page__action-primary {
+                min-height: 44px;
+                font-size: 14px;
+            }
+        }
     </style>
 
     <div class="-mt-4 mb-6">
@@ -33,7 +72,7 @@
         </p>
     </div>
 
-    <div class="packing-package-page__header mb-6 flex w-full flex-col justify-between gap-4 sm:flex-row">
+    <div class="packing-package-page__header mb-6 flex w-full flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div class="packing-package-page__heading packing-package-page__header-left flex flex-1 min-w-0 items-start gap-4">
             <a href="{{ route('processes.packing') }}" class="packing-package-page__back-link packing-package-page__header-back-link w-10 h-10 rounded-full hover:bg-neutral-100 text-secondary-light hover:text-neutral-900 flex items-center justify-center mt-1">
                 <iconify-icon icon="lucide:arrow-left" class="packing-package-page__back-icon packing-package-page__header-back-icon text-2xl"></iconify-icon>
@@ -42,7 +81,7 @@
                 <div class="flex items-center gap-2">
                     <h4 class="packing-package-page__name packing-package-page__header-name text-2xl font-bold text-neutral-900 mb-0">{{ $package->name }}</h4>
                     @can('add packing')
-                        @if(!$package->dispatched_at)
+                        @if(!$package->delivered_at)
                             <button type="button" onclick="openModal('edit-package-name-modal')" class="text-neutral-400 hover:text-primary-600 transition-colors p-1" title="Sửa tên kiện">
                                 <iconify-icon icon="lucide:pencil" class="text-lg"></iconify-icon>
                             </button>
@@ -54,13 +93,13 @@
         </div>
 
         @if($isCompleted)
-            <div class="flex items-center flex-wrap gap-2">
+            <div class="packing-package-page__actions flex items-center flex-wrap gap-2">
                 @can('add packing')
-                    @if(!$package->dispatched_at)
+                    @if(!$package->delivered_at)
                         <form method="POST" action="{{ route('processes.packing.reopen', $package) }}" onsubmit="return confirm('Mở lại kiện để tiếp tục đóng gói hoặc chỉnh sửa?')">
                             @csrf
-                            <button type="submit" class="btn bg-cyan-50 hover:bg-cyan-600 text-cyan-700 hover:text-white border border-cyan-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 transition-colors shadow-sm">
-                                <iconify-icon icon="lucide:rotate-ccw" class="text-lg"></iconify-icon>
+                            <button type="submit" class="btn bg-cyan-50 hover:bg-cyan-600 text-cyan-700 hover:text-white border border-cyan-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors shadow-sm">
+                                <iconify-icon icon="lucide:rotate-ccw" class="text-lg shrink-0"></iconify-icon>
                                 Mở lại kiện
                             </button>
                         </form>
@@ -68,12 +107,12 @@
                 @endcan
 
                 @can('delete packing')
-                    @if(!$package->dispatched_at)
+                    @if(!$package->delivered_at)
                         <form method="POST" action="{{ route('processes.packing.destroy', $package) }}" onsubmit="return confirm('Bạn có chắc muốn xóa kiện này? Toàn bộ linh kiện trong kiện sẽ được giải phóng.')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="btn bg-danger-50 hover:bg-danger-600 text-danger-600 hover:text-white border border-danger-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 transition-colors shadow-sm">
-                                <iconify-icon icon="lucide:trash-2" class="text-lg"></iconify-icon>
+                            <button type="submit" class="btn bg-danger-50 hover:bg-danger-600 text-danger-600 hover:text-white border border-danger-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors shadow-sm">
+                                <iconify-icon icon="lucide:trash-2" class="text-lg shrink-0"></iconify-icon>
                                 Xóa kiện
                             </button>
                         </form>
@@ -82,35 +121,35 @@
 
                 <button type="button"
                     onclick="ZebraPacking.openSettingsModal()"
-                    class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-3.5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-3.5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition-colors"
                     title="Cài đặt & kiểm tra máy in Zebra">
-                    <iconify-icon icon="lucide:settings" class="text-base text-neutral-500"></iconify-icon>
+                    <iconify-icon icon="lucide:settings" class="text-base text-neutral-500 shrink-0"></iconify-icon>
                     Máy in
                 </button>
                 <button type="button"
                     onclick="ZebraPacking.openModalForPackage({{ $package->id }})"
-                    class="btn bg-white hover:bg-neutral-50 text-neutral-600 border border-neutral-200 px-3 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    class="btn bg-white hover:bg-neutral-50 text-neutral-600 border border-neutral-200 px-3 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition-colors"
                     title="Xem trước tem kiện đóng gói">
-                    <iconify-icon icon="lucide:eye" class="text-base text-neutral-500"></iconify-icon>
+                    <iconify-icon icon="lucide:eye" class="text-base text-neutral-500 shrink-0"></iconify-icon>
                     Xem tem
                 </button>
                 <button type="button"
                     onclick="ZebraPacking.quickPrint({{ $package->id }}, this, event)"
-                    class="packing-package-page__zebra-print-button btn bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 shadow-sm transition-colors"
+                    class="packing-package-page__action-primary packing-package-page__zebra-print-button btn bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 whitespace-nowrap shadow-sm transition-colors"
                     title="In ngay tem kiện Zebra (Bấm để in luôn · Giữ Shift để xem trước)">
-                    <iconify-icon icon="lucide:printer" class="text-lg"></iconify-icon>
+                    <iconify-icon icon="lucide:printer" class="text-lg shrink-0"></iconify-icon>
                     In tem Zebra (60x60)
                 </button>
             </div>
         @else
-            <div class="flex items-center gap-2">
+            <div class="packing-package-page__actions flex items-center flex-wrap gap-2">
                 @can('delete packing')
-                    @if(!$package->dispatched_at)
+                    @if(!$package->delivered_at)
                         <form method="POST" action="{{ route('processes.packing.destroy', $package) }}" onsubmit="return confirm('Bạn có chắc muốn xóa kiện này?')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="btn bg-danger-50 hover:bg-danger-600 text-danger-600 hover:text-white border border-danger-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 transition-colors shadow-sm">
-                                <iconify-icon icon="lucide:trash-2" class="text-lg"></iconify-icon>
+                            <button type="submit" class="btn bg-danger-50 hover:bg-danger-600 text-danger-600 hover:text-white border border-danger-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors shadow-sm">
+                                <iconify-icon icon="lucide:trash-2" class="text-lg shrink-0"></iconify-icon>
                                 Xóa kiện
                             </button>
                         </form>
@@ -119,30 +158,30 @@
 
                 <button type="button"
                     onclick="ZebraPacking.openSettingsModal()"
-                    class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-3.5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-3.5 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition-colors"
                     title="Cài đặt & kiểm tra máy in Zebra">
-                    <iconify-icon icon="lucide:settings" class="text-base text-neutral-500"></iconify-icon>
+                    <iconify-icon icon="lucide:settings" class="text-base text-neutral-500 shrink-0"></iconify-icon>
                     Máy in
                 </button>
                 <button type="button"
                     onclick="ZebraPacking.openModalForPackage({{ $package->id }})"
-                    class="btn bg-white hover:bg-neutral-50 text-neutral-600 border border-neutral-200 px-3 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    class="btn bg-white hover:bg-neutral-50 text-neutral-600 border border-neutral-200 px-3 py-2.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition-colors"
                     title="Xem trước tem kiện đóng gói">
-                    <iconify-icon icon="lucide:eye" class="text-base text-neutral-500"></iconify-icon>
+                    <iconify-icon icon="lucide:eye" class="text-base text-neutral-500 shrink-0"></iconify-icon>
                     Xem tem
                 </button>
                 <button type="button"
                     onclick="ZebraPacking.quickPrint({{ $package->id }}, this, event)"
-                    class="btn bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 transition-colors shadow-sm"
+                    class="btn bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 px-4 py-2.5 rounded-lg font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors shadow-sm"
                     title="In ngay tem kiện Zebra (Bấm để in luôn · Giữ Shift để xem trước)">
-                    <iconify-icon icon="lucide:printer" class="text-lg"></iconify-icon>
+                    <iconify-icon icon="lucide:printer" class="text-lg shrink-0"></iconify-icon>
                     In tem Zebra
                 </button>
 
                 @if($showCompleteButton)
-                    <form method="POST" action="{{ route('processes.packing.complete', $package) }}" onsubmit="return confirm('Hoàn tất đóng gói kiện này?')" class="packing-package-page__complete-form packing-package-page__header-complete-form shrink-0">
+                    <form method="POST" action="{{ route('processes.packing.complete', $package) }}" onsubmit="return confirm('Hoàn tất đóng gói kiện này?')" class="packing-package-page__action-primary packing-package-page__complete-form packing-package-page__header-complete-form shrink-0">
                         @csrf
-                        <button type="submit" class="packing-package-page__complete-button packing-package-page__header-complete-button btn bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg font-semibold shadow-sm">
+                        <button type="submit" class="packing-package-page__complete-button packing-package-page__header-complete-button btn bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg font-semibold whitespace-nowrap shadow-sm">
                             Hoàn tất đóng gói
                         </button>
                     </form>

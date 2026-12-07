@@ -300,7 +300,7 @@
                                                 <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
                                             </button>
 
-                                            @if(!$package->dispatched_at)
+                                            @if(!$package->delivered_at)
                                                 <!-- Nút Sửa tên kiện -->
                                                 @can('add packing')
                                                     <button type="button"
