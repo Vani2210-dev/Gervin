@@ -20,13 +20,13 @@ class PressingService
     public function getHistory()
     {
         $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem.orderSupply')
+            ->with('acrylicOrderItem.orderSupply.order')
             ->get();
         $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem.orderSupply')
+            ->with('glassOrderItem.orderSupply.order')
             ->get();
         $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem.orderSupply')
+            ->with('minLateOrderItem.orderSupply.order')
             ->get();
 
         $history = collect();
@@ -35,6 +35,7 @@ class PressingService
         foreach ($acrylicCodes as $code) {
             $item = $code->acrylicOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -42,6 +43,8 @@ class PressingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'acrylic',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -56,6 +59,7 @@ class PressingService
         foreach ($glassCodes as $code) {
             $item = $code->glassOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -63,6 +67,8 @@ class PressingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'glass',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -77,6 +83,7 @@ class PressingService
         foreach ($minLateCodes as $code) {
             $item = $code->minLateOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -84,6 +91,8 @@ class PressingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? $item->name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'min_late',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -95,14 +104,17 @@ class PressingService
             }
         }
 
-        $pressingItems = PressingOrderItem::with('pressingOrder')->whereNotNull('status_logs')->get();
+        $pressingItems = PressingOrderItem::with('pressingOrder.order')->whereNotNull('status_logs')->get();
         foreach ($pressingItems as $pi) {
+            $poOrder = $pi->pressingOrder?->order;
             $statusLogs = $pi->status_logs ?? [];
             foreach ($statusLogs as $log) {
                 if (isset($log['action']) && in_array($log['action'], $pressingActions)) {
                     $history->push((object)[
                         'product_code' => $pi->piece_code,
                         'product_name' => $pi->pressingOrder->material_name ?? 'Lệnh ép ván',
+                        'customer_name' => $poOrder?->customer_name ?: ($pi->pressingOrder?->purpose === 'stock' ? 'Ép dự trữ kho' : '—'),
+                        'order_code' => $poOrder?->order_code ?: ($pi->pressingOrder?->code ?: null),
                         'type' => 'pressing_order',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -144,9 +156,11 @@ class PressingService
             }
 
             $history->push((object)[
-                'product_code' => $code,
-                'product_name' => $name,
-                'type'         => 'stock',
+                'product_code'  => $code,
+                'product_name'  => $name,
+                'customer_name' => $tx->voucher_code === 'EP-KHO' ? 'Ép dự trữ kho' : '—',
+                'order_code'    => null,
+                'type'          => 'stock',
                 'action'       => $action,
                 'operator'     => $tx->creator?->name ?? 'Hệ thống',
                 'time'         => $tx->created_at ? $tx->created_at->toDateTimeString() : now()->toDateTimeString(),
@@ -507,8 +521,9 @@ class PressingService
         // ═══════════════════════════════════════════════════════════════════
         $pressingItem = null;
         if (!$codeRecord) {
-            $pressingItem = PressingOrderItem::with('pressingOrder')->where('piece_code', $codeStr)->first();
+            $pressingItem = PressingOrderItem::with('pressingOrder.order')->where('piece_code', $codeStr)->first();
             if ($pressingItem) {
+                $poOrder = $pressingItem->pressingOrder?->order;
                 $currentLogs = $pressingItem->status_logs ?? [];
                 if ($isRollback) {
                     $newLogs = array_filter($currentLogs, fn($l) => !in_array($l['action'] ?? '', ['ép đơn', 'ép dự trữ', 'complete']));
@@ -530,13 +545,15 @@ class PressingService
                         'is_bulk'     => false,
                         'message'     => "Đã hoàn tác quy trình ép ván cho tấm lệnh {$codeStr}.",
                         'data'        => [
-                            'product_code' => $codeStr,
-                            'product_name' => $pressingItem->pressingOrder?->material_name ?? 'Lệnh ép ván',
-                            'type'         => 'pressing_order',
-                            'operator'     => $operatorName,
-                            'time'         => $logTime,
-                            'notes'        => $notes ?: 'Quay lại ép',
-                            'action'       => 'quay lại ép',
+                            'product_code'  => $codeStr,
+                            'product_name'  => $pressingItem->pressingOrder?->material_name ?? 'Lệnh ép ván',
+                            'customer_name' => $poOrder?->customer_name ?: ($pressingItem->pressingOrder?->purpose === 'stock' ? 'Ép dự trữ kho' : '—'),
+                            'order_code'    => $poOrder?->order_code ?: ($pressingItem->pressingOrder?->code ?: null),
+                            'type'          => 'pressing_order',
+                            'operator'      => $operatorName,
+                            'time'          => $logTime,
+                            'notes'         => $notes ?: 'Quay lại ép',
+                            'action'        => 'quay lại ép',
                         ]
                     ];
                 } else {
@@ -568,13 +585,15 @@ class PressingService
                         'is_bulk'     => false,
                         'message'     => "Đã ghi nhận hoàn thành ép ván cho tấm lệnh {$codeStr}.",
                         'data'        => [
-                            'product_code' => $codeStr,
-                            'product_name' => $pressingItem->pressingOrder?->material_name ?? 'Lệnh ép ván',
-                            'type'         => 'pressing_order',
-                            'operator'     => $operatorName,
-                            'time'         => $logTime,
-                            'notes'        => $notes ?: 'Hoàn thành ép ván',
-                            'action'       => 'ép đơn',
+                            'product_code'  => $codeStr,
+                            'product_name'  => $pressingItem->pressingOrder?->material_name ?? 'Lệnh ép ván',
+                            'customer_name' => $poOrder?->customer_name ?: ($pressingItem->pressingOrder?->purpose === 'stock' ? 'Ép dự trữ kho' : '—'),
+                            'order_code'    => $poOrder?->order_code ?: ($pressingItem->pressingOrder?->code ?: null),
+                            'type'          => 'pressing_order',
+                            'operator'      => $operatorName,
+                            'time'          => $logTime,
+                            'notes'         => $notes ?: 'Hoàn thành ép ván',
+                            'action'        => 'ép đơn',
                         ]
                     ];
                 }
@@ -597,13 +616,15 @@ class PressingService
                     'is_bulk'     => false,
                     'message'     => $msg,
                     'data'        => [
-                        'product_code' => $directBoard->code ?? $directBoard->color_code ?? $codeStr,
-                        'product_name' => $boardName,
-                        'type'         => 'stock',
-                        'operator'     => $operatorName,
-                        'time'         => $logTime,
-                        'notes'        => $notes ?: $msg,
-                        'action'       => $actionLabel,
+                        'product_code'  => $directBoard->code ?? $directBoard->color_code ?? $codeStr,
+                        'product_name'  => $boardName,
+                        'customer_name' => 'Ép trực tiếp',
+                        'order_code'    => null,
+                        'type'          => 'stock',
+                        'operator'      => $operatorName,
+                        'time'          => $logTime,
+                        'notes'         => $notes ?: $msg,
+                        'action'        => $actionLabel,
                     ]
                 ];
             }
@@ -688,6 +709,8 @@ class PressingService
         }
 
         $productName = $item->$nameField ?? '—';
+        $item->loadMissing('orderSupply.order');
+        $order = $item->orderSupply?->order;
 
         return [
             'success' => true,
@@ -697,6 +720,8 @@ class PressingService
             'data' => [
                 'product_code' => $codeRecord->product_id,
                 'product_name' => $productName,
+                'customer_name' => $order?->customer_name ?: '—',
+                'order_code' => $order?->order_code ?: null,
                 'type' => $type,
                 'operator' => $operatorName,
                 'time' => $logTime,

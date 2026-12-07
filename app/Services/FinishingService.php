@@ -15,13 +15,13 @@ class FinishingService
     public function getHistory()
     {
         $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem')
+            ->with('acrylicOrderItem.orderSupply.order')
             ->get();
         $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem')
+            ->with('glassOrderItem.orderSupply.order')
             ->get();
         $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem')
+            ->with('minLateOrderItem.orderSupply.order')
             ->get();
 
         $history = collect();
@@ -29,6 +29,7 @@ class FinishingService
         foreach ($acrylicCodes as $code) {
             $item = $code->acrylicOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -36,6 +37,8 @@ class FinishingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'acrylic',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -50,6 +53,7 @@ class FinishingService
         foreach ($glassCodes as $code) {
             $item = $code->glassOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -57,6 +61,8 @@ class FinishingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'glass',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -71,6 +77,7 @@ class FinishingService
         foreach ($minLateCodes as $code) {
             $item = $code->minLateOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             
             foreach ($statusLogs as $log) {
@@ -78,6 +85,8 @@ class FinishingService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? $item->name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'min_late',
                         'action' => $log['action'],
                         'operator' => $log['operator'] ?? 'Hệ thống',
@@ -273,6 +282,8 @@ class FinishingService
         }
 
         $productName = $item->$nameField ?? '—';
+        $item->loadMissing('orderSupply.order');
+        $order = $item->orderSupply?->order;
 
         return [
             'success' => true,
@@ -282,7 +293,10 @@ class FinishingService
             'data' => [
                 'product_code' => $codeRecord->product_id,
                 'product_name' => $productName,
+                'customer_name' => $order?->customer_name ?: '—',
+                'order_code' => $order?->order_code ?: null,
                 'type' => $type,
+                'action' => $actionType === 'rollback' ? 'quay lại làm đẹp' : 'hoàn thành làm đẹp',
                 'operator' => $operatorName,
                 'time' => $logTime,
                 'notes' => $notes ?? ($actionType === 'complete' ? 'Hoàn thành làm đẹp' : 'Quay lại làm đẹp'),

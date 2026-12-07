@@ -70,30 +70,69 @@ class ManufactureStepController extends Controller
         }
 
         if ($search) {
-            $history = $history->filter(function ($item) use ($search) {
-                return str_contains(mb_strtolower($item->product_code ?? ''), mb_strtolower($search))
-                    || str_contains(mb_strtolower($item->product_name ?? ''), mb_strtolower($search))
-                    || str_contains(mb_strtolower($item->operator ?? ''), mb_strtolower($search))
-                    || str_contains(mb_strtolower($item->notes ?? ''), mb_strtolower($search));
+            $needle = mb_strtolower(trim($search));
+            $history = $history->filter(function ($item) use ($needle) {
+                return str_contains(mb_strtolower($item->product_code ?? ''), $needle)
+                    || str_contains(mb_strtolower($item->product_name ?? ''), $needle)
+                    || str_contains(mb_strtolower($item->customer_name ?? ''), $needle)
+                    || str_contains(mb_strtolower($item->order_code ?? ''), $needle)
+                    || str_contains(mb_strtolower($item->operator ?? ''), $needle)
+                    || str_contains(mb_strtolower($item->notes ?? ''), $needle);
             });
         }
 
+        $todayStr = now()->toDateString();
+        $completedCount = 0;
+        $rollbackOrErrorCount = 0;
+        $todayCount = 0;
+
+        foreach ($history as $item) {
+            $actionLower = mb_strtolower($item->action ?? '');
+            if (
+                str_contains($actionLower, 'quay lại')
+                || str_contains($actionLower, 'lỗi')
+                || $actionLower === 'rollback'
+            ) {
+                $rollbackOrErrorCount++;
+            } else {
+                $completedCount++;
+            }
+
+            if (!empty($item->time)) {
+                try {
+                    if (\Carbon\Carbon::parse($item->time)->toDateString() === $todayStr) {
+                        $todayCount++;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
+        $stats = [
+            'total' => $history->count(),
+            'today' => $todayCount,
+            'completed' => $completedCount,
+            'rollback' => $rollbackOrErrorCount,
+        ];
+
         $offset = ($page * $perPage) - $perPage;
-        return new \Illuminate\Pagination\LengthAwarePaginator(
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
             $history->slice($offset, $perPage)->values(),
             $history->count(),
             $perPage,
             $page,
             ['path' => $request->url(), 'query' => $request->query()]
         );
+
+        return [$paginator, $stats];
     }
 
     public function cnc(Request $request)
     {
         $perPage = $request->input('per_page', 15);
         $search = $request->input('search', '');
-        $history = $this->paginateHistory($this->cncService->getHistory(), $request);
-        return view('processes.cnc', compact('history', 'perPage', 'search'));
+        [$history, $historyStats] = $this->paginateHistory($this->cncService->getHistory(), $request);
+        return view('processes.cnc', compact('history', 'historyStats', 'perPage', 'search'));
     }
 
     public function completeCnc(Request $request)
@@ -134,7 +173,7 @@ class ManufactureStepController extends Controller
     {
         $perPage = $request->input('per_page', 15);
         $search = $request->input('search', '');
-        $history = $this->paginateHistory($this->pressingService->getHistory(), $request);
+        [$history, $historyStats] = $this->paginateHistory($this->pressingService->getHistory(), $request);
         
         $woodBoardPrices = \App\Models\WoodBoardPrice::with(['type', 'board'])
             ->orderBy('code', 'asc')
@@ -143,7 +182,7 @@ class ManufactureStepController extends Controller
                 return $price->type->name ?? 'Loại khác';
             });
 
-        return view('processes.pressing', compact('history', 'perPage', 'search', 'woodBoardPrices'));
+        return view('processes.pressing', compact('history', 'historyStats', 'perPage', 'search', 'woodBoardPrices'));
     }
 
     public function completePressing(Request $request)
@@ -174,8 +213,8 @@ class ManufactureStepController extends Controller
     {
         $perPage = $request->input('per_page', 15);
         $search = $request->input('search', '');
-        $history = $this->paginateHistory($this->edgeBandingService->getHistory(), $request);
-        return view('processes.edge_banding', compact('history', 'perPage', 'search'));
+        [$history, $historyStats] = $this->paginateHistory($this->edgeBandingService->getHistory(), $request);
+        return view('processes.edge_banding', compact('history', 'historyStats', 'perPage', 'search'));
     }
 
     public function completeEdgeBanding(Request $request)
@@ -212,8 +251,8 @@ class ManufactureStepController extends Controller
     {
         $perPage = $request->input('per_page', 15);
         $search = $request->input('search', '');
-        $history = $this->paginateHistory($this->finishingService->getHistory(), $request);
-        return view('processes.finishing', compact('history', 'perPage', 'search'));
+        [$history, $historyStats] = $this->paginateHistory($this->finishingService->getHistory(), $request);
+        return view('processes.finishing', compact('history', 'historyStats', 'perPage', 'search'));
     }
 
     public function completeFinishing(Request $request)
@@ -249,8 +288,8 @@ class ManufactureStepController extends Controller
     {
         $perPage = $request->input('per_page', 15);
         $search = $request->input('search', '');
-        $history = $this->paginateHistory($this->qcService->getHistory(), $request);
-        return view('processes.qc', compact('history', 'perPage', 'search'));
+        [$history, $historyStats] = $this->paginateHistory($this->qcService->getHistory(), $request);
+        return view('processes.qc', compact('history', 'historyStats', 'perPage', 'search'));
     }
 
     public function completeQc(Request $request)

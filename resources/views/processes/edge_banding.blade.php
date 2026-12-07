@@ -26,10 +26,8 @@
         <p class="text-sm text-neutral-500 dark:text-neutral-400">Quét mã QR sản phẩm để xác nhận hoàn thành công đoạn dán cạnh.</p>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left column: Production Control (col-span-8) -->
-        <div class="lg:col-span-8 flex flex-col gap-6">
-            <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
+    <div class="w-full flex flex-col gap-6">
+        <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
                 <div class="card-body p-4 sm:p-6 flex flex-col gap-4 sm:gap-6">
                     <!-- Header of card -->
                     <div class="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3 sm:pb-4">
@@ -124,176 +122,18 @@
                 </div>
             </div>
         </div>
-
-        <!-- Right column: Operation Manual (col-span-4) -->
-        <div class="lg:col-span-4">
-            <!-- Mobile compact collapsible guide -->
-            <details class="lg:hidden bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-3.5 text-emerald-900 dark:text-emerald-200 text-xs">
-                <summary class="font-bold cursor-pointer flex items-center gap-2 select-none">
-                    <iconify-icon icon="lucide:help-circle" class="text-base text-emerald-600 dark:text-emerald-400"></iconify-icon>
-                    <span>Hướng dẫn quét nhanh</span>
-                </summary>
-                <ol class="mt-2.5 space-y-1.5 text-xs text-emerald-800 dark:text-emerald-300 list-decimal list-inside pl-1">
-                    <li>Dùng súng quét hoặc bấm "Quét Camera" quét mã QR tem tấm.</li>
-                    <li>Hệ thống <strong>tự động ghi nhận hoàn thành ngay tức thì</strong>.</li>
-                    <li>Không cần bấm nút xác nhận.</li>
-                </ol>
-            </details>
-
-            <!-- Desktop full guide card -->
-            <div class="hidden lg:flex text-white rounded-2xl p-6 shadow-md flex-col justify-between h-full min-h-[340px]" style="background-color: rgb(0, 140, 100);">
-                <div>
-                    <h5 class="text-lg font-bold mb-4 flex items-center gap-2 text-white">
-                        <iconify-icon icon="lucide:help-circle"></iconify-icon>
-                        Hướng dẫn thao tác
-                    </h5>
-                    <ol class="space-y-4 text-sm text-emerald-100 list-decimal list-inside pl-1">
-                        <li>Dùng súng quét hoặc camera quét mã QR tem tấm.</li>
-                        <li>Hệ thống <strong>tự động ghi nhận ngay</strong> sau khi quét.</li>
-                        <li>Tự động phát âm thanh Bíp báo hiệu quét thành công.</li>
-                        <li>Xem lịch sử dán cạnh và độ dài chỉ dán bên dưới.</li>
-                    </ol>
-                </div>
-            </div>
-        </div>
     </div>
 
-    <!-- History list section -->
-    <div class="mt-8 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
-        <div class="card-header border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/50 py-3.5 px-6 flex flex-col gap-2.5">
-            {{-- Tầng 1: Tiêu đề & Tìm kiếm --}}
-            <div class="flex items-center justify-between flex-wrap gap-3">
-                <h5 class="text-base font-bold text-neutral-800 dark:text-neutral-100 mb-0 flex items-center gap-2">
-                    Lịch sử dán cạnh
-                </h5>
-                {{-- Search bar --}}
-                <form method="GET" action="{{ route('processes.edge-banding') }}" class="relative w-48 sm:w-60">
-                    <input type="hidden" name="per_page" value="{{ $perPage }}">
-                    <span class="absolute top-1/2 -translate-y-1/2 text-neutral-400 flex items-center justify-center pointer-events-none" style="left: 10px;">
-                        <iconify-icon icon="lucide:search" class="text-base"></iconify-icon>
-                    </span>
-                    <input type="text" name="search"
-                        class="w-full pr-3 py-1.5 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        style="padding-left: 32px;"
-                        placeholder="Tìm kiếm lịch sử..." value="{{ $search }}">
-                </form>
-            </div>
-
-            {{-- Tầng 2: Bộ lọc thời gian & Hiển thị --}}
-            <div class="flex items-center justify-between flex-wrap gap-2.5">
-                <x-date-filter :action="route('processes.edge-banding')" />
-
-                <div class="flex items-center gap-2">
-                    <x-table-column-toggle table-id="historyTable" />
-                    {{-- Per page --}}
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
-                        <form method="GET" action="{{ route('processes.edge-banding') }}" id="perPageForm">
-                            <input type="hidden" name="search" value="{{ $search }}">
-                            <select name="per_page" class="form-select form-select-sm w-auto border border-neutral-200 dark:border-neutral-700 rounded-lg py-1 px-2 text-xs bg-transparent dark:text-neutral-300"
-                                onchange="document.getElementById('perPageForm').submit()">
-                                @foreach([15, 25, 50, 100] as $option)
-                                <option value="{{ $option }}" {{ $perPage == $option ? 'selected' : '' }}>{{ $option }}</option>
-                                @endforeach
-                            </select>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="p-1">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm" id="historyTable">
-                    <thead>
-                        <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap">
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">MÃ ĐỊNH DANH</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">HÀNH ĐỘNG</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">TÊN SẢN PHẨM</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">SỐ LƯỢNG CHỈ (M)</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">GHI CHÚ</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">NGƯỜI THAO TÁC</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right">HÀNH ĐỘNG</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="historyTableBody">
-                        @forelse($history as $item)
-                        <tr class="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors">
-                            <td class="py-3 px-4 font-mono text-xs">
-                                <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 rounded">
-                                    {{ $item->product_code }}
-                                </span>
-                            </td>
-                            <td class="py-3 px-4">
-                                @if($item->action === 'quay lại dán cạnh')
-                                <span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(249, 115, 22, 0.1); color: rgb(234, 88, 12); border: 1px solid rgba(249, 115, 22, 0.3);">
-                                    <iconify-icon icon="lucide:refresh-cw" class="text-xs"></iconify-icon>
-                                    QUAY LẠI
-                                </span>
-                                @else
-                                <span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(16, 185, 129, 0.1); color: rgb(5, 150, 105); border: 1px solid rgba(16, 185, 129, 0.3);">
-                                    <iconify-icon icon="lucide:check-circle" class="text-xs"></iconify-icon>
-                                    HOÀN THÀNH
-                                </span>
-                                @endif
-                            </td>
-                            <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">
-                                {{ $item->product_name }}
-                            </td>
-                            <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-semibold font-mono">
-                                {{ $item->edge_banding_length }} m
-                            </td>
-                            <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">
-                                {{ $item->notes ?: '—' }}
-                            </td>
-                            <td class="py-3 px-4">
-                                <div class="flex items-center gap-2">
-                                    <div class="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-xs uppercase">
-                                        {{ substr($item->operator, 0, 1) }}
-                                    </div>
-                                    <div>
-                                        <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">{{ $item->operator }}</span>
-                                        <span class="block text-[10px] text-neutral-400 leading-none">{{ $item->time }}</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="py-3 px-4 text-right">
-                                <div class="flex items-center justify-end gap-2 text-neutral-400">
-                                    <button type="button" class="p-1 hover:text-emerald-600" onclick="alert('Tính năng chỉnh sửa sẽ được phát triển sau.')">
-                                        <iconify-icon icon="lucide:scissors" class="text-base"></iconify-icon>
-                                    </button>
-                                    <button type="button" class="p-1 hover:text-emerald-600" onclick="alert('Tính năng chỉnh sửa sẽ được phát triển sau.')">
-                                        <iconify-icon icon="lucide:edit-2" class="text-base"></iconify-icon>
-                                    </button>
-                                    <button type="button" class="p-1 hover:text-danger-600" onclick="alert('Tính năng xóa lịch sử sẽ được phát triển sau.')">
-                                        <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                        @empty
-                        <tr id="noHistoryRow">
-                            <td colspan="7" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
-                                Chưa có lịch sử dán cạnh nào trong ca làm việc này.
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            {{-- Pagination --}}
-            @if($history instanceof \Illuminate\Pagination\LengthAwarePaginator && $history->total() > $perPage)
-                <div class="flex items-center justify-between flex-wrap gap-2 mt-6">
-                    <span class="text-secondary-light text-sm">
-                        Hiển thị {{ $history->firstItem() ?? 0 }} đến {{ $history->lastItem() ?? 0 }}
-                        trong tổng {{ $history->total() }} bản ghi lịch sử
-                    </span>
-                    {{ $history->links() }}
-                </div>
-            @endif
-        </div>
-    </div>
+    @include('processes.partials.history_overview', [
+        'historyTitle' => 'Lịch sử dán cạnh',
+        'route' => route('processes.edge-banding'),
+        'history' => $history,
+        'historyStats' => $historyStats ?? [],
+        'perPage' => $perPage,
+        'search' => $search,
+        'showLength' => true,
+        'emptyText' => 'Chưa có lịch sử dán cạnh nào.',
+    ])
 
     <!-- Scanner Modal Overlay -->
     <div id="scannerModal" class="fixed inset-0 bg-neutral-900/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
@@ -601,76 +441,9 @@
                     toggleSubmitButton();
                     document.getElementById("product_code").focus();
                     
-                    // Remove existing row for this product code
-                    const rows = document.querySelectorAll("#historyTableBody tr");
-                    rows.forEach(row => {
-                        const codeCell = row.querySelector("td.font-mono");
-                        if (codeCell && codeCell.textContent.trim() === res.data.product_code) {
-                            row.remove();
-                        }
-                    });
-
-                    // Add new row to top of table
-                    const tbody = document.getElementById("historyTableBody");
-                    const noHistoryRow = document.getElementById("noHistoryRow");
-                    if (noHistoryRow) noHistoryRow.remove();
-                    
-                    const actionBadge = res.action_type === "rollback" 
-                        ? `<span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(249, 115, 22, 0.1); color: rgb(234, 88, 12); border: 1px solid rgba(249, 115, 22, 0.3);">
-                                <iconify-icon icon="lucide:refresh-cw" class="text-xs"></iconify-icon>
-                                QUAY LẠI
-                           </span>`
-                        : `<span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(16, 185, 129, 0.1); color: rgb(5, 150, 105); border: 1px solid rgba(16, 185, 129, 0.3);">
-                                <iconify-icon icon="lucide:check-circle" class="text-xs"></iconify-icon>
-                                HOÀN THÀNH
-                           </span>`;
-
-                    const tr = document.createElement("tr");
-                    tr.className = "hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors";
-                    tr.innerHTML = `
-                        <td class="py-3 px-4 font-mono text-xs">
-                            <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 rounded font-bold">
-                                ${res.data.product_code}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4">
-                            ${actionBadge}
-                        </td>
-                        <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">
-                            ${res.data.product_name}
-                        </td>
-                        <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-semibold font-mono">
-                            ${res.data.edge_banding_length} m
-                        </td>
-                        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">
-                            ${res.data.notes}
-                        </td>
-                        <td class="py-3 px-4">
-                            <div class="flex items-center gap-2">
-                                <div class="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-xs uppercase">
-                                    ${res.data.operator.substring(0, 1)}
-                                </div>
-                                <div>
-                                    <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">${res.data.operator}</span>
-                                    <span class="block text-[10px] text-neutral-400 leading-none">${res.data.time}</span>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="py-3 px-4 text-right">
-                            <div class="flex items-center justify-end gap-2 text-neutral-400">
-                                <button type="button" class="p-1 hover:text-emerald-600" onclick="alert(\'Tính năng chỉnh sửa sẽ được phát triển sau.\')">
-                                    <iconify-icon icon="lucide:scissors" class="text-base"></iconify-icon>
-                                </button>
-                                <button type="button" class="p-1 hover:text-emerald-600" onclick="alert(\'Tính năng chỉnh sửa sẽ được phát triển sau.\')">
-                                    <iconify-icon icon="lucide:edit-2" class="text-base"></iconify-icon>
-                                </button>
-                                <button type="button" class="p-1 hover:text-danger-600" onclick="alert(\'Tính năng xóa lịch sử sẽ được phát triển sau.\')">
-                                    <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
-                                </button>
-                            </div>
-                        </td>
-                    `;
-                    tbody.insertBefore(tr, tbody.firstChild);
+                    if (window.prependProcessHistoryRow) {
+                        window.prependProcessHistoryRow(res.data, { actionType: res.action_type, showLength: true });
+                    }
                 } else {
                     playBeep(false);
                     showToast(res.message || "Có lỗi xảy ra!", "error");

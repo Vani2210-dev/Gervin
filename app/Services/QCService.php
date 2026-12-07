@@ -15,13 +15,13 @@ class QCService
     public function getHistory()
     {
         $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem')
+            ->with('acrylicOrderItem.orderSupply.order')
             ->get();
         $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem')
+            ->with('glassOrderItem.orderSupply.order')
             ->get();
         $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem')
+            ->with('minLateOrderItem.orderSupply.order')
             ->get();
 
         $history = collect();
@@ -29,6 +29,7 @@ class QCService
         foreach ($acrylicCodes as $code) {
             $item = $code->acrylicOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             if (is_string($statusLogs)) {
                 $statusLogs = json_decode($statusLogs, true) ?? [];
@@ -39,6 +40,8 @@ class QCService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'acrylic',
                         'action' => $action,
                         'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
@@ -53,6 +56,7 @@ class QCService
         foreach ($glassCodes as $code) {
             $item = $code->glassOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             if (is_string($statusLogs)) {
                 $statusLogs = json_decode($statusLogs, true) ?? [];
@@ -63,6 +67,8 @@ class QCService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'glass',
                         'action' => $action,
                         'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
@@ -77,6 +83,7 @@ class QCService
         foreach ($minLateCodes as $code) {
             $item = $code->minLateOrderItem;
             if (!$item) continue;
+            $order = $item->orderSupply?->order;
             $statusLogs = $code->status ?? [];
             if (is_string($statusLogs)) {
                 $statusLogs = json_decode($statusLogs, true) ?? [];
@@ -87,6 +94,8 @@ class QCService
                     $history->push((object)[
                         'product_code' => $code->product_id,
                         'product_name' => $item->product_name ?? $item->name ?? '—',
+                        'customer_name' => $order?->customer_name ?: '—',
+                        'order_code' => $order?->order_code ?: null,
                         'type' => 'min_late',
                         'action' => $action,
                         'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
@@ -232,6 +241,8 @@ class QCService
         }
 
         $productName = $item->$nameField ?? '—';
+        $item->loadMissing('orderSupply.order');
+        $order = $item->orderSupply?->order;
 
         return [
             'success'     => true,
@@ -239,13 +250,15 @@ class QCService
             'action_type' => $isError ? 'rollback' : 'complete',
             'message'     => $message,
             'data'        => [
-                'product_code' => $codeRecord->product_id,
-                'product_name' => $productName,
-                'type'         => $type,
-                'operator'     => $operatorName,
-                'time'         => $logTime,
-                'notes'        => $notes ?? ($isError ? 'Ghi nhận lỗi' : 'Hoàn thành QC'),
-                'action'       => $isError ? ($actionName ?? 'Ghi nhận lỗi') : 'Hoàn thành QC',
+                'product_code'  => $codeRecord->product_id,
+                'product_name'  => $productName,
+                'customer_name' => $order?->customer_name ?: '—',
+                'order_code'    => $order?->order_code ?: null,
+                'type'          => $type,
+                'operator'      => $operatorName,
+                'time'          => $logTime,
+                'notes'         => $notes ?? ($isError ? 'Ghi nhận lỗi' : 'Hoàn thành QC'),
+                'action'        => $isError ? ($actionName ?? 'Ghi nhận lỗi') : 'Hoàn thành QC',
             ]
         ];
     }
@@ -297,7 +310,9 @@ class QCService
         }
 
         $productName = $item->$nameField ?? '—';
+        $item->loadMissing('orderSupply.order');
         $orderCode = $item->orderSupply?->order?->order_code ?? '—';
+        $customerName = $item->orderSupply?->order?->customer_name ?? '—';
         
         // Dimensions
         $height = 0;
@@ -366,6 +381,7 @@ class QCService
                 'product_code'       => $codeRecord->product_id,
                 'product_name'       => $productName,
                 'order_code'         => $orderCode,
+                'customer_name'      => $customerName,
                 'dimensions'         => $dimensions,
                 'completed_steps'    => $completedSteps,
                 'is_qc_completed'    => $isQcCompleted,

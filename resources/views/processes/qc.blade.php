@@ -108,10 +108,8 @@
         <p class="text-sm text-neutral-500 dark:text-neutral-400">Quét mã QR sản phẩm để xác nhận hoàn thành công đoạn kiểm soát chất lượng (QC).</p>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left column: Production Control (col-span-8) -->
-        <div class="lg:col-span-8 flex flex-col gap-6">
-            <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
+    <div class="w-full flex flex-col gap-6">
+        <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
                 <div class="card-body p-4 sm:p-6 flex flex-col gap-5 sm:gap-6">
                     <!-- Header of card -->
                     <div class="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3 sm:pb-4">
@@ -181,45 +179,6 @@
                 </div>
             </div>
         </div>
-
-        <!-- Right column: Operation Manual (col-span-4) -->
-        <div class="lg:col-span-4">
-            {{-- Collapsible on mobile --}}
-            <details class="lg:hidden bg-sky-700 text-white rounded-2xl p-4 shadow-sm mb-2">
-                <summary class="font-bold flex items-center justify-between cursor-pointer list-none">
-                    <span class="flex items-center gap-2 text-sm"><iconify-icon icon="lucide:help-circle" class="text-lg"></iconify-icon> Hướng dẫn quy trình QC</span>
-                    <iconify-icon icon="lucide:chevron-down" class="text-lg transition-transform duration-200"></iconify-icon>
-                </summary>
-                <div class="mt-3 pt-3 border-t border-sky-600/50 text-xs text-sky-100 space-y-2">
-                    <p>• <strong>Quét Đạt (Mặc định)</strong>: Đưa mã QR vào camera hoặc bấm máy quét — hệ thống tự động hoàn thành QC ngay.</p>
-                    <p>• <strong>Báo Lỗi</strong>: Bấm tab "Quét Báo LỖI" để kiểm tra thông tin và chọn công đoạn bị lỗi (Cắt CNC, Dán cạnh...).</p>
-                </div>
-            </details>
-
-            {{-- Desktop card --}}
-            <div class="hidden lg:flex text-white rounded-2xl p-6 shadow-md flex-col justify-between h-full min-h-[380px]" style="background-color: rgb(2, 100, 155);">
-                <div>
-                    <h5 class="text-lg font-bold mb-4 flex items-center gap-2 text-white">
-                        <iconify-icon icon="lucide:clipboard-list"></iconify-icon>
-                        Quy trình QC
-                    </h5>
-                    <ol class="space-y-4 text-sm text-sky-100 list-decimal list-inside pl-1">
-                        <li><strong>Chế độ Quét Đạt (Mặc định)</strong>: Quét mã QR là tự động ghi nhận Hoàn thành QC.</li>
-                        <li><strong>Chế độ Báo Lỗi</strong>: Chuyển tab khi phát hiện tấm lỗi để chọn nguyên nhân và hoàn trả công đoạn.</li>
-                        <li>Đối chiếu kích thước thực tế với tem và thông số kỹ thuật.</li>
-                    </ol>
-                </div>
-                <div class="mt-6 pt-4 border-t border-sky-600/50 flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-sky-800 border border-sky-400 flex items-center justify-center text-white text-base font-bold">
-                        {{ strtoupper(substr(Auth::user()?->name ?? 'Q', 0, 2)) }}
-                    </div>
-                    <div>
-                        <span class="text-[10px] text-sky-200 block font-bold leading-none mb-1">NGƯỜI KIỂM SOÁT</span>
-                        <span class="text-sm font-bold block leading-none text-white">{{ Auth::user()?->name ?? 'Hệ thống' }}</span>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Product Details Section (Shown when product is scanned/loaded) -->
@@ -254,8 +213,9 @@
                         
                         <!-- Order Code Card -->
                         <div class="bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800/60 p-4 rounded-xl">
-                            <span class="block text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Đơn hàng</span>
+                            <span class="block text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-1">Đơn hàng / Khách hàng</span>
                             <span id="infoOrderCode" class="text-sm font-bold text-indigo-650 dark:text-indigo-400">ORD-024</span>
+                            <span id="infoCustomerName" class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mt-0.5">—</span>
                         </div>
 
                         <!-- Dimensions Card (Spans full width on md+) -->
@@ -341,110 +301,15 @@
     </div>
 
 
-    <!-- History list section -->
-    <div class="mt-8 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-neutral-200 dark:border-neutral-700">
-            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-                <h5 class="text-lg font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 mb-0">
-                    Lịch sử kiểm soát chất lượng
-                </h5>
-
-                <div class="flex items-center flex-wrap gap-3">
-                    {{-- Bộ lọc ngày tháng chung --}}
-                    <x-date-filter :action="route('processes.qc')" />
-
-                    <x-table-column-toggle table-id="historyTable" />
-
-                    <!-- Search bar -->
-                    <div class="relative w-48 sm:w-56">
-                        <span class="absolute top-1/2 -translate-y-1/2 text-neutral-400 flex items-center justify-center pointer-events-none" style="left: 10px;">
-                            <iconify-icon icon="lucide:search" class="text-base"></iconify-icon>
-                        </span>
-                        <input type="text" id="historySearch" oninput="filterHistoryTable()"
-                            class="w-full pr-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
-                            style="padding-left: 34px;"
-                            placeholder="Tìm kiếm lịch sử...">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="p-1">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm" id="historyTable">
-                    <thead>
-                        <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50">
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">MÃ ĐỊNH DANH</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">HÀNH ĐỘNG</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">TÊN SẢN PHẨM</th>
-
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">GHI CHÚ</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">NGƯỜI THAO TÁC</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right">HÀNH ĐỘNG</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="historyTableBody">
-                        @forelse($history as $item)
-                        <tr class="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors">
-                            <td class="py-3 px-4 font-mono text-xs">
-                                <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 rounded">
-                                    {{ $item->product_code }}
-                                </span>
-                            </td>
-                            <td class="py-3 px-4">
-                                @if(stripos($item->action, 'lỗi') === 0 || $item->action === 'Ghi nhận lỗi')
-                                <span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(239, 68, 68, 0.1); color: rgb(185, 28, 28); border: 1px solid rgba(239, 68, 68, 0.4);">
-                                    <iconify-icon icon="lucide:alert-circle" class="text-xs"></iconify-icon>
-                                    {{ mb_strtoupper($item->action) }}
-                                </span>
-                                @else
-                                <span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(16, 185, 129, 0.1); color: rgb(5, 150, 105); border: 1px solid rgba(16, 185, 129, 0.3);">
-                                    <iconify-icon icon="lucide:shield-check" class="text-xs"></iconify-icon>
-                                    {{ mb_strtoupper($item->action) }}
-                                </span>
-                                @endif
-                            </td>
-                            <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">
-                                {{ $item->product_name }}
-                            </td>
-
-                            <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">
-                                {{ $item->notes ?: '—' }}
-                            </td>
-                            <td class="py-3 px-4">
-                                <div class="flex items-center gap-2">
-                                    <div class="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 flex items-center justify-center font-bold text-xs uppercase">
-                                        {{ substr($item->operator, 0, 1) }}
-                                    </div>
-                                    <div>
-                                        <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">{{ $item->operator }}</span>
-                                        <span class="block text-[10px] text-neutral-400 leading-none">{{ $item->time }}</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="py-3 px-4 text-right">
-                                <div class="flex items-center justify-end gap-2 text-neutral-400">
-                                    <button type="button" class="p-1 hover:text-sky-600" onclick="alert('Tính năng chỉnh sửa sẽ được phát triển sau.')">
-                                        <iconify-icon icon="lucide:edit-2" class="text-base"></iconify-icon>
-                                    </button>
-                                    <button type="button" class="p-1 hover:text-danger-600" onclick="alert('Tính năng xóa lịch sử sẽ được phát triển sau.')">
-                                        <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                        @empty
-                        <tr id="noHistoryRow">
-                            <td colspan="7" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
-                                Chưa có lịch sử kiểm soát nào.
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+    @include('processes.partials.history_overview', [
+        'historyTitle' => 'Lịch sử kiểm soát chất lượng (QC)',
+        'route' => route('processes.qc'),
+        'history' => $history,
+        'historyStats' => $historyStats ?? [],
+        'perPage' => $perPage,
+        'search' => $search,
+        'emptyText' => 'Chưa có lịch sử kiểm soát nào.',
+    ])
 
     <!-- Scanner Modal Overlay -->
     <div id="scannerModal" class="fixed inset-0 bg-neutral-900/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
@@ -756,6 +621,8 @@
                         document.getElementById("infoProductCode").textContent = "Mã: " + res.data.product_code;
                         document.getElementById("infoProductName").textContent = res.data.product_name;
                         document.getElementById("infoOrderCode").textContent = res.data.order_code;
+                        const infoCustEl = document.getElementById("infoCustomerName");
+                        if (infoCustEl) infoCustEl.textContent = res.data.customer_name || "—";
                         document.getElementById("infoDimensions").textContent = res.data.dimensions;
                         
                         // Populate completed steps
@@ -954,73 +821,11 @@
         }
 
         function prependHistoryTable(res) {
-            if (!res || !res.data) return;
-
-            // Remove existing row for this product code from the history table
-            const rows = document.querySelectorAll("#historyTableBody tr");
-            rows.forEach(row => {
-                const codeCell = row.querySelector("td.font-mono");
-                if (codeCell && codeCell.textContent.trim() === res.data.product_code) {
-                    row.remove();
-                }
+            if (!res || !res.data || !window.prependProcessHistoryRow) return;
+            window.prependProcessHistoryRow(res.data, {
+                actionType: res.action_type,
+                isError: res.action_type === "rollback",
             });
-
-            // Add new row to top of table
-            const tbody = document.getElementById("historyTableBody");
-            const noHistoryRow = document.getElementById("noHistoryRow");
-            if (noHistoryRow) noHistoryRow.remove();
-
-            const errorLabel = (res.data && res.data.action) ? res.data.action.toUpperCase() : "LỖI";
-            const actionBadge = res.action_type === "rollback"
-                ? `<span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(239, 68, 68, 0.1); color: rgb(185, 28, 28); border: 1px solid rgba(239, 68, 68, 0.4);">
-                        <iconify-icon icon="lucide:alert-circle" class="text-xs"></iconify-icon>
-                        ${errorLabel}
-                   </span>`
-                : `<span class="text-xs px-2.5 py-1 rounded-full font-semibold inline-flex items-center gap-1" style="background-color: rgba(16, 185, 129, 0.1); color: rgb(5, 150, 105); border: 1px solid rgba(16, 185, 129, 0.3);">
-                        <iconify-icon icon="lucide:shield-check" class="text-xs"></iconify-icon>
-                        HOÀN THÀNH
-                   </span>`;
-
-            const tr = document.createElement("tr");
-            tr.className = "hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors";
-            tr.innerHTML = `
-                <td class="py-3 px-4 font-mono text-xs">
-                    <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 rounded">
-                        ${res.data.product_code}
-                    </span>
-                </td>
-                <td class="py-3 px-4">
-                    ${actionBadge}
-                </td>
-                <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">
-                    ${res.data.product_name}
-                </td>
-                <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">
-                    ${res.data.notes || "—"}
-                </td>
-                <td class="py-3 px-4">
-                    <div class="flex items-center gap-2">
-                        <div class="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 flex items-center justify-center font-bold text-xs uppercase">
-                            ${(res.data.operator || "Q").substring(0, 1)}
-                        </div>
-                        <div>
-                            <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">${res.data.operator}</span>
-                            <span class="block text-[10px] text-neutral-400 leading-none">${res.data.time}</span>
-                        </div>
-                    </div>
-                </td>
-                <td class="py-3 px-4 text-right">
-                    <div class="flex items-center justify-end gap-2 text-neutral-400">
-                        <button type="button" class="p-1 hover:text-sky-600" onclick="alert('Tính năng chỉnh sửa sẽ được phát triển sau.')">
-                            <iconify-icon icon="lucide:edit-2" class="text-base"></iconify-icon>
-                        </button>
-                        <button type="button" class="p-1 hover:text-danger-600" onclick="alert('Tính năng xóa lịch sử sẽ được phát triển sau.')">
-                            <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
-                        </button>
-                    </div>
-                </td>
-            `;
-            tbody.insertBefore(tr, tbody.firstChild);
         }
 
         function resetQCFormDetails() {

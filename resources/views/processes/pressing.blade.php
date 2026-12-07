@@ -19,10 +19,8 @@
     <p class="text-sm text-neutral-500 dark:text-neutral-400">Quét mã QR sản phẩm, tem tấm hoặc Lệnh sản xuất (LSX) để ghi nhận hoàn thành công đoạn ép ván.</p>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    {{-- Left column: Control Card (col-span-8) --}}
-    <div class="lg:col-span-8 flex flex-col gap-6">
-        <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
+<div class="w-full flex flex-col gap-6">
+    <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
             <div class="card-body p-4 sm:p-6 flex flex-col gap-4 sm:gap-6">
 
                 {{-- Header --}}
@@ -120,186 +118,17 @@
             </div>
         </div>
     </div>
-
-    {{-- Right column: Guide Card (col-span-4) --}}
-    <div class="lg:col-span-4">
-        {{-- Collapsible Guide on mobile --}}
-        <details class="lg:hidden bg-primary-600 text-white rounded-2xl p-4 shadow-sm mb-2">
-            <summary class="font-bold flex items-center justify-between cursor-pointer list-none">
-                <span class="flex items-center gap-2 text-sm"><iconify-icon icon="lucide:help-circle" class="text-lg"></iconify-icon> Xem hướng dẫn thao tác</span>
-                <iconify-icon icon="lucide:chevron-down" class="text-lg transition-transform duration-200"></iconify-icon>
-            </summary>
-            <div class="mt-4 pt-4 border-t border-primary-500/50 text-xs text-primary-100 space-y-2">
-                <p>1. <strong>Quét Hoàn thành:</strong> Quét mã QR tem tấm hoặc mã LSX -> Ghi nhận hoàn thành công đoạn ép ván.</p>
-                <p>2. <strong>Quét Quay lại:</strong> Chọn chế độ Quay lại để hoàn tác bước ép ván nếu cần chỉnh sửa.</p>
-                <p>3. <strong>Quản lý kho:</strong> Tồn kho được quản lý tự động qua Phiếu Nhập / Xuất tại mục Đơn nhập kho.</p>
-            </div>
-        </details>
-
-        {{-- Desktop Guide Card --}}
-        <div class="hidden lg:flex text-white rounded-2xl p-6 shadow-md flex-col justify-between h-full min-h-[380px] bg-primary-600">
-            <div>
-                <h5 class="text-lg font-bold mb-4 flex items-center gap-2 text-white">
-                    <iconify-icon icon="lucide:help-circle"></iconify-icon>
-                    Hướng dẫn thao tác
-                </h5>
-                <ol class="space-y-4 text-sm text-primary-100 list-decimal list-inside pl-1">
-                    <li>
-                        <strong>Quét Hoàn thành:</strong><br>
-                        <span class="text-xs text-primary-200">Dùng súng quét hoặc camera quét mã QR tem tấm / mã LSX -> Hệ thống tự động ghi nhận hoàn thành bước ép ván và chuyển tiến độ đơn hàng.</span>
-                    </li>
-                    <li>
-                        <strong>Quét Quay lại:</strong><br>
-                        <span class="text-xs text-primary-200">Bấm chọn Quét Quay lại để hoàn tác trạng thái ép ván của tấm ván nếu phát hiện lỗi cần ép lại.</span>
-                    </li>
-                    <li>
-                        <strong>Tự động nhận diện:</strong><br>
-                        <span class="text-xs text-primary-200">Hệ thống tự động liên kết mã tấm của Đơn Acrylic, Đơn Kính, Min Late và Lệnh ép ván xưởng.</span>
-                    </li>
-                </ol>
-
-                <div class="mt-6 pt-4 border-t border-primary-500/50">
-                    <span class="text-xs text-primary-200 block font-bold uppercase tracking-wider mb-2">Quản lý tồn kho:</span>
-                    <p class="text-xs text-primary-100 leading-relaxed">
-                        Tồn kho được theo dõi và cân đối tự động qua Phiếu Nhập Kho (PNK) và Phiếu Xuất Kho (PXK) tại mục Đơn nhập kho. Việc quét công đoạn chỉ ghi nhận tiến độ sản xuất.
-                    </p>
-                </div>
-            </div>
-
-            {{-- Operator Info --}}
-            <div class="mt-6 pt-4 border-t border-primary-500/50 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-full bg-primary-700 border border-primary-400 flex items-center justify-center text-white text-base font-bold">
-                    {{ strtoupper(substr(Auth::user()->name ?? 'H', 0, 2)) }}
-                </div>
-                <div>
-                    <span class="text-[10px] text-primary-200 block font-bold leading-none mb-1">NGƯỜI VẬN HÀNH</span>
-                    <span class="text-sm font-bold block leading-none text-white">{{ Auth::user()->name ?? 'Hệ thống' }}</span>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
-{{-- ═══════════════════════════════════════════ --}}
-{{-- LỊCH SỬ ÉP VÁN                             --}}
-{{-- ═══════════════════════════════════════════ --}}
-<div class="mt-8 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
-    <div class="card-header border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/50 py-3.5 px-6 flex flex-col gap-2.5">
-        {{-- Tầng 1: Tiêu đề & Tìm kiếm --}}
-        <div class="flex items-center justify-between flex-wrap gap-3">
-            <h5 class="text-base font-bold text-neutral-800 dark:text-neutral-100 mb-0 flex items-center gap-2">
-                Lịch sử ép ván
-            </h5>
-            <form method="GET" action="{{ route('processes.pressing') }}" class="relative w-48 sm:w-60">
-                <input type="hidden" name="per_page" value="{{ $perPage }}">
-                <span class="absolute top-1/2 -translate-y-1/2 text-neutral-400 flex items-center justify-center pointer-events-none" style="left: 10px;">
-                    <iconify-icon icon="lucide:search" class="text-base"></iconify-icon>
-                </span>
-                <input type="text" name="search"
-                    class="w-full pr-3 py-1.5 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    style="padding-left: 32px;"
-                    placeholder="Tìm kiếm lịch sử..." value="{{ $search }}">
-            </form>
-        </div>
-
-        {{-- Tầng 2: Bộ lọc thời gian & Hiển thị --}}
-        <div class="flex items-center justify-between flex-wrap gap-2.5">
-            {{-- Bộ lọc ngày tháng chung --}}
-            <x-date-filter :action="route('processes.pressing')" />
-
-            <div class="flex items-center gap-2">
-                <x-table-column-toggle table-id="historyTable" />
-                <div class="flex items-center gap-1.5">
-                    <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
-                    <form method="GET" action="{{ route('processes.pressing') }}" id="perPageForm">
-                        <input type="hidden" name="search" value="{{ $search }}">
-                        <select name="per_page" class="form-select form-select-sm w-auto border border-neutral-200 dark:border-neutral-700 rounded-lg py-1 px-2 text-xs bg-transparent dark:text-neutral-300"
-                            onchange="document.getElementById('perPageForm').submit()">
-                            @foreach([15, 25, 50, 100] as $option)
-                            <option value="{{ $option }}" {{ $perPage == $option ? 'selected' : '' }}>{{ $option }}</option>
-                            @endforeach
-                        </select>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="p-1">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm" id="historyTable">
-                <thead>
-                    <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap">
-                        <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">MÃ ĐỊNH DANH</th>
-                        <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">HÀNH ĐỘNG</th>
-                        <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">TÊN SẢN PHẨM / VÁN</th>
-                        <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">GHI CHÚ</th>
-                        <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">NGƯỜI THAO TÁC</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="historyTableBody">
-                    @forelse($history as $item)
-                    <tr class="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors">
-                        <td class="py-3 px-4 font-mono text-xs">
-                            <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2 py-1 rounded">
-                                {{ $item->product_code }}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4">
-                            @if($item->action === 'ép đơn' || $item->action === 'complete')
-                            <span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                                <iconify-icon icon="lucide:check-circle" class="text-xs"></iconify-icon> HOÀN THÀNH ÉP
-                            </span>
-                            @elseif($item->action === 'quay lại ép' || $item->action === 'rollback')
-                            <span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800">
-                                <iconify-icon icon="lucide:undo" class="text-xs"></iconify-icon> QUAY LẠI
-                            </span>
-                            @elseif($item->action === 'làm lệnh ép')
-                            <span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800">
-                                <iconify-icon icon="lucide:file-plus" class="text-xs"></iconify-icon> LÀM LỆNH ÉP
-                            </span>
-                            @elseif($item->action === 'ép dự trữ')
-                            <span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                                <iconify-icon icon="lucide:layers" class="text-xs"></iconify-icon> ÉP VÁN
-                            </span>
-                            @else
-                            <span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700">
-                                {{ strtoupper($item->action) }}
-                            </span>
-                            @endif
-                        </td>
-                        <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">{{ $item->product_name }}</td>
-                        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">{{ $item->notes ?: '—' }}</td>
-                        <td class="py-3 px-4">
-                            <div class="flex items-center gap-2">
-                                <div class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-950/30 text-primary-700 dark:text-primary-400 flex items-center justify-center font-bold text-xs uppercase">
-                                    {{ substr($item->operator, 0, 1) }}
-                                </div>
-                                <div>
-                                    <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">{{ $item->operator }}</span>
-                                    <span class="block text-[10px] text-neutral-400 leading-none">{{ $item->time }}</span>
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-                    @empty
-                    <tr>
-                        <td colspan="5" class="py-12 text-center text-neutral-400 dark:text-neutral-500">
-                            Chưa có dữ liệu lịch sử ép ván
-                        </td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        @if(method_exists($history, 'links'))
-        <div class="mt-6">
-            {{ $history->links() }}
-        </div>
-        @endif
-    </div>
-</div>
+@include('processes.partials.history_overview', [
+    'historyTitle' => 'Lịch sử ép ván',
+    'route' => route('processes.pressing'),
+    'history' => $history,
+    'historyStats' => $historyStats ?? [],
+    'perPage' => $perPage,
+    'search' => $search,
+    'emptyText' => 'Chưa có dữ liệu lịch sử ép ván',
+])
 
 {{-- Camera Scanner Modal --}}
 <div id="scannerModal" class="fixed inset-0 bg-neutral-900/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
@@ -524,51 +353,9 @@ async function submitOrderPress() {
 }
 
 function prependHistoryRow(data) {
-    const tbody = document.getElementById('historyTableBody');
-    if (!tbody) return;
-
-    const emptyRow = tbody.querySelector('tr td[colspan]');
-    if (emptyRow) {
-        emptyRow.closest('tr').remove();
+    if (window.prependProcessHistoryRow) {
+        window.prependProcessHistoryRow(data, { keepDuplicate: true });
     }
-
-    const tr = document.createElement('tr');
-    tr.className = 'hover:bg-neutral-50/50 dark:hover:bg-neutral-800/10 transition-colors bg-emerald-50/30 dark:bg-emerald-950/20';
-
-    let actionBadge = '';
-    if (data.action === 'ép đơn' || data.action === 'complete') {
-        actionBadge = `<span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"><iconify-icon icon="lucide:check-circle" class="text-xs"></iconify-icon> HOÀN THÀNH ÉP</span>`;
-    } else if (data.action === 'quay lại ép' || data.action === 'rollback') {
-        actionBadge = `<span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800"><iconify-icon icon="lucide:undo" class="text-xs"></iconify-icon> QUAY LẠI</span>`;
-    } else if (data.action === 'làm lệnh ép') {
-        actionBadge = `<span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"><iconify-icon icon="lucide:file-plus" class="text-xs"></iconify-icon> LÀM LỆNH ÉP</span>`;
-    } else {
-        actionBadge = `<span class="text-xs px-2 py-1 rounded-full font-semibold inline-flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700">${(data.action || '').toUpperCase()}</span>`;
-    }
-
-    tr.innerHTML = `
-        <td class="py-3 px-4 font-mono text-xs">
-            <span class="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2 py-1 rounded">
-                ${data.product_code}
-            </span>
-        </td>
-        <td class="py-3 px-4">${actionBadge}</td>
-        <td class="py-3 px-4 text-neutral-800 dark:text-neutral-200 font-medium">${data.product_name || '—'}</td>
-        <td class="py-3 px-4 text-neutral-600 dark:text-neutral-400">${data.notes || '—'}</td>
-        <td class="py-3 px-4">
-            <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-950/30 text-primary-700 dark:text-primary-400 flex items-center justify-center font-bold text-xs uppercase">
-                    ${(data.operator || 'H').substring(0, 1)}
-                </div>
-                <div>
-                    <span class="block font-medium text-neutral-800 dark:text-neutral-200 leading-none mb-1">${data.operator || 'Hệ thống'}</span>
-                    <span class="block text-[10px] text-neutral-400 leading-none">${data.time || 'Vừa xong'}</span>
-                </div>
-            </div>
-        </td>
-    `;
-
-    tbody.insertBefore(tr, tbody.firstChild);
 }
 
 function startScanning() {

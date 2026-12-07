@@ -171,34 +171,6 @@
                 </div>
             </div>
         </div>
-
-        {{-- Guide Card --}}
-        <div class="text-white rounded-2xl p-6 shadow-md flex flex-col justify-between flex-grow" style="background-color: rgb(79, 70, 229);">
-            <div>
-                <h5 class="text-base font-bold mb-4 flex items-center gap-2 text-white">
-                    <iconify-icon icon="lucide:help-circle" class="text-lg"></iconify-icon>
-                    Quy trình Nhận hàng
-                </h5>
-                <ol class="space-y-3 text-xs text-indigo-100 list-decimal list-inside pl-1 leading-relaxed">
-                    <li>
-                        <strong>Bước 1 - Đóng gói hoàn tất:</strong><br>
-                        <span class="text-[11px] text-indigo-200">Kiện hàng sau khi hoàn tất đóng gói sẽ tự động chuyển sang danh sách chờ nhận hàng.</span>
-                    </li>
-                    <li>
-                        <strong>Bước 2 - Nhận hàng:</strong><br>
-                        <span class="text-[11px] text-indigo-200">Quét mã kiện khi bàn giao tại công trình/nhà khách &rarr; Xác nhận khách đã nhận.</span>
-                    </li>
-                    <li>
-                        <strong>Tự động hoàn tất:</strong><br>
-                        <span class="text-[11px] text-indigo-200">Khi toàn bộ các kiện của đơn hàng đã nhận đủ &rarr; <strong>Hệ thống tự động đổi đơn sang Hoàn thành!</strong></span>
-                    </li>
-                </ol>
-            </div>
-            <div class="pt-4 mt-4 border-t border-indigo-400/30 text-[11px] text-indigo-200 flex items-center gap-2">
-                <iconify-icon icon="lucide:shield-check" class="text-sm"></iconify-icon>
-                <span>Đồng bộ tức thời với dữ liệu kho & đơn hàng</span>
-            </div>
-        </div>
     </div>
 </div>
 
