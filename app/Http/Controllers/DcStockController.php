@@ -509,7 +509,7 @@ class DcStockController extends Controller
         $note = mb_strtolower(trim((string)$note));
         $raw = $rawColor ?: $rawBoardCode ?: '';
         $c = trim($raw);
-        $c = preg_replace('/\.TP\.(PVC|2M)(\.2M)?$/i', '', $c);
+        $c = preg_replace('/\.TP(\.(PVC|2M))?(\.2M)?$/i', '', $c);
         $c = preg_replace('/\s*[-_]?\s*(2M|1M|2\s*mặt|1\s*mặt|PVC)$/iu', '', $c);
         $cleanColor = mb_strtoupper(trim($c));
         if (empty($cleanColor)) {
@@ -544,7 +544,7 @@ class DcStockController extends Controller
         } elseif (str_contains($note, '1 mặt') || str_contains($note, '1m') || str_contains($note, 'mdf')) {
             $boardType = 'MDF 1 MẶT ACRYLIC';
             $typeId = $typeMdf1 ? $typeMdf1->id : 1;
-            $boardCode = $cleanColor;
+            $boardCode = $cleanColor . '.TP';
         } else {
             if (str_contains($cleanColor, 'PVC') || str_contains((string)$rawBoardCode, 'PVC')) {
                 $boardType = 'CỐT NHỰA 1 MẶT ACRYLIC';
@@ -553,7 +553,7 @@ class DcStockController extends Controller
             } else {
                 $boardType = 'MDF 1 MẶT ACRYLIC';
                 $typeId = $typeMdf1 ? $typeMdf1->id : 1;
-                $boardCode = $cleanColor;
+                $boardCode = $cleanColor . '.TP';
             }
         }
 

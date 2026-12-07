@@ -431,11 +431,10 @@ async function generateNestingWorkbook(orderData, suppliesData, filename, includ
                 row.getCell(5).numFmt = '#,##0';
                 row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                // 6. Note (kèm location nếu có để dễ nhận diện trong xưởng)
-                let noteVal = (m.dc_note || '').trim();
-                if (m.dc_location && m.dc_location !== '—' && m.dc_location.trim() !== '') {
-                    noteVal = noteVal ? `[${m.dc_location.trim()}] ${noteVal}` : m.dc_location.trim();
-                }
+                // 6. Note (chỉ chứa vị trí để dễ nhận diện trong xưởng, không kèm chi tiết loại ván phía sau)
+                const noteVal = (m.dc_location && m.dc_location !== '—' && m.dc_location.trim() !== '')
+                    ? m.dc_location.trim()
+                    : '';
                 row.getCell(6).value = noteVal;
                 row.getCell(6).alignment = { horizontal: 'left', vertical: 'middle' };
 
