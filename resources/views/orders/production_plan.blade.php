@@ -138,7 +138,7 @@
         </div>
 
         <div class="flex items-center gap-2">
-            @if($search !== '' || $orderType !== '' || $completionStatus !== '' || request()->filled('range') || request()->filled('date_from'))
+            @if($search !== '' || $orderType !== '' || $completionStatus !== '' || request()->filled('start_date') || request()->filled('end_date') || (request()->filled('date_preset') && request('date_preset') !== 'all'))
                 <a href="{{ route('orders.production-plan') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold">
                     <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
                     Xóa lọc
@@ -181,7 +181,6 @@
 
                 @forelse($rows as $row)
                     @php
-                        /** @var \App\Models\Order $order */
                         $order = $row['order'];
                         $isCompleted = $row['is_completed'];
                         $priority = $row['priority'];
@@ -221,7 +220,7 @@
 
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <a href="{{ route('orders.show', $order) }}" class="font-mono font-bold text-sm text-primary-600 hover:underline">
+                                <a href="{{ route('orders.show', $order->id) }}" class="font-mono font-bold text-sm text-primary-600 hover:underline">
                                     {{ $order->order_code ?: ('#' . $order->id) }}
                                 </a>
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border {{ $typeInfo['class'] }}">
@@ -328,6 +327,12 @@
             </tbody>
         </table>
     </div>
+
+    @if(method_exists($rows, 'hasPages') && $rows->hasPages())
+        <div class="p-4 border-t border-neutral-200 bg-white">
+            {{ $rows->links() }}
+        </div>
+    @endif
 </div>
 
 {{-- MODAL SỬA ƯU TIÊN --}}
