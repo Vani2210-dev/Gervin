@@ -98,6 +98,16 @@ class PackingPackageController extends Controller
 
     public function store(Request $request)
     {
+        $customName = $request->filled('name') ? trim($request->input('name')) : null;
+        $package = $this->createDraftPackage($customName);
+
+        return redirect()
+            ->route('processes.packing.show', $package)
+            ->with('success', "Tạo kiện đóng gói {$package->name} thành công.");
+    }
+
+    private function generateNextPackageName(): string
+    {
         // Tự động sinh mã kiện theo định dạng yymmdd001 (ví dụ hôm nay 28/10/2026 -> 261028001)
         $datePrefix = date('ymd');
 
@@ -124,17 +134,63 @@ class PackingPackageController extends Controller
             }
         } while ($exists);
 
-        $name = $request->filled('name') ? trim($request->input('name')) : $packageName;
+        return $packageName;
+    }
 
-        $package = PackingPackage::create([
+    private function createDraftPackage(?string $customName = null): PackingPackage
+    {
+        $name = filled($customName) ? trim($customName) : $this->generateNextPackageName();
+
+        return PackingPackage::create([
             'name' => $name,
             'status' => 'draft',
             'packed_by' => Auth::id(),
         ]);
+    }
 
-        return redirect()
-            ->route('processes.packing.show', $package)
-            ->with('success', "Tạo kiện đóng gói {$package->name} thành công.");
+    /**
+     * Tìm kiện nháp đã tồn tại có chứa linh kiện thuộc cùng đơn hàng.
+     */
+    private function findDraftPackageForOrder(array $allPlatesInOrder, int $excludePackageId): ?PackingPackage
+    {
+        if (empty($allPlatesInOrder)) {
+            return null;
+        }
+
+        $platesByType = collect($allPlatesInOrder)->groupBy('class');
+
+        $matchPlates = function ($q) use ($platesByType) {
+            $q->where(function ($sub) use ($platesByType) {
+                foreach ($platesByType as $type => $plates) {
+                    foreach ($plates->pluck('product_id')->filter()->chunk(300) as $idChunk) {
+                        $sub->orWhere(function ($typeQ) use ($type, $idChunk) {
+                            $typeQ->where('item_code_type', $type)
+                                ->whereIn('item_code_id', $idChunk->all());
+                        });
+                    }
+                }
+            });
+        };
+
+        // Ưu tiên kiện nháp đã có ít nhất 1 linh kiện được quét của đơn này
+        $preferred = PackingPackage::where('status', 'draft')
+            ->where('id', '!=', $excludePackageId)
+            ->whereHas('items', function ($q) use ($matchPlates) {
+                $q->where('is_packaged', true);
+                $matchPlates($q);
+            })
+            ->orderByDesc('id')
+            ->first();
+
+        if ($preferred) {
+            return $preferred;
+        }
+
+        return PackingPackage::where('status', 'draft')
+            ->where('id', '!=', $excludePackageId)
+            ->whereHas('items', $matchPlates)
+            ->orderByDesc('id')
+            ->first();
     }
 
     public function show(PackingPackage $package)
@@ -251,14 +307,17 @@ class PackingPackageController extends Controller
             $order = $codeObj->minLateOrderItem?->orderSupply?->order;
         }
 
+        $targetPackage = $package;
+        $createdNewPackage = false;
+
         if ($order) {
             $firstItem = $package->items()->first();
+            $firstOrderId = null;
             if ($firstItem) {
                 $firstItem->load('itemCode');
                 if ($firstItem->itemCode) {
                     $this->loadMorphCodeRelations(collect([$firstItem->itemCode]));
                 }
-                $firstOrderId = null;
                 $firstCode = $firstItem->itemCode;
                 if ($firstCode instanceof AcrylicOrderItemCode) {
                     $firstOrderId = $firstCode->acrylicOrderItem?->orderSupply?->order_id;
@@ -266,16 +325,6 @@ class PackingPackageController extends Controller
                     $firstOrderId = $firstCode->glassOrderItem?->orderSupply?->order_id;
                 } elseif ($firstCode instanceof MinLateOrderItemCode) {
                     $firstOrderId = $firstCode->minLateOrderItem?->orderSupply?->order_id;
-                }
-
-                if ($firstOrderId && $firstOrderId !== $order->id) {
-                    if ($request->expectsJson()) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'Kiện này đã chứa linh kiện của đơn hàng khác. Mỗi kiện chỉ được chứa tối đa 1 đơn hàng.',
-                        ], 400);
-                    }
-                    return back()->with('error', 'Kiện này đã chứa linh kiện của đơn hàng khác. Mỗi kiện chỉ được chứa tối đa 1 đơn hàng.');
                 }
             }
 
@@ -313,11 +362,32 @@ class PackingPackageController extends Controller
                 }
             }
 
-            \Illuminate\Support\Facades\DB::transaction(function () use ($package, $allPlatesInOrder, $found, $productId, &$packageItem) {
+            $isDifferentOrder = ($firstOrderId && $firstOrderId !== $order->id);
+
+            \Illuminate\Support\Facades\DB::transaction(function () use (
+                $package,
+                $isDifferentOrder,
+                $allPlatesInOrder,
+                $found,
+                $productId,
+                &$targetPackage,
+                &$createdNewPackage,
+                &$packageItem
+            ) {
+                if ($isDifferentOrder) {
+                    $existingDraftPackage = $this->findDraftPackageForOrder($allPlatesInOrder, $package->id);
+                    if ($existingDraftPackage) {
+                        $targetPackage = $existingDraftPackage;
+                    } else {
+                        $targetPackage = $this->createDraftPackage();
+                        $createdNewPackage = true;
+                    }
+                }
+
                 foreach ($allPlatesInOrder as $plate) {
                     $isTarget = ($plate['class'] === $found['class'] && $plate['product_id'] === $productId);
 
-                    $item = PackingPackageItem::where('packing_package_id', $package->id)
+                    $item = PackingPackageItem::where('packing_package_id', $targetPackage->id)
                         ->where('item_code_type', $plate['class'])
                         ->where('item_code_id', $plate['product_id'])
                         ->first();
@@ -342,7 +412,7 @@ class PackingPackageController extends Controller
                         }
 
                         $newItem = PackingPackageItem::create([
-                            'packing_package_id' => $package->id,
+                            'packing_package_id' => $targetPackage->id,
                             'item_code_type' => $plate['class'],
                             'item_code_id' => $plate['product_id'],
                             'is_packaged' => $isTarget,
@@ -363,6 +433,27 @@ class PackingPackageController extends Controller
             ], [
                 'is_packaged' => true,
             ]);
+        }
+
+        if ($targetPackage->id !== $package->id) {
+            $switchMessage = $createdNewPackage
+                ? "Linh kiện thuộc đơn khác. Đã tự tạo kiện mới {$targetPackage->name} và thêm linh kiện."
+                : "Linh kiện thuộc đơn khác. Đã tự chuyển sang kiện {$targetPackage->name} và thêm linh kiện.";
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $switchMessage,
+                    'switched_package' => true,
+                    'redirect_url' => route('processes.packing.show', $targetPackage),
+                    'package_id' => $targetPackage->id,
+                    'package_name' => $targetPackage->name,
+                ]);
+            }
+
+            return redirect()
+                ->route('processes.packing.show', $targetPackage)
+                ->with('success', $switchMessage);
         }
 
         if ($request->expectsJson()) {

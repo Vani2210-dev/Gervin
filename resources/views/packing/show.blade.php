@@ -546,9 +546,13 @@
             })
             .then((res) => {
                 showToast(res.message, "success");
-                // Thêm xong thì tải lại để đồng bộ số lượng và danh sách.
+                // Thêm xong thì chuyển sang kiện đích (nếu khác đơn) hoặc tải lại kiện hiện tại.
                 setTimeout(() => {
-                    window.location.reload();
+                    if (res.redirect_url) {
+                        window.location.href = res.redirect_url;
+                    } else {
+                        window.location.reload();
+                    }
                 }, 500);
             })
             .catch((err) => {
