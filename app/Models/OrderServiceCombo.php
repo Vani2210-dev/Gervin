@@ -32,7 +32,7 @@ class OrderServiceCombo extends Model
     public function getOrderTypeLabelAttribute(): string
     {
         return match($this->order_type) {
-            'min_late'   => 'Lệnh sản xuất (Min-late)',
+            'min_late'   => 'Đơn hàng Min-late',
             'acrylic'    => 'Acrylic',
             'Flywood'    => 'Flywood',
             'glass'      => 'Kính',

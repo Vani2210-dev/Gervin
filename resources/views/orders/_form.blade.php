@@ -5,7 +5,7 @@
     $orderTypeLabels = [
         'acrylic' => 'Acrylic',
         'glass' => 'Glass',
-        'min_late' => $isReworkForm ? 'Đơn sửa tấm' : 'Lệnh sản xuất',
+        'min_late' => $isReworkForm ? 'Đơn sửa tấm' : 'Min-Late',
         'Flywood' => 'Flywood',
         'service' => 'Dịch vụ & Vật tư',
     ];

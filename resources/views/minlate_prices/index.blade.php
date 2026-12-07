@@ -4,7 +4,7 @@
     $subTitle = 'Quản lý bảng giá gia công và cấu hình tổ hợp chi tiết hóa đơn theo từng loại đơn hàng';
     $activeTab = $activeTab ?? 'prices';
     $orderTypeLabels = [
-        'min_late'   => 'Lệnh sản xuất (Min-late)',
+        'min_late'   => 'Đơn hàng Min-late',
         'acrylic'    => 'Acrylic',
         'Flywood'    => 'Flywood',
         'glass'      => 'Kính',

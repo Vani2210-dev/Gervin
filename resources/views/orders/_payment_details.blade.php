@@ -152,7 +152,7 @@
                             ? $curRelationType
                             : ($currentOrderType ?? 'min_late');
                         $labelMap = [
-                            'min_late'   => 'Lệnh SX (Min-late)',
+                            'min_late'   => 'Min-Late',
                             'acrylic'    => 'Acrylic',
                             'Flywood'    => 'Flywood',
                             'glass'      => 'Kính',

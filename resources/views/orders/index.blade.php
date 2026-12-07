@@ -441,7 +441,7 @@
                                             ];
                                             $typeLabels = [
                                                 'acrylic' => 'Acrylic',
-                                                'min_late' => 'Lệnh sản xuất',
+                                                'min_late' => 'Min-Late',
                                                 'glass' => 'Glass',
                                                 'Flywood' => 'Flywood',
                                                 'service' => 'Dịch vụ & Vật tư',
@@ -719,7 +719,7 @@
                     <option value="">Tất cả</option>
                     <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
                     <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
-                    <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Lệnh sản xuất (Min-late)</option>
+                    <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
                     <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                     <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
                     <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ & Vật tư</option>

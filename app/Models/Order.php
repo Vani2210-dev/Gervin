@@ -447,27 +447,16 @@ class Order extends Model
 
     /**
      * Kiểm tra đơn hàng có phải là Lệnh sản xuất (LSX / Đơn nhập kho nội bộ) hay không.
-     * Đơn hàng thông thường (bán cho khách): không phải là LSX.
+     * Đơn hàng thông thường (bán cho khách, kể cả Acrylic, Glass, Min-late, Flywood, Sửa tấm): không phải là LSX.
      * Lệnh sản xuất (LSX) bao gồm:
      * - Các đơn thuộc diện Nhập kho / LSX ($this->isNhapKho())
-     * - Đơn loại min_late (lệnh ép tấm)
      * - Khách hàng có mã hoặc tên là LSX, SX, NK, NHAPKHO, Lệnh sản xuất, Nhập kho, Sản xuất nội bộ...
      * - Mã đơn có hậu tố .LSX hoặc .NK
      * - Hoặc đơn có chứa vật tư đánh dấu 'subtract' (Trừ kho)
      */
     public function isLsx(): bool
     {
-        // Đơn sửa tấm (rework) của khách không phải Lệnh sản xuất nội bộ
-        if ($this->relation_type === 'rework' && !$this->isNhapKho()) {
-            return false;
-        }
-
-        // 1. Loại đơn min_late là lệnh sản xuất ép tấm
-        if ($this->type === 'min_late') {
-            return true;
-        }
-
-        // 2. Đơn thuộc diện nhập kho / LSX
+        // 1. Đơn thuộc diện nhập kho / LSX
         if ($this->isNhapKho()) {
             return true;
         }

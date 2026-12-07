@@ -201,7 +201,7 @@
                             ];
                             $typeLabels = [
                                 'acrylic' => 'Acrylic',
-                                'min_late' => 'Lệnh sản xuất',
+                                'min_late' => 'Min-Late',
                                 'glass' => 'Glass',
                                 'Flywood' => 'Flywood',
                                 'service' => 'Dịch vụ & Vật tư',

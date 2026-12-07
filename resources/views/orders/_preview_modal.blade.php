@@ -1,7 +1,7 @@
 @php
     $typeLabels = [
         'acrylic' => 'Acrylic',
-        'min_late' => 'Lệnh sản xuất',
+        'min_late' => 'Min-Late',
         'glass' => 'Glass',
         'service' => 'Dịch vụ & Vật tư',
         'Flywood' => 'Flywood',
@@ -102,7 +102,7 @@
                     <iconify-icon icon="lucide:eye" class="text-xl text-emerald-500"></iconify-icon>
                 </div>
                 <div>
-                    <h5 class="font-bold text-base text-neutral-800 m-0">{{ $isReworkOrder ? 'Xem trước đơn sửa tấm' : (($acrylicOrder->isNhapKho() || $acrylicOrder->type === 'min_late' || $acrylicOrder->type === 'Flywood') ? 'Xem trước Lệnh sản xuất' : 'Xem trước đơn hàng') }}</h5>
+                    <h5 class="font-bold text-base text-neutral-800 m-0">{{ $isReworkOrder ? 'Xem trước đơn sửa tấm' : ($acrylicOrder->isNhapKho() ? 'Xem trước Lệnh sản xuất' : 'Xem trước đơn hàng') }}</h5>
                     <p class="text-xs text-neutral-400 m-0 mt-1">{{ $acrylicOrder->order_code ?: ('Đơn nháp #' . $acrylicOrder->id) }} • {{ $typeLabel }}</p>
                 </div>
             </div>
@@ -149,7 +149,7 @@
                             <div class="inline-block px-2 py-1 bg-orange-50 text-orange-700 border border-orange-200 rounded font-bold text-[11px] uppercase tracking-wider mb-1">
                                 ĐƠN HÀNG SỬA TẤM
                             </div>
-                        @elseif($acrylicOrder->isNhapKho() || $acrylicOrder->type === 'min_late' || $acrylicOrder->type === 'Flywood')
+                        @elseif($acrylicOrder->isNhapKho())
                             <div class="inline-block px-2 py-1 bg-primary-50 text-primary-700 border border-primary-200 rounded font-bold text-[11px] uppercase tracking-wider mb-1">
                                 LỆNH SẢN XUẤT
                             </div>
