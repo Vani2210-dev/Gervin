@@ -240,7 +240,9 @@ class PackingPackageController extends Controller
 
         $validated = $request->validate([
             'product_code' => 'required|string|max:255',
+            'scan_mode' => 'nullable|in:auto_order,package_only',
         ]);
+        $scanMode = $validated['scan_mode'] ?? 'package_only';
 
         $cleanProductCode = $this->sanitizeProductCode($validated['product_code']);
         $found = $this->findItemCode($cleanProductCode);
@@ -364,9 +366,23 @@ class PackingPackageController extends Controller
 
             $isDifferentOrder = ($firstOrderId && $firstOrderId !== $order->id);
 
+            if ($scanMode === 'package_only' && $isDifferentOrder) {
+                $diffMessage = 'Kiện này đã chứa linh kiện của đơn hàng khác (chế độ Đóng gói: kiện nào ra kiện nấy). Chọn nút Quét đơn nếu muốn tự tách kiện.';
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $diffMessage,
+                    ], 400);
+                }
+                return back()->with('error', $diffMessage);
+            }
+
+            $shouldAutoRouteOrder = ($scanMode === 'auto_order') && (! $firstOrderId || $isDifferentOrder);
+
             \Illuminate\Support\Facades\DB::transaction(function () use (
                 $package,
-                $isDifferentOrder,
+                $firstOrderId,
+                $shouldAutoRouteOrder,
                 $allPlatesInOrder,
                 $found,
                 $productId,
@@ -374,11 +390,11 @@ class PackingPackageController extends Controller
                 &$createdNewPackage,
                 &$packageItem
             ) {
-                if ($isDifferentOrder) {
+                if ($shouldAutoRouteOrder) {
                     $existingDraftPackage = $this->findDraftPackageForOrder($allPlatesInOrder, $package->id);
                     if ($existingDraftPackage) {
                         $targetPackage = $existingDraftPackage;
-                    } else {
+                    } elseif ($firstOrderId) {
                         $targetPackage = $this->createDraftPackage();
                         $createdNewPackage = true;
                     }
@@ -437,8 +453,8 @@ class PackingPackageController extends Controller
 
         if ($targetPackage->id !== $package->id) {
             $switchMessage = $createdNewPackage
-                ? "Linh kiện thuộc đơn khác. Đã tự tạo kiện mới {$targetPackage->name} và thêm linh kiện."
-                : "Linh kiện thuộc đơn khác. Đã tự chuyển sang kiện {$targetPackage->name} và thêm linh kiện.";
+                ? "Đã tự tạo kiện mới {$targetPackage->name} và thêm linh kiện."
+                : "Đã tự chuyển sang kiện {$targetPackage->name} của đơn và thêm linh kiện.";
 
             if ($request->expectsJson()) {
                 return response()->json([

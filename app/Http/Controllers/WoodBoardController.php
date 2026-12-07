@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\WoodBoard;
+use App\Models\DcStock;
 use App\Models\WoodBoardType;
 use App\Models\WoodBoardPrice;
 use App\Models\WoodBoardPriceGroup;
@@ -220,6 +221,8 @@ class WoodBoardController extends Controller
             'prices'      => 'required|array',
         ]);
 
+        $oldColorCode = (string) $woodBoard->color_code;
+
         $woodBoard->update([
             'color_code'  => $request->color_code,
             'price_group' => $request->price_group,
@@ -228,6 +231,8 @@ class WoodBoardController extends Controller
 
         $pricesData = $request->input('prices', []);
         $boardTypes = WoodBoardType::all();
+        $boardTypesById = $boardTypes->keyBy('id');
+        $pricesByTypeId = [];
 
         foreach ($boardTypes as $type) {
             $typeData = $pricesData[$type->id] ?? [];
@@ -250,6 +255,7 @@ class WoodBoardController extends Controller
                 ['wood_board_type_id' => $type->id],
                 $updateData
             );
+            $pricesByTypeId[$type->id] = $price;
 
             // Đồng bộ sang Material nếu có
             $mat = Material::where('wood_board_price_id', $price->id)->first();
@@ -273,6 +279,26 @@ class WoodBoardController extends Controller
             $woodBoard->update(['current_stock' => $pricesStockSum]);
         }
 
+        // Đồng bộ mã màu & mã SKU sang Kho DC cho các tấm thuộc mã ván này
+        $newColorCode = (string) $woodBoard->color_code;
+        DcStock::where('wood_board_id', $woodBoard->id)
+            ->orWhere(function ($q) use ($oldColorCode) {
+                $q->whereNull('wood_board_id')
+                    ->where('color_code', $oldColorCode);
+            })
+            ->get()
+            ->each(function (DcStock $stock) use ($woodBoard, $newColorCode, $boardTypesById, $pricesByTypeId) {
+                $bt = $stock->wood_board_type_id ? $boardTypesById->get($stock->wood_board_type_id) : null;
+                $price = $bt ? ($pricesByTypeId[$bt->id] ?? null) : null;
+                $newBoardCode = $price?->code ?: ($newColorCode . ($bt?->prefix ?? ''));
+
+                $stock->update([
+                    'wood_board_id' => $woodBoard->id,
+                    'color_code'    => $newColorCode,
+                    'board_code'    => $newBoardCode,
+                ]);
+            });
+
         return redirect()->route('wood_boards.index')->with('success', 'Cập nhật dòng bảng giá thành công.');
     }
 
@@ -282,6 +308,10 @@ class WoodBoardController extends Controller
         Material::where('wood_board_id', $woodBoard->id)->update([
             'wood_board_id' => null,
             'wood_board_price_id' => null,
+        ]);
+
+        DcStock::where('wood_board_id', $woodBoard->id)->update([
+            'wood_board_id' => null,
         ]);
 
         $woodBoard->delete();

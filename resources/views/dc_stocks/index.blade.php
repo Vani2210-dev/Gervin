@@ -153,6 +153,15 @@
                         <iconify-icon icon="solar:magic-stick-3-bold" class="text-base"></iconify-icon>
                         <span>Chuyển đổi đúng form</span>
                     </button>
+
+                    {{-- Nút đồng bộ mã màu chuẩn từ Bảng giá /wood-boards --}}
+                    <button type="button" onclick="confirmSyncWoodBoards()"
+                        id="btnSyncWoodBoards"
+                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                        title="Đồng bộ mã màu & mã SKU chuẩn từ Bảng giá tấm (/wood-boards), VD: GV113 thành GV113**">
+                        <iconify-icon icon="lucide:refresh-cw" class="text-base"></iconify-icon>
+                        <span>Đồng bộ màu Bảng giá</span>
+                    </button>
                     @endcan
 
                     {{-- Add Button with shortcut tooltip --}}
@@ -1231,6 +1240,47 @@
 
         try {
             const response = await fetch('{{ route("dc-stocks.normalize-types") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': CSRF,
+                    'Accept': 'application/json'
+                }
+            });
+
+            const res = await response.json();
+            if (res.success) {
+                alert(res.message);
+                window.location.reload();
+            } else {
+                alert('Có lỗi xảy ra: ' + (res.message || 'Không xác định'));
+            }
+        } catch (e) {
+            console.error(e);
+            alert('Lỗi kết nối máy chủ: ' + e.message);
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            }
+        }
+    }
+
+    // ─── Đồng bộ mã màu chuẩn từ Bảng giá /wood-boards ──────────
+    async function confirmSyncWoodBoards() {
+        if (!confirm("Hệ thống sẽ đối chiếu toàn bộ Kho DC với Bảng giá tấm (/wood-boards) để chuẩn hóa mã màu và mã SKU về đúng chuẩn (ví dụ GV113 thành GV113**).\n\nBạn có chắc chắn muốn thực hiện?")) {
+            return;
+        }
+
+        const btn = document.getElementById('btnSyncWoodBoards');
+        const originalHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<iconify-icon icon="lucide:loader" class="animate-spin text-base"></iconify-icon> <span>Đang đồng bộ...</span>';
+        }
+
+        try {
+            const response = await fetch('{{ route("dc-stocks.sync-wood-boards") }}', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

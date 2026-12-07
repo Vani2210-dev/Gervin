@@ -21,6 +21,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QrCodeGeneratorController;
 use App\Http\Controllers\OrderSequenceController;
+use App\Http\Controllers\ProductionPlanController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\SupplierController;
@@ -419,6 +420,8 @@ Route::middleware(['auth'])->group(function () {
     // Sắp xếp đơn hàng (phải đặt TRƯỚC Route::resource('orders') để không bị dính orders/{order})
     Route::get('orders/sequence', [OrderSequenceController::class, 'index'])->name('orders.sequence');
     Route::get('orders/sequence/export', [OrderSequenceController::class, 'export'])->name('orders.sequence.export');
+    Route::get('orders/production-plan', [ProductionPlanController::class, 'index'])->name('orders.production-plan');
+    Route::post('orders/production-plan/{order}/prioritize', [ProductionPlanController::class, 'prioritize'])->name('orders.production-plan.prioritize');
 
     // Chuyển hướng tương thích cho URL cũ
     Route::get('manufactures/sequence', function () {
@@ -546,6 +549,7 @@ Route::middleware(['auth'])->prefix('dc-stocks')->name('dc-stocks.')->group(func
     Route::post('/', [DcStockController::class, 'store'])->name('store');
     Route::post('/batch', [DcStockController::class, 'batchStore'])->name('batch-store');
     Route::post('/normalize-types', [DcStockController::class, 'normalizeTypes'])->name('normalize-types');
+    Route::post('/sync-wood-boards', [DcStockController::class, 'syncWoodBoards'])->name('sync-wood-boards');
     Route::post('/import', [DcStockController::class, 'import'])->name('import');
     Route::get('/export', [DcStockController::class, 'export'])->name('export');
     Route::put('/{dcStock}', [DcStockController::class, 'update'])->name('update');

@@ -112,6 +112,24 @@ class DcStockController extends Controller
             $data['thickness'] = '17mm';
         }
 
+        $lookup = $this->buildWoodBoardLookupIndex();
+        $boardTypesMap = WoodBoardType::all()->keyBy('id');
+        $matchedBoard = $this->findMatchingWoodBoard($data['color_code'], $lookup);
+        if ($matchedBoard) {
+            $data['wood_board_id'] = $matchedBoard->id;
+            $data['color_code'] = $matchedBoard->color_code;
+            $bt = !empty($data['wood_board_type_id']) ? ($boardTypesMap->get((int)$data['wood_board_type_id']) ?? WoodBoardType::find($data['wood_board_type_id'])) : null;
+            if ($bt) {
+                if (empty($data['board_type'])) {
+                    $data['board_type'] = $bt->name;
+                }
+                $price = $matchedBoard->prices->firstWhere('wood_board_type_id', $bt->id);
+                $data['board_code'] = $price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''));
+            } elseif (empty($request->input('board_code'))) {
+                $data['board_code'] = $matchedBoard->color_code;
+            }
+        }
+
         $data['created_by'] = Auth::id();
 
         DcStock::create($data);
@@ -135,6 +153,7 @@ class DcStockController extends Controller
 
         DB::beginTransaction();
         try {
+            $lookup = $this->buildWoodBoardLookupIndex();
             foreach ($items as $item) {
                 $colorCode = trim((string)($item['color_code'] ?? ''));
                 $height = (int)($item['height'] ?? 0);
@@ -149,13 +168,14 @@ class DcStockController extends Controller
                     continue;
                 }
 
-                $normalized = $this->resolveNormalizedStockInfo($note, $colorCode);
+                $normalized = $this->resolveNormalizedStockInfo($note, $colorCode, null, null, null, $lookup);
 
                 $recordsToInsert[] = [
                     'color_code'         => $normalized['color_code'],
                     'board_code'         => $normalized['board_code'],
                     'board_type'         => $normalized['board_type'],
                     'wood_board_type_id' => $normalized['wood_board_type_id'],
+                    'wood_board_id'      => $normalized['wood_board_id'],
                     'thickness'          => $thickness,
                     'note'               => $note ?: null,
                     'height'             => $height,
@@ -228,6 +248,23 @@ class DcStockController extends Controller
 
         if (empty($data['thickness'])) {
             $data['thickness'] = '17mm';
+        }
+
+        $lookup = $this->buildWoodBoardLookupIndex();
+        $matchedBoard = $this->findMatchingWoodBoard($data['color_code'], $lookup);
+        if ($matchedBoard) {
+            $data['wood_board_id'] = $matchedBoard->id;
+            $data['color_code'] = $matchedBoard->color_code;
+            $bt = !empty($data['wood_board_type_id']) ? WoodBoardType::find($data['wood_board_type_id']) : null;
+            if ($bt) {
+                if (empty($data['board_type'])) {
+                    $data['board_type'] = $bt->name;
+                }
+                $price = $matchedBoard->prices->firstWhere('wood_board_type_id', $bt->id);
+                $data['board_code'] = $price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''));
+            }
+        } else {
+            $data['wood_board_id'] = null;
         }
 
         $dcStock->update($data);
@@ -331,6 +368,7 @@ class DcStockController extends Controller
 
             $recordsToInsert = [];
             $prevColorCode = null;
+            $lookup = $this->buildWoodBoardLookupIndex();
 
             for ($row = $headerRow + 1; $row <= $highestRow; $row++) {
                 $getVal = function ($key) use ($sheet, $row, $colMap) {
@@ -360,13 +398,14 @@ class DcStockController extends Controller
                 elseif ($status === 'Đã dùng' || $status === 'da_dung') $status = 'used';
                 elseif ($status === 'Đã đặt' || $status === 'da_dat') $status = 'reserved';
 
-                $normalized = $this->resolveNormalizedStockInfo($note, $colorCode);
+                $normalized = $this->resolveNormalizedStockInfo($note, $colorCode, null, null, null, $lookup);
 
                 $recordsToInsert[] = [
                     'color_code'         => $normalized['color_code'],
                     'board_code'         => $normalized['board_code'],
                     'board_type'         => $normalized['board_type'],
                     'wood_board_type_id' => $normalized['wood_board_type_id'],
+                    'wood_board_id'      => $normalized['wood_board_id'],
                     'thickness'          => '17mm',
                     'note'               => $note ?: null,
                     'height'             => $height,
@@ -502,18 +541,124 @@ class DcStockController extends Controller
     }
 
     /**
-     * Xác định thông tin Loại ván, Mã SKU chuẩn form dựa theo Ghi chú và Mã màu
+     * Xây dựng chỉ mục tra cứu mã màu chuẩn từ Bảng giá tấm (/wood-boards)
      */
-    private function resolveNormalizedStockInfo(?string $note, ?string $rawColor, ?string $rawBoardCode = null): array
+    private function buildWoodBoardLookupIndex(): array
     {
-        $note = mb_strtolower(trim((string)$note));
-        $raw = $rawColor ?: $rawBoardCode ?: '';
+        $boards = WoodBoard::with('prices')->get();
+        $exactMap = [];
+        $noStarMap = [];
+        $compactMap = [];
+        $originExactMap = [];
+        $originNoStarMap = [];
+
+        foreach ($boards as $wb) {
+            $code = trim((string)($wb->color_code ?? ''));
+            if ($code !== '') {
+                $upper = mb_strtoupper($code);
+                $exactMap[$upper] = $wb;
+
+                $noStar = str_replace('*', '', $upper);
+                if ($noStar !== '') {
+                    $noStarMap[$noStar][$wb->id] = $wb;
+                }
+
+                $compact = preg_replace('/[\s\-_*]+/u', '', $upper);
+                if ($compact !== '') {
+                    $compactMap[$compact][$wb->id] = $wb;
+                }
+            }
+
+            $origin = trim((string)($wb->origin_code ?? ''));
+            if ($origin !== '') {
+                $originUpper = mb_strtoupper($origin);
+                $originExactMap[$originUpper][$wb->id] = $wb;
+
+                $originNoStar = str_replace('*', '', $originUpper);
+                if ($originNoStar !== '') {
+                    $originNoStarMap[$originNoStar][$wb->id] = $wb;
+                }
+            }
+        }
+
+        return [
+            'exact' => $exactMap,
+            'no_star' => $noStarMap,
+            'compact' => $compactMap,
+            'origin_exact' => $originExactMap,
+            'origin_no_star' => $originNoStarMap,
+        ];
+    }
+
+    /**
+     * Khớp mã màu Kho DC với mã màu chuẩn trong /wood-boards (ưu tiên khớp chính xác, sau đó bỏ dấu *, khoảng trắng)
+     */
+    private function findMatchingWoodBoard(?string $rawColor, ?array $lookup = null): ?WoodBoard
+    {
+        $raw = trim((string)$rawColor);
+        if ($raw === '') {
+            return null;
+        }
+
+        $lookup = $lookup ?? $this->buildWoodBoardLookupIndex();
+        $clean = $this->stripBoardTypeSuffixes($raw);
+        $upper = mb_strtoupper($clean);
+
+        if (isset($lookup['exact'][$upper])) {
+            return $lookup['exact'][$upper];
+        }
+
+        $noStar = str_replace('*', '', $upper);
+        if ($noStar !== '' && isset($lookup['no_star'][$noStar]) && count($lookup['no_star'][$noStar]) === 1) {
+            return reset($lookup['no_star'][$noStar]);
+        }
+
+        $compact = preg_replace('/[\s\-_*]+/u', '', $upper);
+        if ($compact !== '' && isset($lookup['compact'][$compact]) && count($lookup['compact'][$compact]) === 1) {
+            return reset($lookup['compact'][$compact]);
+        }
+
+        if (isset($lookup['origin_exact'][$upper]) && count($lookup['origin_exact'][$upper]) === 1) {
+            return reset($lookup['origin_exact'][$upper]);
+        }
+
+        if ($noStar !== '' && isset($lookup['origin_no_star'][$noStar]) && count($lookup['origin_no_star'][$noStar]) === 1) {
+            return reset($lookup['origin_no_star'][$noStar]);
+        }
+
+        return null;
+    }
+
+    private function stripBoardTypeSuffixes(string $raw): string
+    {
         $c = trim($raw);
         $c = preg_replace('/\.TP(\.(PVC|2M))?(\.2M)?$/i', '', $c);
         $c = preg_replace('/\s*[-_]?\s*(2M|1M|2\s*mặt|1\s*mặt|PVC)$/iu', '', $c);
+        return trim($c);
+    }
+
+    /**
+     * Xác định thông tin Loại ván, Mã SKU chuẩn form dựa theo Ghi chú, Loại hiện có và Bảng giá /wood-boards
+     */
+    private function resolveNormalizedStockInfo(
+        ?string $note,
+        ?string $rawColor,
+        ?string $rawBoardCode = null,
+        ?int $existingTypeId = null,
+        ?string $existingBoardType = null,
+        ?array $woodBoardLookup = null
+    ): array {
+        $noteLower = mb_strtolower(trim((string)$note));
+        $raw = trim((string)($rawColor ?: $rawBoardCode ?: ''));
+        $c = $this->stripBoardTypeSuffixes($raw);
         $cleanColor = mb_strtoupper(trim($c));
         if (empty($cleanColor)) {
-            $cleanColor = mb_strtoupper(trim($raw));
+            $cleanColor = mb_strtoupper($raw);
+        }
+
+        $matchedBoard = $this->findMatchingWoodBoard($cleanColor, $woodBoardLookup);
+        if ($matchedBoard) {
+            $cleanColor = $matchedBoard->color_code;
         }
 
         $typeMdf1 = WoodBoardType::where('name', 'like', '%MDF 1 MẶT%')->first() ?? WoodBoardType::find(1);
@@ -529,40 +674,147 @@ class DcStockController extends Controller
             ]);
         }
 
-        if ((str_contains($note, 'pvc') || str_contains($note, 'nhựa')) && (str_contains($note, '2 mặt') || str_contains($note, '2m'))) {
-            $boardType = 'CỐT NHỰA 2 MẶT ACRYLIC';
-            $typeId = $typePvc2 ? $typePvc2->id : 4;
-            $boardCode = $cleanColor . '.TP.PVC.2M';
-        } elseif (str_contains($note, 'pvc') || str_contains($note, 'nhựa')) {
-            $boardType = 'CỐT NHỰA 1 MẶT ACRYLIC';
-            $typeId = $typePvc1 ? $typePvc1->id : 3;
-            $boardCode = $cleanColor . '.TP.PVC';
-        } elseif (str_contains($note, '2 mặt') || str_contains($note, '2m') || str_contains($note, '2 măt') || str_contains($note, '2 mătt')) {
-            $boardType = 'MDF 2 MẶT ACRYLIC';
-            $typeId = $typeMdf2 ? $typeMdf2->id : 2;
-            $boardCode = $cleanColor . '.TP.2M';
-        } elseif (str_contains($note, '1 mặt') || str_contains($note, '1m') || str_contains($note, 'mdf')) {
-            $boardType = 'MDF 1 MẶT ACRYLIC';
-            $typeId = $typeMdf1 ? $typeMdf1->id : 1;
-            $boardCode = $cleanColor . '.TP';
-        } else {
-            if (str_contains($cleanColor, 'PVC') || str_contains((string)$rawBoardCode, 'PVC')) {
-                $boardType = 'CỐT NHỰA 1 MẶT ACRYLIC';
-                $typeId = $typePvc1 ? $typePvc1->id : 3;
-                $boardCode = $cleanColor . '.TP.PVC';
+        $selectedType = null;
+
+        if ((str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa')) && (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m'))) {
+            $selectedType = $typePvc2;
+        } elseif (str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa')) {
+            $selectedType = $typePvc1;
+        } elseif (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m') || str_contains($noteLower, '2 măt') || str_contains($noteLower, '2 mătt')) {
+            $selectedType = $typeMdf2;
+        } elseif (str_contains($noteLower, '1 mặt') || str_contains($noteLower, '1m') || str_contains($noteLower, 'mdf')) {
+            $selectedType = $typeMdf1;
+        } elseif ($existingTypeId) {
+            $selectedType = WoodBoardType::find($existingTypeId);
+        } elseif (!empty($existingBoardType)) {
+            $selectedType = WoodBoardType::where('name', $existingBoardType)->first();
+        }
+
+        if (!$selectedType) {
+            $skuUpper = mb_strtoupper((string)$rawBoardCode);
+            if (str_contains($skuUpper, '.TP.PVC.2M')) {
+                $selectedType = $typePvc2;
+            } elseif (str_contains($skuUpper, 'PVC') || str_contains($cleanColor, 'PVC')) {
+                $selectedType = $typePvc1;
+            } elseif (str_contains($skuUpper, '.TP.2M')) {
+                $selectedType = $typeMdf2;
             } else {
-                $boardType = 'MDF 1 MẶT ACRYLIC';
-                $typeId = $typeMdf1 ? $typeMdf1->id : 1;
-                $boardCode = $cleanColor . '.TP';
+                $selectedType = $typeMdf1;
             }
         }
+
+        $typeId = $selectedType?->id ?? ($typeMdf1 ? $typeMdf1->id : 1);
+        $boardType = $selectedType?->name ?? 'MDF 1 MẶT ACRYLIC';
+        $prefix = $selectedType?->prefix ?? '.TP';
+
+        $matchedPrice = $matchedBoard ? $matchedBoard->prices->firstWhere('wood_board_type_id', $typeId) : null;
+        $boardCode = $matchedPrice?->code ?: ($cleanColor . $prefix);
 
         return [
             'color_code'         => $cleanColor,
             'board_code'         => $boardCode,
             'board_type'         => $boardType,
             'wood_board_type_id' => $typeId,
+            'wood_board_id'      => $matchedBoard?->id,
         ];
+    }
+
+    /**
+     * Đồng bộ toàn bộ mã màu và mã SKU Kho DC theo Bảng giá tấm (/wood-boards)
+     */
+    public function syncWoodBoards(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->can('add dc stock') || $user->can('edit dc stock') || $user->hasRole('Admin')), 403);
+
+        $lookup = $this->buildWoodBoardLookupIndex();
+        $stocks = DcStock::all();
+
+        $syncedCount = 0;
+        $changedCount = 0;
+        $mappedColors = [];
+        $unmatchedColors = [];
+
+        DB::beginTransaction();
+        try {
+            foreach ($stocks as $stock) {
+                $rawColor = trim((string)($stock->color_code ?: $stock->board_code));
+                $matchedBoard = $this->findMatchingWoodBoard($rawColor, $lookup);
+
+                if (! $matchedBoard) {
+                    $clean = mb_strtoupper($this->stripBoardTypeSuffixes($rawColor));
+                    if ($clean !== '') {
+                        $unmatchedColors[$clean] = $clean;
+                    }
+                    continue;
+                }
+
+                $syncedCount++;
+                $oldColor = (string)$stock->color_code;
+                $oldBoardCode = (string)$stock->board_code;
+                $oldWoodBoardId = $stock->wood_board_id;
+
+                $normalized = $this->resolveNormalizedStockInfo(
+                    $stock->note,
+                    $matchedBoard->color_code,
+                    $stock->board_code,
+                    $stock->wood_board_type_id,
+                    $stock->board_type,
+                    $lookup
+                );
+
+                if (
+                    $oldColor !== $normalized['color_code']
+                    || $oldBoardCode !== $normalized['board_code']
+                    || (int)$oldWoodBoardId !== (int)$normalized['wood_board_id']
+                    || $stock->board_type !== $normalized['board_type']
+                    || (int)$stock->wood_board_type_id !== (int)$normalized['wood_board_type_id']
+                ) {
+                    if (mb_strtoupper($oldColor) !== mb_strtoupper($normalized['color_code'])) {
+                        $mappedColors["{$oldColor} -> {$normalized['color_code']}"] = "{$oldColor} -> {$normalized['color_code']}";
+                    }
+                    $stock->update([
+                        'wood_board_id'      => $normalized['wood_board_id'],
+                        'color_code'         => $normalized['color_code'],
+                        'board_code'         => $normalized['board_code'],
+                        'board_type'         => $normalized['board_type'],
+                        'wood_board_type_id' => $normalized['wood_board_type_id'],
+                    ]);
+                    $changedCount++;
+                }
+            }
+
+            DB::commit();
+
+            $message = "Đã đồng bộ xong! Khớp {$syncedCount}/{$stocks->count()} tấm với Bảng giá (/wood-boards), cập nhật {$changedCount} dòng.";
+            if (!empty($mappedColors)) {
+                $message .= "\n\nCác mã đã chuẩn hóa: " . implode(', ', array_slice(array_values($mappedColors), 0, 15));
+                if (count($mappedColors) > 15) {
+                    $message .= ' ... (+' . (count($mappedColors) - 15) . ' mã khác)';
+                }
+            }
+            if (!empty($unmatchedColors)) {
+                $message .= "\n\nMã chưa tìm thấy trong Bảng giá (" . count($unmatchedColors) . "): " . implode(', ', array_slice(array_values($unmatchedColors), 0, 15));
+                if (count($unmatchedColors) > 15) {
+                    $message .= ' ...';
+                }
+            }
+
+            return response()->json([
+                'success'          => true,
+                'message'          => $message,
+                'synced_count'     => $syncedCount,
+                'changed_count'    => $changedCount,
+                'mapped_colors'    => array_values($mappedColors),
+                'unmatched_colors' => array_values($unmatchedColors),
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Lỗi khi đồng bộ từ Bảng giá: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     /**
@@ -573,18 +825,27 @@ class DcStockController extends Controller
         $user = auth()->user();
         abort_unless($user && ($user->can('add dc stock') || $user->hasRole('Admin')), 403);
 
+        $lookup = $this->buildWoodBoardLookupIndex();
         $stocks = DcStock::all();
         $updatedCount = 0;
 
         DB::beginTransaction();
         try {
             foreach ($stocks as $stock) {
-                $normalized = $this->resolveNormalizedStockInfo($stock->note, $stock->color_code, $stock->board_code);
+                $normalized = $this->resolveNormalizedStockInfo(
+                    $stock->note,
+                    $stock->color_code,
+                    $stock->board_code,
+                    $stock->wood_board_type_id,
+                    $stock->board_type,
+                    $lookup
+                );
 
                 $stock->color_code         = $normalized['color_code'];
                 $stock->board_code         = $normalized['board_code'];
                 $stock->board_type         = $normalized['board_type'];
                 $stock->wood_board_type_id = $normalized['wood_board_type_id'];
+                $stock->wood_board_id      = $normalized['wood_board_id'];
                 if (empty($stock->thickness)) {
                     $stock->thickness = '17mm';
                 }

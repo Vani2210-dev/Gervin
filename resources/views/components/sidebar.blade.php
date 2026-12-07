@@ -108,6 +108,15 @@
             </li>
             @endcan
 
+            @if(auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
+            <li class="{{ request()->routeIs('orders.production-plan*') ? 'active-page' : '' }}">
+                <a href="{{ route('orders.production-plan') }}">
+                    <iconify-icon icon="lucide:list-ordered" class="menu-icon"></iconify-icon>
+                    <span>Kế hoạch sản xuất</span>
+                </a>
+            </li>
+            @endif
+
             @can('view pressing')
             <li>
                 <a href="{{ route('processes.pressing') }}">

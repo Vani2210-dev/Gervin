@@ -64,6 +64,43 @@
                 font-size: 14px;
             }
         }
+
+        .packing-scan-mode-btn {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            color: #475569;
+        }
+        .packing-scan-mode-btn:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+        .packing-scan-mode-btn.is-active-auto {
+            background: #eef2ff;
+            border-color: #6366f1;
+            color: #3730a3;
+            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.16);
+        }
+        .packing-scan-mode-btn.is-active-package {
+            background: #ecfdf5;
+            border-color: #10b981;
+            color: #065f46;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.16);
+        }
+        .dark .packing-scan-mode-btn {
+            background: #1e293b;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        .dark .packing-scan-mode-btn.is-active-auto {
+            background: rgba(99, 102, 241, 0.18);
+            border-color: #818cf8;
+            color: #e0e7ff;
+        }
+        .dark .packing-scan-mode-btn.is-active-package {
+            background: rgba(16, 185, 129, 0.18);
+            border-color: #34d399;
+            color: #d1fae5;
+        }
     </style>
 
     <div class="-mt-4 mb-6">
@@ -219,6 +256,31 @@
 
                         <form id="packingScanForm" method="POST" action="{{ route('processes.packing.items.store', $package) }}" class="packing-package-page__scan-form flex flex-col gap-4">
                             @csrf
+                            <input type="hidden" name="scan_mode" id="packing_scan_mode" value="package_only">
+
+                            <div>
+                                <span class="block text-[11px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Chế độ đóng gói</span>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" id="btnScanModeAutoOrder" onclick="setPackingScanMode('auto_order')"
+                                        class="packing-scan-mode-btn px-3 py-2.5 rounded-xl border text-left transition-all flex flex-col gap-0.5 cursor-pointer">
+                                        <span class="font-bold text-xs flex items-center gap-1.5">
+                                            <iconify-icon icon="lucide:git-branch" class="text-sm shrink-0"></iconify-icon>
+                                            <span>1. Quét đơn</span>
+                                        </span>
+                                        <span class="text-[11px] opacity-80 leading-tight">Cùng đơn vào 1 kiện</span>
+                                    </button>
+                                    <button type="button" id="btnScanModePackageOnly" onclick="setPackingScanMode('package_only')"
+                                        class="packing-scan-mode-btn px-3 py-2.5 rounded-xl border text-left transition-all flex flex-col gap-0.5 cursor-pointer">
+                                        <span class="font-bold text-xs flex items-center gap-1.5">
+                                            <iconify-icon icon="lucide:package" class="text-sm shrink-0"></iconify-icon>
+                                            <span>2. Đóng gói</span>
+                                        </span>
+                                        <span class="text-[11px] opacity-80 leading-tight">Kiện nào ra kiện nấy</span>
+                                    </button>
+                                </div>
+                                <p id="packingScanModeHint" class="text-[11px] text-neutral-500 mt-2 mb-0 leading-relaxed"></p>
+                            </div>
+
                             <div class="packing-package-page__scan-input-group packing-package-page__scan-input-row flex items-center gap-3">
                                 <input type="text" id="product_code" name="product_code" value="{{ old('product_code') }}"
                                     class="packing-package-page__scan-input packing-package-page__scan-input--code form-control rounded-lg text-center font-mono py-3"
@@ -420,6 +482,38 @@
         const canDeletePackageItems = ' . json_encode($showDeleteColumn) . ';
         const packageItemDeleteToken = ' . json_encode(csrf_token()) . ';
         let packingIsSubmitting = false;
+        let currentPackingScanMode = localStorage.getItem("packing_scan_mode") === "auto_order" ? "auto_order" : "package_only";
+
+        function setPackingScanMode(mode) {
+            currentPackingScanMode = mode === "auto_order" ? "auto_order" : "package_only";
+            localStorage.setItem("packing_scan_mode", currentPackingScanMode);
+
+            const hiddenInput = document.getElementById("packing_scan_mode");
+            if (hiddenInput) hiddenInput.value = currentPackingScanMode;
+
+            const btnAuto = document.getElementById("btnScanModeAutoOrder");
+            const btnPackage = document.getElementById("btnScanModePackageOnly");
+            const hintEl = document.getElementById("packingScanModeHint");
+
+            if (btnAuto && btnPackage) {
+                btnAuto.classList.remove("is-active-auto");
+                btnPackage.classList.remove("is-active-package");
+                if (currentPackingScanMode === "auto_order") {
+                    btnAuto.classList.add("is-active-auto");
+                } else {
+                    btnPackage.classList.add("is-active-package");
+                }
+            }
+
+            if (hintEl) {
+                hintEl.textContent = currentPackingScanMode === "auto_order"
+                    ? "Tự động kiểm tra cùng đơn để gom vào 1 kiện; nếu khác đơn sẽ tự tạo hoặc chuyển sang kiện của đơn đó."
+                    : "Kiện nào ra kiện nấy: chỉ thêm linh kiện vào đúng kiện hiện tại, dùng khi tách nhiều kiện cho cùng 1 đơn.";
+            }
+
+            const productCodeInput = document.getElementById("product_code");
+            if (productCodeInput) productCodeInput.focus();
+        }
 
         function sanitizeProductCode(code) {
             if (!code) return "";
@@ -537,7 +631,7 @@
                     "Accept": "application/json",
                     "X-CSRF-TOKEN": "' . csrf_token() . '"
                 },
-                body: JSON.stringify({ product_code: code })
+                body: JSON.stringify({ product_code: code, scan_mode: currentPackingScanMode })
             })
             .then(async (response) => {
                 const data = await response.json();
@@ -566,6 +660,7 @@
         }
 
         document.addEventListener("DOMContentLoaded", function () {
+            setPackingScanMode(currentPackingScanMode);
             const form = document.getElementById("packingScanForm");
             const productCodeInput = document.getElementById("product_code");
             const submitBtn = document.getElementById("packingSubmitBtn");
@@ -601,7 +696,7 @@
                             "Accept": "application/json",
                             "X-CSRF-TOKEN": "' . csrf_token() . '"
                         },
-                        body: JSON.stringify({ product_code: code })
+                        body: JSON.stringify({ product_code: code, scan_mode: currentPackingScanMode })
                     })
                     .then(async (response) => {
                         const data = await response.json();
