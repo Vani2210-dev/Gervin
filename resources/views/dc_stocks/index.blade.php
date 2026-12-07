@@ -119,17 +119,8 @@
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
-                    {{-- Export Button --}}
-                    <a href="{{ route('dc-stocks.export', request()->query()) }}"
-                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs" title="Tải file Excel danh sách tấm dư">
-                        <iconify-icon icon="solar:document-medicine-bold" class="text-base"></iconify-icon>
-                        Xuất Excel
-                    </a>
-
-                    <x-table-column-toggle table-id="stockTable" />
-
                     @can('add dc stock')
-                    {{-- Nút Dán từ Excel (Ctrl+V) --}}
+                    {{-- Nút Dán từ Excel (Ctrl+V) giữ riêng bên ngoài --}}
                     <button type="button" onclick="openPasteModal()"
                         class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
                         title="Dán nhanh nhiều dòng copy trực tiếp từ Excel (Ctrl+V)">
@@ -137,41 +128,72 @@
                         <span>Dán từ Excel</span>
                         <kbd class="hidden sm:inline-block px-1 py-0.2 bg-emerald-800/60 text-white/90 rounded text-[9px] font-mono font-normal">Ctrl+V</kbd>
                     </button>
-
-                    {{-- Import Button --}}
-                    <button type="button" onclick="openModal('importDcModal')"
-                        class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs" title="Nhập danh sách từ file Excel">
-                        <iconify-icon icon="solar:upload-track-2-bold" class="text-base"></iconify-icon>
-                        Nhập Excel
-                    </button>
-
-                    {{-- Nút chuyển đổi chuẩn hóa đúng form theo ghi chú --}}
-                    <button type="button" onclick="confirmNormalizeTypes()"
-                        id="btnNormalizeTypes"
-                        class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-                        title="Tự động chuẩn hóa Loại ván và Mã SKU theo Ghi chú">
-                        <iconify-icon icon="solar:magic-stick-3-bold" class="text-base"></iconify-icon>
-                        <span>Chuyển đổi đúng form</span>
-                    </button>
-
-                    {{-- Nút đồng bộ mã màu chuẩn từ Bảng giá /wood-boards --}}
-                    <button type="button" onclick="confirmSyncWoodBoards()"
-                        id="btnSyncWoodBoards"
-                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-                        title="Đồng bộ mã màu & mã SKU chuẩn từ Bảng giá tấm (/wood-boards), VD: GV113 thành GV113**">
-                        <iconify-icon icon="lucide:refresh-cw" class="text-base"></iconify-icon>
-                        <span>Đồng bộ màu Bảng giá</span>
-                    </button>
                     @endcan
 
-                    {{-- Add Button with shortcut tooltip --}}
-                    <button type="button" onclick="openAddModal()"
-                        class="px-3.5 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
-                        title="Phím tắt: Alt + N">
-                        <iconify-icon icon="lucide:plus" class="text-base"></iconify-icon>
-                        <span>Thêm tấm dư</span>
-                        <kbd class="hidden sm:inline-block px-1 py-0.2 bg-orange-700/60 text-white/90 rounded text-[9px] font-mono font-normal">Alt+N</kbd>
-                    </button>
+                    {{-- Dropdown Tiện ích gom toàn bộ các nút còn lại --}}
+                    <div class="relative inline-block" id="dcUtilitiesWrap">
+                        <div class="pointer-events-none opacity-0 absolute inset-0 overflow-hidden [&_*]:w-full [&_*]:h-full">
+                            <x-table-column-toggle table-id="stockTable" />
+                        </div>
+
+                        <button type="button" id="btnDcUtilities" onclick="toggleDcUtilitiesDropdown(event)"
+                            class="px-3.5 py-1.5 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                            aria-haspopup="true" aria-expanded="false">
+                            <iconify-icon icon="lucide:sliders-horizontal" class="text-base text-indigo-600"></iconify-icon>
+                            <span>Tiện ích</span>
+                            <iconify-icon icon="lucide:chevron-down" class="text-sm text-neutral-400"></iconify-icon>
+                        </button>
+
+                        <div id="dcUtilitiesDropdown"
+                            class="hidden fixed w-60 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-2xl py-1.5 text-xs"
+                            style="z-index: 99998;">
+                            <button type="button" onclick="closeDcUtilitiesDropdown(); openAddModal();"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-orange-50 dark:hover:bg-neutral-800 flex items-center justify-between gap-2 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <iconify-icon icon="lucide:plus-circle" class="text-base text-orange-500 shrink-0"></iconify-icon>
+                                    <span>Thêm tấm dư</span>
+                                </span>
+                                <kbd class="px-1.5 py-0.5 bg-neutral-100 dark:bg-neutral-800 text-neutral-500 rounded text-[10px] font-mono">Alt+N</kbd>
+                            </button>
+
+                            <a href="{{ route('dc-stocks.export', request()->query()) }}"
+                                onclick="closeDcUtilitiesDropdown();"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-emerald-50 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors">
+                                <iconify-icon icon="solar:document-medicine-bold" class="text-base text-emerald-600 shrink-0"></iconify-icon>
+                                <span>Xuất Excel</span>
+                            </a>
+
+                            @can('add dc stock')
+                            <button type="button" onclick="closeDcUtilitiesDropdown(); openModal('importDcModal');"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-sky-50 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors cursor-pointer">
+                                <iconify-icon icon="solar:upload-track-2-bold" class="text-base text-sky-600 shrink-0"></iconify-icon>
+                                <span>Nhập Excel</span>
+                            </button>
+
+                            <div class="my-1 border-t border-neutral-100 dark:border-neutral-800"></div>
+
+                            <button type="button" onclick="confirmSyncWoodBoards()" id="btnSyncWoodBoards"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors cursor-pointer">
+                                <iconify-icon icon="lucide:refresh-cw" class="text-base text-indigo-600 shrink-0"></iconify-icon>
+                                <span>Đồng bộ màu Bảng giá</span>
+                            </button>
+
+                            <button type="button" onclick="confirmNormalizeTypes()" id="btnNormalizeTypes"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-purple-50 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors cursor-pointer">
+                                <iconify-icon icon="solar:magic-stick-3-bold" class="text-base text-purple-600 shrink-0"></iconify-icon>
+                                <span>Chuyển đổi đúng form</span>
+                            </button>
+                            @endcan
+
+                            <div class="my-1 border-t border-neutral-100 dark:border-neutral-800"></div>
+
+                            <button type="button" onclick="openDcColumnToggle(event)"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-neutral-800 dark:text-neutral-100 font-semibold transition-colors cursor-pointer">
+                                <iconify-icon icon="lucide:columns-3" class="text-base text-neutral-500 shrink-0"></iconify-icon>
+                                <span>Tùy chỉnh cột hiển thị</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1225,17 +1247,80 @@
         }
     });
 
+    // ─── Dropdown Tiện ích ──────────
+    function toggleDcUtilitiesDropdown(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('dcUtilitiesDropdown');
+        const btn = document.getElementById('btnDcUtilities');
+        if (!menu || !btn) return;
+
+        if (menu.parentElement !== document.body) {
+            document.body.appendChild(menu);
+        }
+
+        const isHidden = menu.classList.contains('hidden');
+        if (!isHidden) {
+            closeDcUtilitiesDropdown();
+            return;
+        }
+
+        menu.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+
+        const rect = btn.getBoundingClientRect();
+        const menuWidth = menu.offsetWidth || 240;
+        const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+        const top = Math.min(rect.bottom + 6, window.innerHeight - menu.offsetHeight - 8);
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+    }
+
+    function closeDcUtilitiesDropdown() {
+        const menu = document.getElementById('dcUtilitiesDropdown');
+        const btn = document.getElementById('btnDcUtilities');
+        if (menu) menu.classList.add('hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function openDcColumnToggle(e) {
+        if (e) e.stopPropagation();
+        closeDcUtilitiesDropdown();
+        const colBtn = document.querySelector('#dcUtilitiesWrap .table-col-toggle-btn');
+        if (colBtn) {
+            setTimeout(() => colBtn.click(), 0);
+        }
+    }
+
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('#dcUtilitiesDropdown') && !e.target.closest('#btnDcUtilities')) {
+            closeDcUtilitiesDropdown();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeDcUtilitiesDropdown();
+        }
+    });
+
     // ─── Chuẩn hóa loại ván và mã SKU theo ghi chú ──────────
     async function confirmNormalizeTypes() {
+        closeDcUtilitiesDropdown();
         if (!confirm("Hệ thống sẽ quét toàn bộ kho DC và tự động cập nhật LOẠI VÁN cùng MÃ VÁN / SKU chuẩn form dựa trên GHI CHÚ (ví dụ: 'PVC 1 mặt' ➔ Cốt nhựa 1 mặt, 'MDF 2 mặt' ➔ MDF 2 mặt).\n\nBạn có chắc chắn muốn thực hiện?")) {
             return;
         }
 
         const btn = document.getElementById('btnNormalizeTypes');
+        const utilBtn = document.getElementById('btnDcUtilities');
         const originalHtml = btn ? btn.innerHTML : '';
+        const originalUtilHtml = utilBtn ? utilBtn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<iconify-icon icon="lucide:loader" class="animate-spin text-base"></iconify-icon> <span>Đang xử lý...</span>';
+        }
+        if (utilBtn) {
+            utilBtn.disabled = true;
+            utilBtn.innerHTML = '<iconify-icon icon="lucide:loader" class="animate-spin text-base text-purple-600"></iconify-icon> <span>Đang xử lý...</span>';
         }
 
         try {
@@ -1263,20 +1348,31 @@
                 btn.disabled = false;
                 btn.innerHTML = originalHtml;
             }
+            if (utilBtn) {
+                utilBtn.disabled = false;
+                utilBtn.innerHTML = originalUtilHtml;
+            }
         }
     }
 
     // ─── Đồng bộ mã màu chuẩn từ Bảng giá /wood-boards ──────────
     async function confirmSyncWoodBoards() {
+        closeDcUtilitiesDropdown();
         if (!confirm("Hệ thống sẽ đối chiếu toàn bộ Kho DC với Bảng giá tấm (/wood-boards) để chuẩn hóa mã màu và mã SKU về đúng chuẩn (ví dụ GV113 thành GV113**).\n\nBạn có chắc chắn muốn thực hiện?")) {
             return;
         }
 
         const btn = document.getElementById('btnSyncWoodBoards');
+        const utilBtn = document.getElementById('btnDcUtilities');
         const originalHtml = btn ? btn.innerHTML : '';
+        const originalUtilHtml = utilBtn ? utilBtn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<iconify-icon icon="lucide:loader" class="animate-spin text-base"></iconify-icon> <span>Đang đồng bộ...</span>';
+        }
+        if (utilBtn) {
+            utilBtn.disabled = true;
+            utilBtn.innerHTML = '<iconify-icon icon="lucide:loader" class="animate-spin text-base text-indigo-600"></iconify-icon> <span>Đang đồng bộ...</span>';
         }
 
         try {
@@ -1303,6 +1399,10 @@
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = originalHtml;
+            }
+            if (utilBtn) {
+                utilBtn.disabled = false;
+                utilBtn.innerHTML = originalUtilHtml;
             }
         }
     }
