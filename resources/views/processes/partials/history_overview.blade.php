@@ -4,8 +4,22 @@
     $emptyText = $emptyText ?? 'Chưa có dữ liệu lịch sử.';
 @endphp
 
+<style>
+    #historyTable th,
+    #historyTable td {
+        text-align: left !important;
+    }
+    #historyTable th:last-child,
+    #historyTable td:last-child {
+        position: static !important;
+    }
+    #historyTable td:last-child::before {
+        display: none !important;
+    }
+</style>
+
 <div class="mt-6 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
-    <div class="card-header border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/50 py-3 px-4 sm:px-5 flex flex-col gap-2.5">
+    <div class="card-header border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/50 py-3.5 px-4 sm:px-6 flex flex-col gap-2.5">
         <div class="flex items-center justify-between flex-wrap gap-2.5">
             <div class="flex items-center flex-wrap gap-2">
                 <h5 class="text-sm sm:text-base font-bold text-neutral-800 dark:text-neutral-100 mb-0">
@@ -56,101 +70,103 @@
         </div>
     </div>
 
-    <div class="table-responsive overflow-x-auto">
-        <table class="table w-full text-left border-collapse text-xs" id="historyTable">
-            <thead>
-                <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap text-[11px] text-neutral-500 uppercase">
-                    <th class="py-2.5 px-3 font-bold">Mã tấm / Đơn</th>
-                    <th class="py-2.5 px-3 font-bold">Khách hàng</th>
-                    <th class="py-2.5 px-3 font-bold">Sản phẩm</th>
-                    <th class="py-2.5 px-3 font-bold">Trạng thái</th>
-                    <th class="py-2.5 px-3 font-bold">Thao tác</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="historyTableBody">
-                @forelse($history as $item)
-                    @php
-                        $act = mb_strtolower($item->action ?? '');
-                        $isError = str_starts_with($act, 'lỗi') || $act === 'ghi nhận lỗi';
-                        $isRollback = str_contains($act, 'quay lại') || $act === 'rollback';
-                        $formattedTime = $item->time ?? '';
-                        if ($formattedTime) {
-                            try {
-                                $formattedTime = \Carbon\Carbon::parse($formattedTime)->format('H:i d/m');
-                            } catch (\Throwable $e) {}
-                        }
-                    @endphp
-                    <tr class="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/20 transition-colors" data-code="{{ $item->product_code }}">
-                        <td class="py-2.5 px-3 font-mono">
-                            <span class="inline-block bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 px-2 py-0.5 rounded font-bold text-xs">
-                                {{ $item->product_code }}
-                            </span>
-                            @if(!empty($item->order_code))
-                                <div class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">{{ $item->order_code }}</div>
-                            @endif
-                        </td>
-
-                        <td class="py-2.5 px-3">
-                            <span class="font-semibold text-neutral-900 dark:text-neutral-100">{{ $item->customer_name ?? '—' }}</span>
-                        </td>
-
-                        <td class="py-2.5 px-3">
-                            <div class="font-medium text-neutral-800 dark:text-neutral-200">{{ $item->product_name ?? '—' }}</div>
-                            @if($showLength && !empty($item->edge_banding_length))
-                                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono font-semibold text-[10px]">
-                                    {{ $item->edge_banding_length }} m
-                                </span>
-                            @endif
-                            @if(!empty($item->notes) && $item->notes !== '—')
-                                <div class="text-[11px] text-neutral-500 mt-0.5 line-clamp-1" title="{{ $item->notes }}">{{ $item->notes }}</div>
-                            @endif
-                        </td>
-
-                        <td class="py-2.5 px-3">
-                            @if($isError)
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-danger-50 text-danger-700 border border-danger-200 whitespace-nowrap">
-                                    {{ mb_strtoupper($item->action) }}
-                                </span>
-                            @elseif($isRollback)
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
-                                    QUAY LẠI
-                                </span>
-                            @elseif($act === 'làm lệnh ép')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
-                                    LÀM LỆNH ÉP
-                                </span>
-                            @elseif($act === 'ép dự trữ')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                                    ÉP DỰ TRỮ
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                                    HOÀN THÀNH
-                                </span>
-                            @endif
-                        </td>
-
-                        <td class="py-2.5 px-3">
-                            <div class="font-medium text-neutral-800 dark:text-neutral-200 leading-tight">{{ $item->operator ?? 'Hệ thống' }}</div>
-                            <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">{{ $formattedTime ?: '—' }}</div>
-                        </td>
+    <div class="card-body p-3 sm:p-5">
+        <div class="table-responsive overflow-x-auto">
+            <table class="table w-full text-left border-collapse text-xs" id="historyTable">
+                <thead>
+                    <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap text-[11px] text-neutral-500 uppercase">
+                        <th class="py-2.5 px-4 font-bold">Mã tấm / Đơn</th>
+                        <th class="py-2.5 px-4 font-bold">Khách hàng</th>
+                        <th class="py-2.5 px-4 font-bold">Sản phẩm</th>
+                        <th class="py-2.5 px-4 font-bold">Trạng thái</th>
+                        <th class="py-2.5 px-4 font-bold">Thao tác</th>
                     </tr>
-                @empty
-                    <tr id="noHistoryRow">
-                        <td colspan="5" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
-                            {{ $emptyText }}
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="historyTableBody">
+                    @forelse($history as $item)
+                        @php
+                            $act = mb_strtolower($item->action ?? '');
+                            $isError = str_starts_with($act, 'lỗi') || $act === 'ghi nhận lỗi';
+                            $isRollback = str_contains($act, 'quay lại') || $act === 'rollback';
+                            $formattedTime = $item->time ?? '';
+                            if ($formattedTime) {
+                                try {
+                                    $formattedTime = \Carbon\Carbon::parse($formattedTime)->format('H:i d/m');
+                                } catch (\Throwable $e) {}
+                            }
+                        @endphp
+                        <tr class="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/20 transition-colors" data-code="{{ $item->product_code }}">
+                            <td class="py-2.5 px-4 font-mono">
+                                <span class="inline-block bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 px-2 py-0.5 rounded font-bold text-xs">
+                                    {{ $item->product_code }}
+                                </span>
+                                @if(!empty($item->order_code))
+                                    <div class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">{{ $item->order_code }}</div>
+                                @endif
+                            </td>
 
-    @if(method_exists($history, 'hasPages') && $history->hasPages())
-        <div class="p-3 sm:px-5 border-t border-neutral-100 dark:border-neutral-800">
-            {{ $history->links() }}
+                            <td class="py-2.5 px-4">
+                                <span class="font-semibold text-neutral-900 dark:text-neutral-100">{{ $item->customer_name ?? '—' }}</span>
+                            </td>
+
+                            <td class="py-2.5 px-4">
+                                <div class="font-medium text-neutral-800 dark:text-neutral-200">{{ $item->product_name ?? '—' }}</div>
+                                @if($showLength && !empty($item->edge_banding_length))
+                                    <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono font-semibold text-[10px]">
+                                        {{ $item->edge_banding_length }} m
+                                    </span>
+                                @endif
+                                @if(!empty($item->notes) && $item->notes !== '—')
+                                    <div class="text-[11px] text-neutral-500 mt-0.5 line-clamp-1" title="{{ $item->notes }}">{{ $item->notes }}</div>
+                                @endif
+                            </td>
+
+                            <td class="py-2.5 px-4">
+                                @if($isError)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-danger-50 text-danger-700 border border-danger-200 whitespace-nowrap">
+                                        {{ mb_strtoupper($item->action) }}
+                                    </span>
+                                @elseif($isRollback)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                                        QUAY LẠI
+                                    </span>
+                                @elseif($act === 'làm lệnh ép')
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                                        LÀM LỆNH ÉP
+                                    </span>
+                                @elseif($act === 'ép dự trữ')
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                        ÉP DỰ TRỮ
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                        HOÀN THÀNH
+                                    </span>
+                                @endif
+                            </td>
+
+                            <td class="py-2.5 px-4">
+                                <div class="font-medium text-neutral-800 dark:text-neutral-200 leading-tight">{{ $item->operator ?? 'Hệ thống' }}</div>
+                                <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">{{ $formattedTime ?: '—' }}</div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr id="noHistoryRow">
+                            <td colspan="5" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
+                                {{ $emptyText }}
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
-    @endif
+
+        @if(method_exists($history, 'hasPages') && $history->hasPages())
+            <div class="pt-4 mt-4 border-t border-neutral-100 dark:border-neutral-800">
+                {{ $history->links() }}
+            </div>
+        @endif
+    </div>
 </div>
 
 <script>
@@ -205,20 +221,20 @@
         tr.className = 'hover:bg-neutral-50/60 dark:hover:bg-neutral-800/20 transition-colors bg-emerald-50/30';
         tr.setAttribute('data-code', data.product_code || '');
         tr.innerHTML = `
-            <td class="py-2.5 px-3 font-mono">
+            <td class="py-2.5 px-4 font-mono">
                 <span class="inline-block bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 px-2 py-0.5 rounded font-bold text-xs">${escapeHtml(data.product_code || '—')}</span>
                 ${orderHtml}
             </td>
-            <td class="py-2.5 px-3">
+            <td class="py-2.5 px-4">
                 <span class="font-semibold text-neutral-900 dark:text-neutral-100">${escapeHtml(data.customer_name || '—')}</span>
             </td>
-            <td class="py-2.5 px-3">
+            <td class="py-2.5 px-4">
                 <div class="font-medium text-neutral-800 dark:text-neutral-200">${escapeHtml(data.product_name || '—')}</div>
                 ${lengthHtml}
                 ${notesHtml}
             </td>
-            <td class="py-2.5 px-3">${badgeHtml}</td>
-            <td class="py-2.5 px-3">
+            <td class="py-2.5 px-4">${badgeHtml}</td>
+            <td class="py-2.5 px-4">
                 <div class="font-medium text-neutral-800 dark:text-neutral-200 leading-tight">${escapeHtml(data.operator || 'Hệ thống')}</div>
                 <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">${escapeHtml(data.time || 'Vừa xong')}</div>
             </td>
