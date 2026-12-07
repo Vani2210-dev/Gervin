@@ -5,98 +5,21 @@ namespace App\Services;
 use App\Models\AcrylicOrderItemCode;
 use App\Models\GlassOrderItemCode;
 use App\Models\MinLateOrderItemCode;
+use App\Services\Concerns\BuildsProcessHistory;
 use Illuminate\Support\Facades\Auth;
 
 class EdgeBandingService
 {
+    use BuildsProcessHistory;
+
     /**
      * Get Edge Banding history logs sorted by time descending.
      */
     public function getHistory()
     {
-        $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem.orderSupply.order')
-            ->get();
-        $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem.orderSupply.order')
-            ->get();
-        $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem.orderSupply.order')
-            ->get();
-
-        $history = collect();
-
-        foreach ($acrylicCodes as $code) {
-            $item = $code->acrylicOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], ['hoàn thành dán cạnh', 'quay lại dán cạnh'])) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'acrylic',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'edge_banding_length' => $log['edge_banding_length'] ?? 0,
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($glassCodes as $code) {
-            $item = $code->glassOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], ['hoàn thành dán cạnh', 'quay lại dán cạnh'])) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'glass',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'edge_banding_length' => $log['edge_banding_length'] ?? 0,
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($minLateCodes as $code) {
-            $item = $code->minLateOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], ['hoàn thành dán cạnh', 'quay lại dán cạnh'])) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? $item->name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'min_late',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'edge_banding_length' => $log['edge_banding_length'] ?? 0,
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
+        $history = $this->collectOrderPlateHistory(function (string $action) {
+            return in_array($action, ['hoàn thành dán cạnh', 'quay lại dán cạnh'], true);
+        }, true);
 
         return $history->sortByDesc('time')->values();
     }

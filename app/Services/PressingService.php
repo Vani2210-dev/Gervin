@@ -10,99 +10,22 @@ use App\Models\WoodBoardPrice;
 use App\Models\InventoryTransaction;
 use App\Models\PressingOrderItem;
 use App\Models\Warehouse;
+use App\Services\Concerns\BuildsProcessHistory;
 use Illuminate\Support\Facades\Auth;
 
 class PressingService
 {
+    use BuildsProcessHistory;
+
     /**
      * Get Pressing history logs sorted by time descending.
      */
     public function getHistory()
     {
-        $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem.orderSupply.order')
-            ->get();
-        $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem.orderSupply.order')
-            ->get();
-        $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem.orderSupply.order')
-            ->get();
-
-        $history = collect();
         $pressingActions = ['làm lệnh ép', 'xuất kho ván', 'ép đơn', 'ép dự trữ', 'quay lại ép'];
-
-        foreach ($acrylicCodes as $code) {
-            $item = $code->acrylicOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], $pressingActions)) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'acrylic',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($glassCodes as $code) {
-            $item = $code->glassOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], $pressingActions)) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'glass',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($minLateCodes as $code) {
-            $item = $code->minLateOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            
-            foreach ($statusLogs as $log) {
-                if (isset($log['action']) && in_array($log['action'], $pressingActions)) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? $item->name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'min_late',
-                        'action' => $log['action'],
-                        'operator' => $log['operator'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
+        $history = $this->collectOrderPlateHistory(function (string $action) use ($pressingActions) {
+            return in_array($action, $pressingActions, true);
+        });
 
         $pressingItems = PressingOrderItem::with('pressingOrder.order')->whereNotNull('status_logs')->get();
         foreach ($pressingItems as $pi) {

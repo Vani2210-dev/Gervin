@@ -5,107 +5,25 @@ namespace App\Services;
 use App\Models\AcrylicOrderItemCode;
 use App\Models\GlassOrderItemCode;
 use App\Models\MinLateOrderItemCode;
+use App\Services\Concerns\BuildsProcessHistory;
 use Illuminate\Support\Facades\Auth;
 
 class QCService
 {
+    use BuildsProcessHistory;
+
     /**
      * Get QC history logs sorted by time descending.
      */
     public function getHistory()
     {
-        $acrylicCodes = AcrylicOrderItemCode::whereNotNull('status')
-            ->with('acrylicOrderItem.orderSupply.order')
-            ->get();
-        $glassCodes = GlassOrderItemCode::whereNotNull('status')
-            ->with('glassOrderItem.orderSupply.order')
-            ->get();
-        $minLateCodes = MinLateOrderItemCode::whereNotNull('status')
-            ->with('minLateOrderItem.orderSupply.order')
-            ->get();
-
-        $history = collect();
-
-        foreach ($acrylicCodes as $code) {
-            $item = $code->acrylicOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            if (is_string($statusLogs)) {
-                $statusLogs = json_decode($statusLogs, true) ?? [];
-            }
-            foreach ($statusLogs as $log) {
-                $action = $log['action'] ?? '';
-                if ($action === 'Hoàn thành QC' || str_starts_with($action, 'Hoàn thành QC') || $action === 'Ghi nhận lỗi' || stripos($action, 'lỗi') === 0 || stripos($action, 'Đo KT') !== false) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'acrylic',
-                        'action' => $action,
-                        'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($glassCodes as $code) {
-            $item = $code->glassOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            if (is_string($statusLogs)) {
-                $statusLogs = json_decode($statusLogs, true) ?? [];
-            }
-            foreach ($statusLogs as $log) {
-                $action = $log['action'] ?? '';
-                if ($action === 'Hoàn thành QC' || str_starts_with($action, 'Hoàn thành QC') || $action === 'Ghi nhận lỗi' || stripos($action, 'lỗi') === 0 || stripos($action, 'Đo KT') !== false) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'glass',
-                        'action' => $action,
-                        'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
-
-        foreach ($minLateCodes as $code) {
-            $item = $code->minLateOrderItem;
-            if (!$item) continue;
-            $order = $item->orderSupply?->order;
-            $statusLogs = $code->status ?? [];
-            if (is_string($statusLogs)) {
-                $statusLogs = json_decode($statusLogs, true) ?? [];
-            }
-            foreach ($statusLogs as $log) {
-                $action = $log['action'] ?? '';
-                if ($action === 'Hoàn thành QC' || str_starts_with($action, 'Hoàn thành QC') || $action === 'Ghi nhận lỗi' || stripos($action, 'lỗi') === 0 || stripos($action, 'Đo KT') !== false) {
-                    $history->push((object)[
-                        'product_code' => $code->product_id,
-                        'product_name' => $item->product_name ?? $item->name ?? '—',
-                        'customer_name' => $order?->customer_name ?: '—',
-                        'order_code' => $order?->order_code ?: null,
-                        'type' => 'min_late',
-                        'action' => $action,
-                        'operator' => $log['operator'] ?? $log['user'] ?? 'Hệ thống',
-                        'time' => $log['time'] ?? $code->updated_at->toDateTimeString(),
-                        'notes' => $log['notes'] ?? $item->notes ?? '',
-                        'item_id' => $item->id
-                    ]);
-                }
-            }
-        }
+        $history = $this->collectOrderPlateHistory(function (string $action) {
+            return $action === 'Hoàn thành QC'
+                || str_starts_with($action, 'Hoàn thành QC')
+                || $action === 'Ghi nhận lỗi'
+                || stripos($action, 'lỗi') === 0
+                || stripos($action, 'Đo KT') !== false;
+        });
 
         return $history->sortByDesc('time')->values();
     }

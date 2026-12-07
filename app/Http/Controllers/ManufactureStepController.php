@@ -34,9 +34,9 @@ class ManufactureStepController extends Controller
 
     private function paginateHistory($history, Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        $page = $request->input('page', 1);
+        $perPage = max(1, (int) $request->input('per_page', 15));
+        $search = (string) $request->input('search', '');
+        $page = max(1, (int) $request->input('page', 1));
 
         $dateParams = $this->getDateFilterParams($request);
         $startDate = $dateParams['start_date'];
