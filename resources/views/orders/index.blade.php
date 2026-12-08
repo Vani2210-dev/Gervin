@@ -1333,17 +1333,17 @@
             </li>
             @endif
 
-            {{-- Tiến độ sản xuất --}}
+            {{-- In tem --}}
             <li>
-                @if(!in_array($order->status, ['draft', 'cancelled']))
-                    <button type="button" onclick="showProductionStats({{ $order->id }}, '{{ $order->order_code }}')" class="w-full flex items-center gap-2 px-4 py-2 hover:bg-neutral-50 text-neutral-700 text-left transition-colors">
-                        <iconify-icon icon="lucide:pie-chart" class="text-info-500 text-lg"></iconify-icon>
-                        <span>Tiến độ sản xuất</span>
-                    </button>
+                @if($order->type !== 'service')
+                    <a href="{{ route('orders.print-labels', $order) }}" target="_blank" class="flex items-center gap-2 px-4 py-2 hover:bg-neutral-50 text-neutral-700 transition-colors">
+                        <iconify-icon icon="lucide:printer" class="text-info-500 text-lg"></iconify-icon>
+                        <span>In tem</span>
+                    </a>
                 @else
                     <button type="button" disabled class="w-full flex items-center gap-2 px-4 py-2 text-neutral-300 text-left cursor-not-allowed">
-                        <iconify-icon icon="lucide:pie-chart" class="text-neutral-300 text-lg"></iconify-icon>
-                        <span>Tiến độ sản xuất</span>
+                        <iconify-icon icon="lucide:printer" class="text-neutral-300 text-lg"></iconify-icon>
+                        <span>In tem</span>
                     </button>
                 @endif
             </li>

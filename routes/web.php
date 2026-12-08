@@ -450,6 +450,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('orders/{order}/reuse-create', [OrderController::class, 'reuseCreateForm'])->name('orders.reuse-create');
     Route::get('orders/{order}/preview', [OrderController::class, 'preview'])->name('orders.preview');
     Route::get('orders/{order}/print-handwritten', [OrderController::class, 'printHandwritten'])->name('orders.print-handwritten');
+    Route::get('orders/{order}/print-labels', [OrderController::class, 'printLabels'])->name('orders.print-labels');
     Route::post('orders/{order}/create-additional', [OrderController::class, 'createAdditionalOrder'])->name('orders.create-additional');
     Route::get('orders/{order}/additional-create', [OrderController::class, 'additionalCreateForm'])->name('orders.additional-create');
     Route::post('orders/{order}/confirm-board-return', [OrderController::class, 'confirmBoardReturn'])->name('orders.confirm-board-return');

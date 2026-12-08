@@ -15,6 +15,7 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use App\Services\ServiceOrderService;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class OrderController extends Controller
 {
@@ -36,7 +37,7 @@ class OrderController extends Controller
         $this->glassOrderService = $glassOrderService;
         $this->serviceOrderService = $serviceOrderService;
 
-        $this->middleware('permission:view order',   ['only' => ['index', 'show', 'exportExcel']]);
+        $this->middleware('permission:view order',   ['only' => ['index', 'show', 'exportExcel', 'printLabels']]);
         $this->middleware('permission:add order',    ['only' => ['create', 'createByType', 'store']]);
         $this->middleware('permission:edit order',   ['only' => ['edit', 'update']]);
         $this->middleware(function ($request, $next) {
@@ -3236,5 +3237,164 @@ class OrderController extends Controller
         ]);
 
         return redirect()->route('orders.show', $order)->with('success', 'Đã xác nhận trả ván và cấn trừ công nợ thành công.');
+    }
+
+    /**
+     * Giao diện xem danh sách tem và in tem QR cho từng tấm trong đơn hàng.
+     */
+    public function printLabels(Order $order, Request $request)
+    {
+        $user = auth()->user();
+        if ($user && !$user->canViewAllMarketGroups()) {
+            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+                abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
+            }
+        }
+
+        $order->load(['customer', 'supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes']);
+
+        $orderTypeLower = strtolower((string)($order->type ?? ''));
+        $isMinLateGroup = in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic']);
+        $isGlass = ($orderTypeLower === 'glass');
+
+        $dhText = $order->customer_short_display;
+        $spText = trim((string)($order->customer_name ?? '')) ?: ($order->order_code ?: $dhText);
+
+        $formatDim = static function ($val): string {
+            if ($val === null || $val === '') {
+                return '—';
+            }
+            $num = floatval($val);
+            if ($num <= 0) {
+                return '0';
+            }
+            if (abs($num - round($num)) < 0.001) {
+                return (string)intval(round($num));
+            }
+            return rtrim(rtrim(number_format($num, 2, '.', ''), '0'), '.');
+        };
+
+        $labels = [];
+        $pieceIndexByPrefix = [];
+
+        foreach ($order->supplies as $sIdx => $supply) {
+            $items = $isGlass
+                ? $supply->glassItems
+                : ($isMinLateGroup ? $supply->minLateItems : $supply->items);
+
+            $supplyCodePart = trim((string)($supply->order_supply_code ?? ''));
+            $supplyName = trim((string)($supply->supply_name ?? ''));
+            $materialName = $supplyName !== '' ? $supplyName : ($supplyCodePart !== '' ? $supplyCodePart : ('Vật tư ' . ($sIdx + 1)));
+
+            $orderCodePrefix = !empty($order->order_code) ? trim((string)$order->order_code) : ('NHAP.' . $order->id);
+            $prefix = $orderCodePrefix . ($supplyCodePart !== '' ? '.' . $supplyCodePart : '');
+
+            foreach ($items as $item) {
+                $itemName = trim((string)($item->product_name ?? $item->name ?? ''));
+                $itemNotes = trim((string)($item->notes ?? ''));
+                $nameLower = mb_strtolower($itemName);
+                $notesLower = mb_strtolower($itemNotes);
+
+                $isLabor = (!empty($item->is_labor) && (string)$item->is_labor === '1')
+                    || $nameLower === 'công giả dày'
+                    || str_starts_with($nameLower, 'công ')
+                    || $nameLower === 'công'
+                    || $notesLower === 'công giả dày';
+                if ($isLabor) {
+                    continue;
+                }
+
+                if ($isMinLateGroup) {
+                    $sizes = is_array($item->size) ? $item->size : (json_decode((string)$item->size, true) ?? []);
+                    $hVal = $sizes['height'] ?? null;
+                    $wVal = $sizes['width'] ?? null;
+                    $qty = max(1, intval($item->quantity ?? 1));
+
+                    $eg = is_array($item->edge_gluing) ? $item->edge_gluing : (json_decode((string)$item->edge_gluing, true) ?? []);
+                    $edgeL1 = strtoupper(trim((string)($eg['height_1'] ?? '')));
+                    $edgeL2 = strtoupper(trim((string)($eg['height_2'] ?? '')));
+                    $edgeW1 = strtoupper(trim((string)($eg['width_1'] ?? '')));
+                    $edgeW2 = strtoupper(trim((string)($eg['width_2'] ?? '')));
+                } elseif ($isGlass) {
+                    $hVal = $item->height ?? null;
+                    $wVal = $item->width ?? null;
+                    $qty = max(1, intval($item->wing_quantity ?? $item->quantity ?? 1));
+                    $edgeL1 = $edgeL2 = $edgeW1 = $edgeW2 = '';
+                } else {
+                    $hVal = $item->height ?? null;
+                    $wVal = $item->width ?? null;
+                    $qty = max(1, intval($item->quantity ?? 1));
+
+                    $bevelNum = floatval(preg_replace('/[^0-9.]/', '', (string)($item->edge_bevel ?: $item->bevel ?: '')));
+                    $edgeL1 = '';
+                    $edgeL2 = '';
+                    $edgeW1 = '';
+                    $edgeW2 = '';
+                    if ($bevelNum > 0) {
+                        if ($hVal !== null && abs($bevelNum - floatval($hVal)) < 1) {
+                            $edgeL2 = 'V';
+                        } else {
+                            $edgeW2 = 'V';
+                        }
+                    }
+                }
+
+                $sdcCount = count(array_filter([$edgeL1, $edgeL2, $edgeW1, $edgeW2], fn($v) => $v !== ''));
+
+                $rawBevel = trim((string)($item->edge_bevel ?? ''));
+                if ($rawBevel === '' && !empty($item->bevel)) {
+                    $rawBevel = 'vát ' . trim((string)$item->bevel);
+                } elseif ($rawBevel !== '' && stripos($rawBevel, 'vát') === false && stripos($rawBevel, 'vat') === false) {
+                    $rawBevel = 'vát ' . $rawBevel;
+                } elseif ($rawBevel !== '') {
+                    $rawBevel = preg_replace('/^vát\s*/iu', 'vát ', $rawBevel);
+                }
+
+                $ctText = $itemNotes !== '' ? $itemNotes : (trim((string)($item->vertical_grain_cnc ?? '')) ?: '.');
+
+                $startIndex = $pieceIndexByPrefix[$prefix] ?? 1;
+                $existingCodes = $item->relationLoaded('codes')
+                    ? $item->codes->pluck('product_id')->values()
+                    : collect();
+
+                for ($i = 0; $i < $qty; $i++) {
+                    $plateCode = $existingCodes->get($i) ?: ($prefix . '.' . ($startIndex + $i));
+                    $qrSvg = QrCode::format('svg')
+                        ->size(150)
+                        ->margin(0)
+                        ->errorCorrection('M')
+                        ->generate($plateCode);
+                    $qrSvg = str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $qrSvg);
+
+                    $labels[] = [
+                        'plate_code'    => $plateCode,
+                        'dh'            => $dhText,
+                        'sp'            => $spText ?: ($itemName !== '' ? $itemName : $order->order_code),
+                        'ct'            => $ctText,
+                        'sl'            => 1,
+                        'sdc'           => $sdcCount,
+                        'bevel_text'    => $rawBevel,
+                        'width'         => $formatDim($wVal),
+                        'height'        => $formatDim($hVal),
+                        'material_name' => $materialName,
+                        'supply_key'    => 's_' . $sIdx,
+                        'supply_label'  => ($supplyCodePart !== '' ? '[' . $supplyCodePart . '] ' : '') . $materialName,
+                        'edge_l1'       => $edgeL1,
+                        'edge_l2'       => $edgeL2,
+                        'edge_w1'       => $edgeW1,
+                        'edge_w2'       => $edgeW2,
+                        'qr_svg'        => $qrSvg,
+                    ];
+                }
+
+                $pieceIndexByPrefix[$prefix] = $startIndex + $qty;
+            }
+        }
+
+        $supplyFilters = collect($labels)
+            ->mapWithKeys(fn($l) => [$l['supply_key'] => $l['supply_label']])
+            ->all();
+
+        return view('orders.print_labels', compact('order', 'labels', 'supplyFilters'));
     }
 }

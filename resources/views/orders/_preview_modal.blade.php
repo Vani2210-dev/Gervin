@@ -198,7 +198,7 @@
                                 <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; color: #475569; white-space: nowrap;">Trạng thái:</td>
                                 <td style="padding: 3.5px 6px; font-weight: 600; color: #0f172a; white-space: nowrap;">{{ $statusText }}</td>
                             </tr>
-                            <tr style="{{ ($acrylicOrder->notes || $acrylicOrder->customer_policy) ? 'border-bottom: 1px solid #cbd5e1;' : '' }}">
+                            <tr @if(!$acrylicOrder->notes && $acrylicOrder->customer_policy) data-no-price-clear-bottom-border @endif style="{{ ($acrylicOrder->notes || $acrylicOrder->customer_policy) ? 'border-bottom: 1px solid #cbd5e1;' : '' }}">
                                 <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; color: #475569; white-space: nowrap;">Địa chỉ:</td>
                                 <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; color: #0f172a;">{{ $acrylicOrder->address ?: '—' }}</td>
                                 <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; color: #475569; white-space: nowrap;">Đóng gói:</td>
@@ -210,9 +210,9 @@
                                 @if($acrylicOrder->notes && $acrylicOrder->customer_policy)
                                     <tr>
                                         <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #fffbeb; font-weight: 700; color: #92400e; white-space: nowrap;">Ghi chú:</td>
-                                        <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; color: #78350f; font-weight: 600;">{{ $acrylicOrder->notes }}</td>
-                                        <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #eff6ff; font-weight: 700; color: #1e40af; white-space: nowrap;">Chính sách:</td>
-                                        <td colspan="3" style="padding: 3.5px 6px; color: #1e3a8a; font-weight: 600;">{{ $acrylicOrder->customer_policy }}</td>
+                                        <td data-no-price-colspan="5" data-no-price-clear-right-border style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; color: #78350f; font-weight: 600;">{{ $acrylicOrder->notes }}</td>
+                                        <td class="preview-price-block" style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #eff6ff; font-weight: 700; color: #1e40af; white-space: nowrap;">Chính sách:</td>
+                                        <td class="preview-price-block" colspan="3" style="padding: 3.5px 6px; color: #1e3a8a; font-weight: 600;">{{ $acrylicOrder->customer_policy }}</td>
                                     </tr>
                                 @elseif($acrylicOrder->notes)
                                     <tr>
@@ -220,7 +220,7 @@
                                         <td colspan="5" style="padding: 3.5px 6px; color: #78350f; font-weight: 600;">{{ $acrylicOrder->notes }}</td>
                                     </tr>
                                 @else
-                                    <tr>
+                                    <tr class="preview-price-block">
                                         <td style="padding: 3.5px 6px; border-right: 1px solid #cbd5e1; background: #eff6ff; font-weight: 700; color: #1e40af; white-space: nowrap;">Chính sách:</td>
                                         <td colspan="5" style="padding: 3.5px 6px; color: #1e3a8a; font-weight: 600;">{{ $acrylicOrder->customer_policy }}</td>
                                     </tr>
@@ -1569,6 +1569,12 @@
             });
             clone.querySelectorAll('[data-no-price-colspan]').forEach(cell => {
                 cell.setAttribute('colspan', cell.dataset.noPriceColspan);
+            });
+            clone.querySelectorAll('[data-no-price-clear-bottom-border]').forEach(el => {
+                el.style.borderBottom = 'none';
+            });
+            clone.querySelectorAll('[data-no-price-clear-right-border]').forEach(el => {
+                el.style.borderRight = 'none';
             });
             clone.querySelectorAll('.preview-summary-grid').forEach(grid => {
                 grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
