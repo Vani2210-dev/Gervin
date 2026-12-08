@@ -285,8 +285,16 @@
                         <div class="p-1.5 bg-primary-50 rounded-lg text-primary-500 flex items-center justify-center">
                             <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
                         </div>
-                        <input type="text" name="supplies[{{ $supplyIndex }}][order_supply_code]" class="order-supply-code-input form-control form-control-sm rounded-lg w-40 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Mã vật tư" value="{{ $supply->order_supply_code ?? '' }}">
-                        <input type="text" name="supplies[{{ $supplyIndex }}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)" value="{{ $supply->supply_name }}">
+                        <select name="supplies[{{ $supplyIndex }}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
+                            <option value="">-- Mã vật tư --</option>
+                            @foreach(($woodBoardPrices ?? []) as $price)
+                                <option value="{{ $price->code }}" {{ (isset($supply->order_supply_code) && $supply->order_supply_code == $price->code) ? 'selected' : '' }}>{{ $price->code }}</option>
+                            @endforeach
+                            @if(isset($supply->order_supply_code) && $supply->order_supply_code !== '' && !collect($woodBoardPrices ?? [])->contains('code', $supply->order_supply_code))
+                                <option value="{{ $supply->order_supply_code }}" selected>{{ $supply->order_supply_code }}</option>
+                            @endif
+                        </select>
+                        <input type="text" name="supplies[{{ $supplyIndex }}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Plywood, Min-Late...)" value="{{ $supply->supply_name }}">
                         @php
                             $rawSupplyF = $supply->formula ?? null;
                             $supplyFormulas = is_array($rawSupplyF) ? $rawSupplyF : (is_string($rawSupplyF) ? (json_decode($rawSupplyF, true) ?: []) : []);
@@ -580,8 +588,84 @@
 <script>
 window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
 window.isIndependentRework = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework' && empty($acrylicOrder->parent_id));
-window.minLatePricesData = @json($minLatePrices ?? []);
+window.woodBoardPricesData = window.woodBoardPricesData || @json($woodBoardPrices ?? []);
+window.minLatePricesData = window.minLatePricesData || @json($minLatePrices ?? []);
 let minLateSupplyIndex = {{ $minLateSupplyIndex ?? 0 }};
+
+function updateMinLateSupplyGrainBadge(supplyRow, isHasGrain) {
+    if (!supplyRow) return;
+    const badge = supplyRow.querySelector('.supply-grain-badge');
+    if (badge) {
+        badge.style.display = isHasGrain ? 'inline-flex' : 'none';
+    }
+}
+
+function handleMinLateSupplyCodeChange(selectEl, value) {
+    const supplyRow = selectEl ? selectEl.closest('.order-supply-row') : null;
+    if (!supplyRow) return;
+
+    if (!value) {
+        updateMinLateSupplyGrainBadge(supplyRow, false);
+        return;
+    }
+
+    const boardList = window.woodBoardPricesData || [];
+    const price = boardList.find(p => p.code === value);
+    if (!price) {
+        updateMinLateSupplyGrainBadge(supplyRow, false);
+        return;
+    }
+
+    const flashEl = (el) => {
+        if (!el) return;
+        if (typeof applyFlashEffect === 'function') {
+            applyFlashEffect(el);
+            return;
+        }
+        el.style.transition = 'background-color 0.4s ease';
+        el.style.backgroundColor = '#ecfdf5';
+        setTimeout(() => { el.style.backgroundColor = ''; }, 850);
+    };
+
+    const supplyNameInput = supplyRow.querySelector('input[name*="[supply_name]"]');
+    if (supplyNameInput) {
+        supplyNameInput.value = price.name || '';
+        flashEl(supplyNameInput);
+    }
+
+    const isHasGrain = !!price.has_grain;
+    updateMinLateSupplyGrainBadge(supplyRow, isHasGrain);
+
+    supplyRow.querySelectorAll('.order-item-row').forEach(itemRow => {
+        const thicknessInput = itemRow.querySelector('input[name*="[thickness]"]');
+        const directionInput = itemRow.querySelector('input[name*="[direction]"]');
+
+        if (thicknessInput) {
+            thicknessInput.value = price.thickness || '';
+            flashEl(thicknessInput);
+        }
+        if (directionInput) {
+            const heightInput = itemRow.querySelector('input[name*="[height]"]');
+            const hVal = heightInput ? heightInput.value.trim() : '';
+            directionInput.value = isHasGrain ? hVal : '0';
+            flashEl(directionInput);
+        }
+    });
+}
+
+function initMinLateSupplyCodeTomSelect(selectEl) {
+    if (!selectEl || typeof TomSelect === 'undefined' || selectEl.tomselect) return;
+    const ts = new TomSelect(selectEl, {
+        create: true,
+        placeholder: '-- Mã vật tư --',
+        allowEmptyOption: true,
+        maxOptions: null
+    });
+    ts.on('change', function(value) {
+        handleMinLateSupplyCodeChange(selectEl, value);
+        updateMinLateRowIndexes();
+    });
+}
 
 function updateOldSize(element) {
     const row = element.closest('.order-item-row');
@@ -615,8 +699,11 @@ function addMinLateOrderSupply() {
                     <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
                 </div>
                 <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">Gia công</span>
-                <input type="text" name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-input form-control form-control-sm rounded-lg w-40 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Mã vật tư">
-                <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)">
+                <select name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
+                    <option value="">-- Mã vật tư --</option>
+                    ${(window.woodBoardPricesData || []).map(p => `<option value="${p.code}">${p.code}</option>`).join('')}
+                </select>
+                <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Plywood, Min-Late...)">
                 <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
                 <input type="hidden" name="supplies[${currentIdx}][formula]" class="supply-formula-input" value="">
                 <div class="supply-inventory-action-wrap items-center gap-2" style="${(typeof window.isNhapKhoSelected === 'function' && window.isNhapKhoSelected()) ? 'display: flex;' : 'display: none;'}">
@@ -625,6 +712,9 @@ function addMinLateOrderSupply() {
                         <option value="subtract">- Trừ kho</option>
                     </select>
                 </div>
+                <span class="supply-grain-badge inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm" style="display: none;">
+                    <iconify-icon icon="lucide:sparkles" class="text-xs text-amber-600"></iconify-icon> Màu nhũ / Chống xước (Vân dọc: Cao)
+                </span>
             </div>
             <div class="flex items-center gap-2">
                 <button type="button" onclick="this.closest('.order-supply-row').remove(); updateOrderSummary(); if(typeof updateMinLateRowIndexes === 'function') updateMinLateRowIndexes();" class="order-table-form-action text-neutral-400 hover:text-danger-500 transition-colors p-1 flex items-center justify-center" title="Xóa vật tư này">
@@ -724,6 +814,11 @@ function addMinLateOrderSupply() {
         addMinLateOrderItem(addProductBtn, true);
     }
 
+    const selectEl = newSupply.querySelector('.tom-select-supply-code');
+    if (selectEl) {
+        initMinLateSupplyCodeTomSelect(selectEl);
+    }
+
     const panel = newSupply.closest('[data-order-supplies-zoom-panel]');
     if (panel) {
         applyOrderSuppliesZoom(panel, panel.dataset.orderSuppliesZoom || 100);
@@ -746,9 +841,14 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
     
     // Không sao chép từ sản phẩm cuối
     let lastData = null;
+    const selectEl = supplyRow.querySelector('.order-supply-code-select');
+    const selectedCode = selectEl ? (selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value) : '';
+    const boardPrice = (window.woodBoardPricesData || []).find(p => p.code === selectedCode);
+    const defaultThickness = boardPrice ? (boardPrice.thickness || '') : '';
     const isNK = typeof window.isNhapKhoSelected === 'function' && window.isNhapKhoSelected();
     const defaultHeight = isNK ? 1220 : (lastData ? lastData.height : '');
     const defaultWidth = isNK ? 2440 : (lastData ? lastData.width : '');
+    const defaultDirection = (boardPrice && boardPrice.has_grain) ? (defaultHeight ? String(defaultHeight) : '') : (lastData ? lastData.direction : '0');
     
     const newItem = document.createElement('tr');
     newItem.className = 'order-item-row';
@@ -764,7 +864,7 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
             <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][product_name]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 h-8 text-xs" placeholder="Tên sản phẩm" value="${lastData ? lastData.product_name : ''}">
         </td>
         <td style="width: 100px; min-width: 100px;" class="border border-neutral-200">
-            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][thickness]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 h-8 text-xs text-center px-1" placeholder="Độ dày" value="${lastData ? lastData.thickness : ''}">
+            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][thickness]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 h-8 text-xs text-center px-1" placeholder="Độ dày" value="${lastData ? lastData.thickness : defaultThickness}">
         </td>
         ${window.isReworkOrder ? `
         <td style="width: 100px; min-width: 100px;" class="border border-neutral-200">
@@ -848,7 +948,7 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
             </div>
         </td>
         <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
-            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="${lastData ? lastData.direction : ''}">
+            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="${defaultDirection}">
         </td>
         <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
             <input type="number" name="supplies[${supplyIndex}][items][${itemIndex}][straight_paste_length]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed text-center px-1 py-1 h-8 text-xs" placeholder="Số mét dán thẳng" step="any" value="${lastData ? lastData.straight_paste_length : '0'}" readonly>
@@ -943,7 +1043,10 @@ function updateMinLateRowIndexes() {
     let globalItemIndex = 1;
 
     document.querySelectorAll('#min-late-supplies-container .order-supply-row').forEach((supplyRow, supplyIndex) => {
-        const supplyCode = supplyRow.querySelector('.order-supply-code-input')?.value || '';
+        const codeSelect = supplyRow.querySelector('.order-supply-code-select');
+        const supplyCode = (codeSelect ? (codeSelect.tomselect ? codeSelect.tomselect.getValue() : codeSelect.value) : '')
+            || supplyRow.querySelector('.order-supply-code-input')?.value
+            || '';
         const tbody = supplyRow.querySelector('.supply-items-container');
         if (!tbody) return;
 
@@ -1184,6 +1287,26 @@ function calculateMinLateRowStats(row) {
     }
 }
 
+function syncMinLateGrainOnHeightChange(row) {
+    if (!row) return;
+    const supplyRow = row.closest('.order-supply-row');
+    if (!supplyRow) return;
+    const selectEl = supplyRow.querySelector('.order-supply-code-select');
+    const selectedCode = selectEl ? (selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value) : '';
+    const price = (window.woodBoardPricesData || []).find(p => p.code === selectedCode);
+    const isHasGrain = !!(price && price.has_grain);
+
+    const directionInput = row.querySelector('input[name*="[direction]"]');
+    const heightInput = row.querySelector('input[name*="[height]"]');
+    if (!directionInput || !heightInput) return;
+
+    if (isHasGrain) {
+        directionInput.value = heightInput.value.trim();
+    } else if (!directionInput.value || directionInput.value !== '0') {
+        directionInput.value = '0';
+    }
+}
+
 function bindMinLateRowEvents(row) {
     if (!row) return;
     
@@ -1191,6 +1314,9 @@ function bindMinLateRowEvents(row) {
     inputs.forEach(input => {
         ['input', 'change', 'blur'].forEach(evtName => {
             input.addEventListener(evtName, () => {
+                if (input.name.indexOf('[height]') !== -1) {
+                    syncMinLateGrainOnHeightChange(row);
+                }
                 calculateMinLateRowStats(row);
                 if (typeof calculateMinLateTotalPrice === 'function') calculateMinLateTotalPrice(row);
                 if (input.name.indexOf('[quantity]') !== -1) {
@@ -1365,6 +1491,16 @@ document.addEventListener('DOMContentLoaded', function() {
         bindMinLateRowEvents(row);
         calculateMinLateRowStats(row);
         initMinLateBevelField(row);
+    });
+
+    document.querySelectorAll('.order-supply-row[data-supply-type="min_late"] .tom-select-supply-code, #min-late-supplies-container .order-supply-row .tom-select-supply-code').forEach(function(element) {
+        initMinLateSupplyCodeTomSelect(element);
+        const row = element.closest('.order-supply-row');
+        if (row) {
+            const code = element.tomselect ? element.tomselect.getValue() : element.value;
+            const price = (window.woodBoardPricesData || []).find(p => p.code === code);
+            updateMinLateSupplyGrainBadge(row, !!(price && price.has_grain));
+        }
     });
 
     // Recalculate codes on load
@@ -2145,6 +2281,16 @@ function confirmMinLateExcelImport() {
         addMinLateOrderSupply();
         const newSupplyRow = suppliesContainer.querySelector('.order-supply-row:last-child');
         if (!newSupplyRow) return;
+
+        const supplyCodeSelect = newSupplyRow.querySelector('.order-supply-code-select');
+        if (supplyCodeSelect && group.supply_code) {
+            if (supplyCodeSelect.tomselect) {
+                supplyCodeSelect.tomselect.createItem(group.supply_code, true);
+                supplyCodeSelect.tomselect.setValue(group.supply_code);
+            } else {
+                supplyCodeSelect.value = group.supply_code;
+            }
+        }
 
         const supplyNameInput = newSupplyRow.querySelector('input[name*="[supply_name]"]');
         if (supplyNameInput) {

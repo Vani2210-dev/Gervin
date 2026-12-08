@@ -7,7 +7,15 @@
                 <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
             </div>
             <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">Gia công</span>
-            <input type="text" name="supplies[{{ $supplyIndex }}][order_supply_code]" class="order-supply-code-input form-control form-control-sm rounded-lg w-40 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Mã vật tư" value="{{ $supply->order_supply_code ?? '' }}">
+            <select name="supplies[{{ $supplyIndex }}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
+                <option value="">-- Mã vật tư --</option>
+                @foreach($woodBoardPrices as $price)
+                    <option value="{{ $price->code }}" {{ (isset($supply->order_supply_code) && $supply->order_supply_code == $price->code) ? 'selected' : '' }}>{{ $price->code }}</option>
+                @endforeach
+                @if(isset($supply->order_supply_code) && $supply->order_supply_code !== '' && !$woodBoardPrices->contains('code', $supply->order_supply_code))
+                    <option value="{{ $supply->order_supply_code }}" selected>{{ $supply->order_supply_code }}</option>
+                @endif
+            </select>
             <input type="text" name="supplies[{{ $supplyIndex }}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Plywood, Min-Late...)" value="{{ $supply->supply_name ?? '' }}">
             @php
                 $rawSupplyF = $supply->formula ?? null;
@@ -34,6 +42,13 @@
                     <option value="subtract" {{ $currentAction === 'subtract' ? 'selected' : '' }}>- Trừ kho</option>
                 </select>
             </div>
+            @php
+                $matchedBoardPrice = $woodBoardPrices->firstWhere('code', $supply->order_supply_code ?? '');
+                $hasGrainBoard = $matchedBoardPrice ? (bool)$matchedBoardPrice->has_grain : false;
+            @endphp
+            <span class="supply-grain-badge inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm" style="{{ $hasGrainBoard ? 'display: inline-flex;' : 'display: none;' }}">
+                <iconify-icon icon="lucide:sparkles" class="text-xs text-amber-600"></iconify-icon> Màu nhũ / Chống xước (Vân dọc: Cao)
+            </span>
         </div>
         <div class="flex items-center gap-2">
             <button type="button" onclick="this.closest('.order-supply-row').remove(); updateOrderSummary(); if(typeof updateMinLateRowIndexes === 'function') updateMinLateRowIndexes();" class="order-table-form-action text-neutral-400 hover:text-danger-500 transition-colors p-1 flex items-center justify-center" title="Xóa vật tư này">

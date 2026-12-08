@@ -214,8 +214,9 @@ window.updateAllSupplyIndexes = function() {
             }
         });
 
+        const codeEl = supplyRow.querySelector('.order-supply-code-select');
         const supplyCode = (
-            supplyRow.querySelector('.order-supply-code-select')?.value ||
+            (codeEl ? (codeEl.tomselect ? codeEl.tomselect.getValue() : codeEl.value) : '') ||
             supplyRow.querySelector('.order-supply-code-input')?.value ||
             ''
         );
