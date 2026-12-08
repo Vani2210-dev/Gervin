@@ -192,7 +192,7 @@
                         <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][wing_area]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center px-1 py-1 h-8 text-xs" placeholder="Cánh (m2)" value="{{ ((float)($item->wing_area ?? 0) > 0) ? $item->wing_area : '' }}" autocomplete="off" @if(!empty($itemFormulas['wing_area'])) data-formula="{{ $itemFormulas['wing_area'] }}" title="Công thức: {{ $itemFormulas['wing_area'] }}" data-manual="1" @endif>
                     </td>
                     <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
-                        <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][molding_length]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center px-1 py-1 h-8 text-xs" placeholder="Phào (m)" value="{{ ((float)($item->molding_length ?? 0) > 0) ? $item->molding_length : '' }}" autocomplete="off" @if(!empty($itemFormulas['molding_length'])) data-formula="{{ $itemFormulas['molding_length'] }}" title="Công thức: {{ $itemFormulas['molding_length'] }}" @endif>
+                        <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][molding_length]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center px-1 py-1 h-8 text-xs" placeholder="Phào (m)" value="{{ ((float)($item->molding_length ?? 0) > 0) ? $item->molding_length : '' }}" autocomplete="off" @if(!empty($itemFormulas['molding_length'])) data-formula="{{ $itemFormulas['molding_length'] }}" title="Công thức: {{ $itemFormulas['molding_length'] }}" data-manual="1" @endif>
                         <input type="hidden" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][edge_bevel]" class="product-edge-bevel-input" value="{{ $item->edge_bevel ?? '' }}">
                     </td>
                     @php
@@ -237,7 +237,7 @@
                             }
                             $itTotal = is_numeric($itTotal) ? (float)$itTotal : 0;
                         @endphp
-                        <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][total_price]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center px-1 py-1 h-8 text-xs" placeholder="Thành tiền" value="{{ number_format($itTotal, 0, ',', '.') }}" readonly>
+                        <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][total_price]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center px-1 py-1 h-8 text-xs" placeholder="Thành tiền" value="{{ number_format($itTotal, 0, ',', '.') }}" data-exact-value="{{ $itTotal }}" readonly>
                     </td>
                     <td style="min-width: 160px;" class="border border-neutral-200">
                         <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][notes]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 h-8 text-xs {{ $hasCncThisRow ? 'input-cnc-highlight' : '' }}" placeholder="Ghi chú" value="{{ $item->notes ?? '' }}">

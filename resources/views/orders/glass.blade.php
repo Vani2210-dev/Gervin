@@ -1142,7 +1142,10 @@ function bindGlassRowEvents(row) {
     
     const bindEvts = (el, fn) => {
         if (!el) return;
-        ['input', 'change', 'blur'].forEach(evt => el.addEventListener(evt, fn));
+        ['input', 'change', 'blur'].forEach(evt => el.addEventListener(evt, () => {
+            if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(el)) return;
+            fn();
+        }));
     };
 
     bindEvts(heightInput, () => calculateGlassTotalPrice(row, 'height'));
@@ -1410,7 +1413,7 @@ function calculateGlassTotalPrice(row, sourceEvent) {
     const height = parseFn(heightInput);
     const width = parseFn(widthInput);
     
-    if (sourceEvent !== 'area') {
+    if (sourceEvent !== 'area' && sourceEvent !== 'unit_price') {
         const displayAreaInput = row.querySelector('.display-area-input');
         let area = 0;
         if (height > 0 && width > 0 && wingQty > 0) {
@@ -1461,7 +1464,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('.order-supply-row[data-supply-type="glass"] .order-item-row').forEach(row => {
         bindGlassRowEvents(row);
-        calculateGlassTotalPrice(row);
+        const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
+        if (!isExistingSavedRow) {
+            calculateGlassTotalPrice(row);
+        }
         
         // Initialize wing direction for existing rows
         const wingContainer = row.querySelector('.wing-direction-container');

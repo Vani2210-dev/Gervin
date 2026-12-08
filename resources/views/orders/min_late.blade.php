@@ -1314,6 +1314,7 @@ function bindMinLateRowEvents(row) {
     inputs.forEach(input => {
         ['input', 'change', 'blur'].forEach(evtName => {
             input.addEventListener(evtName, () => {
+                if (evtName === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(input)) return;
                 if (input.name.indexOf('[height]') !== -1) {
                     syncMinLateGrainOnHeightChange(row);
                 }
@@ -1489,7 +1490,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     document.querySelectorAll('.order-supply-row[data-supply-type="min_late"] .order-item-row').forEach(row => {
         bindMinLateRowEvents(row);
-        calculateMinLateRowStats(row);
+        const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
+        if (!isExistingSavedRow) {
+            calculateMinLateRowStats(row);
+        }
         initMinLateBevelField(row);
     });
 
@@ -1819,14 +1823,17 @@ function initPaymentQuantitySuggestions(input) {
 document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('.order-supply-row[data-supply-type="min_late"] .order-item-row').forEach(row => {
-        bindMinLateRowEvents(row);
-        calculateMinLateRowStats(row);
+        const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
+        if (!isExistingSavedRow) {
+            calculateMinLateRowStats(row);
+        }
     });
 
-    // Bind events for existing payment details
+    // Bind events for existing payment details (tránh ghi đè số liệu đã lưu khi mở lại trang Sửa đơn)
     document.querySelectorAll('.payment-detail-row').forEach(row => {
-        bindPaymentDetailEvents(row);
-        calculatePaymentDetailRowTotal(row);
+        if (!window.isOrderEditPage) {
+            calculatePaymentDetailRowTotal(row);
+        }
     });
 
     // Initialize Autocomplete for existing payment details

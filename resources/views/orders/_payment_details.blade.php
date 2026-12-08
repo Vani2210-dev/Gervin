@@ -349,7 +349,7 @@
                                         }
                                         $dtTotal = is_numeric($dtTotal) ? (float)$dtTotal : 0;
                                     @endphp
-                                    <input type="text" name="payment_details[{{ $detailIndex }}][total]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center h-8 text-xs w-full" placeholder="0" readonly value="{{ number_format($dtTotal, 0, ',', '.') }}">
+                                    <input type="text" name="payment_details[{{ $detailIndex }}][total]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center h-8 text-xs w-full" placeholder="0" readonly value="{{ number_format($dtTotal, 0, ',', '.') }}" data-exact-value="{{ $dtTotal }}">
                                 </td>
                                 <td style="width: 80px; min-width: 80px; padding: 0 !important; position: sticky; right: 0; z-index: 1; background-color: #fff; box-shadow: -2px 0 4px rgba(0,0,0,0.06);" class="text-center align-middle border border-neutral-200">
                                     <button type="button" onclick="removePaymentDetail(this)" class="text-neutral-400 hover:text-danger-500 transition-colors p-1" title="Xóa nội dung này">
@@ -586,6 +586,7 @@ function bindPaymentDetailEvents(row) {
     inputs.forEach(input => {
         ['input', 'change', 'blur'].forEach(evtName => {
             input.addEventListener(evtName, () => {
+                if (evtName === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(input)) return;
                 calculatePaymentDetailRowTotal(row);
             });
         });

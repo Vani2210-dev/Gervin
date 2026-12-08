@@ -217,7 +217,7 @@
                                 }
                                 $itTotal = is_numeric($itTotal) ? (float)$itTotal : 0;
                             @endphp
-                            <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][total_price]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center px-1 py-1 h-8 text-xs" placeholder="Thành tiền" readonly value="{{ number_format($itTotal, 0, ',', '.') }}">
+                            <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][total_price]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed font-semibold text-neutral-700 text-center px-1 py-1 h-8 text-xs" placeholder="Thành tiền" readonly value="{{ number_format($itTotal, 0, ',', '.') }}" data-exact-value="{{ $itTotal }}">
                         </td>
                         <td style="min-width: 160px;" class="border border-neutral-200">
                             <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][notes]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 h-8 text-xs" placeholder="Ghi chú" value="{{ $item->notes ?? '' }}">

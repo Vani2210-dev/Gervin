@@ -1189,6 +1189,7 @@ function bindAcrylicRowEvents(row) {
     if (heightInput) {
         ['input', 'change', 'blur'].forEach(evt => {
             heightInput.addEventListener(evt, () => {
+                if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(heightInput)) return;
                 applyNarrowWidthRule(row, false);
                 calculateTotalPrice(row, 'height');
                 syncBevelOnSizeChange(row);
@@ -1202,6 +1203,7 @@ function bindAcrylicRowEvents(row) {
                 clearTimeout(widthInput.narrowTimeout);
                 widthInput.narrowTimeout = null;
             }
+            if (typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(widthInput)) return;
             applyNarrowWidthRule(row, true);
         };
 
@@ -1226,6 +1228,7 @@ function bindAcrylicRowEvents(row) {
     if (quantityInput) {
         ['input', 'change', 'blur'].forEach(evt => {
             quantityInput.addEventListener(evt, () => {
+                if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(quantityInput)) return;
                 applyNarrowWidthRule(row, false);
                 calculateTotalPrice(row, 'quantity');
                 updateAcrylicRowIndexes();
@@ -1246,12 +1249,18 @@ function bindAcrylicRowEvents(row) {
     }
     if (moldingLengthInput) {
         ['input', 'change', 'blur'].forEach(evt => {
-            moldingLengthInput.addEventListener(evt, () => calculateTotalPrice(row, 'molding_length'));
+            moldingLengthInput.addEventListener(evt, () => {
+                if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(moldingLengthInput)) return;
+                calculateTotalPrice(row, 'molding_length');
+            });
         });
     }
     if (unitPriceInput) {
         ['input', 'change', 'blur'].forEach(evt => {
-            unitPriceInput.addEventListener(evt, () => calculateTotalPrice(row, 'unit_price'));
+            unitPriceInput.addEventListener(evt, () => {
+                if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(unitPriceInput)) return;
+                calculateTotalPrice(row, 'unit_price');
+            });
         });
     }
     if (bevelInput) {
@@ -1496,7 +1505,8 @@ function calculateTotalPrice(row, sourceEvent) {
     const width = parseFn(widthInput);
     const quantity = parseFn(quantityInput);
     
-    if (sourceEvent !== 'wing_area') {
+    const shouldRecalcWingArea = !sourceEvent || ['height', 'width', 'quantity', 'product_name'].includes(sourceEvent);
+    if (shouldRecalcWingArea) {
         const productNameInput = row.querySelector('input[name*="[product_name]"]');
         const isFakeThickness = productNameInput && productNameInput.value.trim() === "Công giả dày";
         
@@ -1801,10 +1811,29 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('#order-supplies-container .order-supply-row[data-supply-type="acrylic"] .order-item-row').forEach(row => {
         bindAcrylicRowEvents(row);
-        applyNarrowWidthRule(row);
-        calculateTotalPrice(row);
-        initBevelField(row);
-        updateEdgeBevel(row);
+        const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
+        if (isExistingSavedRow) {
+            // Khi mở trang Sửa đơn: chỉ hiển thị cảnh báo viền đỏ nếu rộng <= 55mm, không tự tính lại hay ghi đè giá trị/công thức đã lưu
+            const widthInput = row.querySelector('input[name*="[width]"]');
+            if (widthInput) {
+                const parseFn = typeof window.parseInputValue === 'function' ? window.parseInputValue : (el => parseFloat(el?.value) || 0);
+                const wVal = parseFn(widthInput);
+                if (!isNaN(wVal) && wVal > 0 && wVal <= 55) {
+                    widthInput.classList.add('input-narrow-warning');
+                } else {
+                    widthInput.classList.remove('input-narrow-warning');
+                }
+                if (!isNaN(wVal)) {
+                    widthInput.dataset.lastWidth = wVal;
+                }
+            }
+            initBevelField(row);
+        } else {
+            applyNarrowWidthRule(row);
+            calculateTotalPrice(row);
+            initBevelField(row);
+            updateEdgeBevel(row);
+        }
         
         // Ensure UI rules for labor rows are applied on page load
         const productNameInput = row.querySelector('input[name*="[product_name]"]');

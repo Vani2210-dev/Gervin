@@ -28,7 +28,24 @@
     window.initialDebtInfo = @json($initialDebtInfo);
     window.customerOldDebt = {{ $initialDebtInfo ? $initialDebtInfo['old_debt'] : 0 }};
     window.customerTodayPaid = {{ $initialDebtInfo ? $initialDebtInfo['this_order_paid'] : 0 }};
+    window.isOrderEditPage = @json($isEdit);
+    window._isInitialOrderFormLoad = @json($isEdit);
     window.orderPaidAmt = @json($thisOrderPaid);
+
+    document.addEventListener('focusin', function(e) {
+        const el = e.target;
+        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.closest('.order-item-row, .payment-detail-row, .order-supply-row')) {
+            el.dataset._focusStartVal = el.value;
+        }
+    }, true);
+
+    window.shouldTriggerBlurRecalc = function(el) {
+        if (!el) return true;
+        if (typeof el.dataset._focusStartVal === 'string') {
+            return el.value !== el.dataset._focusStartVal;
+        }
+        return true;
+    };
 </script>
 <link rel="stylesheet" href="{{ asset('assets/css/order-form.css') }}?v={{ time() }}">
 <div class="card p-0 rounded-xl border-0">
@@ -1185,7 +1202,7 @@ function _doUpdateOrderSummary() {
                 
                 // Only update if it's different and a valid number, avoiding infinite loops or overriding empty inputs when total is 0?
                 // Actually, if total is 0, we still want to show 0.
-                if (!isNaN(total) && parseFloat(supplyQtyInput.value) !== total) {
+                if (!window._isInitialOrderFormLoad && !supplyQtyInput.dataset.manual && !supplyQtyInput.dataset.formula && !isNaN(total) && parseFloat(supplyQtyInput.value) !== total) {
                     supplyQtyInput.value = total;
                 }
             }
@@ -1242,9 +1259,9 @@ function _doUpdateOrderSummary() {
         }
     });
 
-    // Tự động tính lại các ô có công thức tham chiếu biến cột (A, B, C...) khi tổng cột thay đổi
+    // Tự động tính lại các ô có công thức tham chiếu biến cột (A, B, C...) khi tổng cột thay đổi (bỏ qua lúc mới mở trang Sửa đơn)
     const formulaEvalFn = typeof window.evaluateExcelFormula === 'function' ? window.evaluateExcelFormula : (typeof evaluateExcelFormula === 'function' ? evaluateExcelFormula : null);
-    if (formulaEvalFn) {
+    if (formulaEvalFn && !window._isInitialOrderFormLoad) {
         document.querySelectorAll('tr.payment-detail-row input[data-formula], tr.order-item-row input[data-formula]').forEach(inp => {
             const f = inp.dataset.formula || '';
             if (/[a-zA-Z]/.test(f) && inp.dataset.isEditing !== '1') {
@@ -1345,8 +1362,8 @@ function _doUpdateOrderSummary() {
         }
     });
 
-    // Tự động đồng bộ 3 dòng dịch vụ sửa tấm (LIC1, ML48, ML49) nếu là đơn sửa tấm có dòng gia công
-    if (window.isReworkOrder && hasMinLateSupply) {
+    // Tự động đồng bộ 3 dòng dịch vụ sửa tấm (LIC1, ML48, ML49) nếu là đơn sửa tấm có dòng gia công (chỉ khi người dùng thay đổi bảng, không ghi đè lúc mới mở trang Sửa)
+    if (!window._isInitialOrderFormLoad && window.isReworkOrder && hasMinLateSupply) {
         const ml48Q = Math.round(reworkStraight * 1.05 * 100) / 100;
         const ml49Q = Math.round(reworkBeveled * 1.05 * 100) / 100;
 
@@ -3444,6 +3461,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     updateOrderSummary();
+    setTimeout(() => {
+        window._isInitialOrderFormLoad = false;
+    }, 0);
 });
 </script>
 
@@ -5708,17 +5728,23 @@ function submitQuickCreateCustomer(e) {
         });
     }
 
-    // Khi người dùng BẤM VÀO Ô: Nếu ô CÓ CÔNG THỨC (hoặc có công thức tính sẵn) thì hiện công thức ra ngay trong ô để sửa
+    // Khi người dùng BẤM VÀO Ô: Nếu ô CÓ CÔNG THỨC (hoặc thực sự khớp công thức mặc định) thì hiện công thức ra để sửa; KHÔNG ghi đè công thức riêng hay giá trị nhập tay
     function showFormulaInCell(input) {
         if (!input || !isFormulaEligibleInput(input)) return;
 
-        // Tự động đồng bộ công thức mặc định theo kích thước mới nhất của dòng nếu ô này là ô kích thước chuẩn
         const defFormula = getDefaultFormulaForInput(input);
         if (defFormula) {
             const curFormula = (input.dataset.formula || '').trim();
-            if (!curFormula || /^\s*=\s*\d+(\.\d+)?\s*\*\s*\d+(\.\d+)?/i.test(curFormula)) {
-                input.dataset.formula = defFormula;
-                input.title = `Công thức: ${defFormula}`;
+            const isManual = input.dataset.manual === '1';
+            const rawVal = (input.value || '').trim();
+            if (!curFormula && !isManual) {
+                const defVal = typeof evaluateExcelFormula === 'function' ? evaluateExcelFormula(defFormula) : null;
+                const curNum = typeof window.parseInputValue === 'function' ? window.parseInputValue(input) : parseFloat(rawVal);
+                const matchesDefault = rawVal === '' || (defVal !== null && !isNaN(curNum) && Math.abs(curNum - defVal) < 0.002);
+                if (matchesDefault) {
+                    input.dataset.formula = defFormula;
+                    input.title = `Công thức: ${defFormula}`;
+                }
             }
         }
 
