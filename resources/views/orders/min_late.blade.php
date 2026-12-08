@@ -307,12 +307,12 @@
                                 <th scope="col" style="width: 200px; min-width: 200px; white-space: nowrap;" class="align-middle border border-neutral-200 bg-yellow-100/70 font-bold text-xs text-neutral-600 uppercase text-center">Cao (vân) <span class="text-primary-600 font-extrabold">(B)</span></th>
                                 <th scope="col" style="width: 200px; min-width: 200px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase text-center">Rộng <span class="text-primary-600 font-extrabold">(C)</span></th>
                                 <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số lượng <span class="text-primary-600 font-extrabold">(D)</span></th>
-                                <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Vát</th>
-                                <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Chiều vân</th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Cao 1</th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Cao 2</th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Rộng 1</th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Rộng 2</th>
+                                <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Vát</th>
+                                <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Chiều vân</th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán thẳng <span class="text-primary-600 font-extrabold">(E)</span></th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán vát <span class="text-primary-600 font-extrabold">(F)</span></th>
                                 <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán vát mòi <span class="text-primary-600 font-extrabold">(G)</span></th>
@@ -403,29 +403,7 @@
                                 <td style="width: 70px; min-width: 70px; " class="border border-neutral-200">
                                     <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][quantity]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center px-1 py-1 h-8 text-xs" placeholder="Số lượng" required value="{{ $item->quantity }}" autocomplete="off" @if(!empty($itemFormulas['quantity'])) data-formula="{{ $itemFormulas['quantity'] }}" title="Công thức: {{ $itemFormulas['quantity'] }}" @endif>
                                 </td>
-                                <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
-                                    <div class="w-full h-full" style="position: relative;">
-                                        <input type="text" 
-                                               name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][bevel]" 
-                                               class="product-bevel-input form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center pr-6 pl-1 py-1 h-8 text-xs w-full" 
-                                               placeholder="Vát" 
-                                               value="{{ $item->bevel }}"
-                                               data-auto-sync="{{ (empty($item->bevel) || $item->bevel == 0) ? 'none' : (($item->bevel == ($size['width'] ?? '')) ? 'width' : (($item->bevel == ($size['height'] ?? '')) ? 'height' : 'none')) }}">
-                                        <div class="pointer-events-auto cursor-pointer" style="position: absolute; right: 4px; top: 0; bottom: 0; width: 24px; display: flex; align-items: center; justify-content: center; z-index: 4;" title="Chọn kiểu vát">
-                                            <iconify-icon icon="lucide:chevron-down" class="text-neutral-500 text-base pointer-events-none"></iconify-icon>
-                                            <select class="product-bevel-select absolute inset-0 opacity-0 cursor-pointer w-full h-full">
-                                                <option value="">-- Không vát --&nbsp;&nbsp;</option>
-                                                <option value="width">▪ Bám theo Rộng&nbsp;&nbsp;</option>
-                                                <option value="height">▪ Bám theo Dài&nbsp;&nbsp;</option>
-                                                <option value="custom">▪ Tự nhập tay&nbsp;&nbsp;</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
-                                    <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="{{ $item->direction ?? '' }}">
-                                </td>
-                                {{-- Dán cạnh (4 text inputs) --}}
+                                {{-- Dán cạnh (4 select inputs) --}}
                                 <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
                                     <select name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][edge_gluing][height_1]" class="form-select form-select-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center w-full px-1 py-0.5 h-8 text-xs hide-arrow">
                                         <option value=""></option>
@@ -469,6 +447,28 @@
                                         <option value="VAT TNA" {{ ($gluing['width_2'] ?? '') == 'VAT TNA' ? 'selected' : '' }}>VAT TNA</option>
                                         <option value="XEM BAN VE CT" {{ ($gluing['width_2'] ?? '') == 'XEM BAN VE CT' ? 'selected' : '' }}>XEM BAN VE CT</option>
                                     </select>
+                                </td>
+                                <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
+                                    <div class="w-full h-full" style="position: relative;">
+                                        <input type="text" 
+                                               name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][bevel]" 
+                                               class="product-bevel-input form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center pr-6 pl-1 py-1 h-8 text-xs w-full" 
+                                               placeholder="Vát" 
+                                               value="{{ $item->bevel }}"
+                                               data-auto-sync="{{ (empty($item->bevel) || $item->bevel == 0) ? 'none' : (($item->bevel == ($size['width'] ?? '')) ? 'width' : (($item->bevel == ($size['height'] ?? '')) ? 'height' : 'none')) }}">
+                                        <div class="pointer-events-auto cursor-pointer" style="position: absolute; right: 4px; top: 0; bottom: 0; width: 24px; display: flex; align-items: center; justify-content: center; z-index: 4;" title="Chọn kiểu vát">
+                                            <iconify-icon icon="lucide:chevron-down" class="text-neutral-500 text-base pointer-events-none"></iconify-icon>
+                                            <select class="product-bevel-select absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                                                <option value="">-- Không vát --&nbsp;&nbsp;</option>
+                                                <option value="width">▪ Bám theo Rộng&nbsp;&nbsp;</option>
+                                                <option value="height">▪ Bám theo Dài&nbsp;&nbsp;</option>
+                                                <option value="custom">▪ Tự nhập tay&nbsp;&nbsp;</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
+                                    <input type="text" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="{{ $item->direction ?? '' }}">
                                 </td>
                                 <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
                                     <input type="number" name="supplies[{{ $supplyIndex }}][items][{{ $itemIndex }}][straight_paste_length]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed text-center px-1 py-1 h-8 text-xs" placeholder="Số mét dán thẳng" step="any" value="{{ ((float)($item->straight_paste_length ?? 0) > 0) ? $item->straight_paste_length : '' }}" readonly>
@@ -615,12 +615,12 @@ function addMinLateOrderSupply() {
                         <th scope="col" style="width: 200px; min-width: 200px; white-space: nowrap;" class="align-middle border border-neutral-200 bg-yellow-100/70 font-bold text-xs text-neutral-600 uppercase text-center">Cao (vân) <span class="text-primary-600 font-extrabold">(B)</span></th>
                         <th scope="col" style="width: 200px; min-width: 200px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase text-center">Rộng <span class="text-primary-600 font-extrabold">(C)</span></th>
                         <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số lượng <span class="text-primary-600 font-extrabold">(D)</span></th>
-                        <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Vát</th>
-                        <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Chiều vân</th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Cao 1</th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Cao 2</th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Rộng 1</th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Nẹp Rộng 2</th>
+                        <th scope="col" style="width: 70px; min-width: 70px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Vát</th>
+                        <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Chiều vân</th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán thẳng <span class="text-primary-600 font-extrabold">(E)</span></th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán vát <span class="text-primary-600 font-extrabold">(F)</span></th>
                         <th scope="col" style="width: 100px; min-width: 100px; white-space: nowrap;" class="align-middle border border-neutral-200 font-bold text-xs text-neutral-600 uppercase">Số mét dán vát mòi <span class="text-primary-600 font-extrabold">(G)</span></th>
@@ -747,28 +747,6 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
         <td style="width: 70px; min-width: 70px; " class="border border-neutral-200">
             <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][quantity]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center px-1 py-1 h-8 text-xs" placeholder="Số lượng" required value="${lastData ? lastData.quantity : '1'}" autocomplete="off">
         </td>
-        <td style="width: 70px; min-width: 70px; " class="border border-neutral-200">
-            <div class="w-full h-full" style="position: relative;">
-                <input type="text" 
-                       name="supplies[${supplyIndex}][items][${itemIndex}][bevel]" 
-                       class="product-bevel-input form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center pr-6 pl-1 py-1 h-8 text-xs w-full" 
-                       placeholder="Vát" 
-                       value="${lastData ? lastData.bevel : ''}"
-                       data-auto-sync="${(!lastData || (!lastData.bevel && lastData.bevel !== '0')) ? 'width' : ((lastData.bevel == lastData.width) ? 'width' : ((lastData.bevel == lastData.height) ? 'height' : 'none'))}">
-                <div class="pointer-events-auto cursor-pointer" style="position: absolute; right: 4px; top: 0; bottom: 0; width: 24px; display: flex; align-items: center; justify-content: center; z-index: 4;" title="Chọn kiểu vát">
-                    <iconify-icon icon="lucide:chevron-down" class="text-neutral-500 text-base pointer-events-none"></iconify-icon>
-                    <select class="product-bevel-select absolute inset-0 opacity-0 cursor-pointer w-full h-full">
-                        <option value="">-- Không vát --&nbsp;&nbsp;</option>
-                        <option value="width" ${(!lastData || (lastData && lastData.bevel == lastData.width)) ? 'selected' : ''}>▪ Bám theo Rộng&nbsp;&nbsp;</option>
-                        <option value="height">▪ Bám theo Dài&nbsp;&nbsp;</option>
-                        <option value="custom">▪ Tự nhập tay&nbsp;&nbsp;</option>
-                    </select>
-                </div>
-            </div>
-        </td>
-        <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
-            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="${lastData ? lastData.direction : ''}">
-        </td>
         {{-- Dán cạnh (4 select options) --}}
         <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
             <select name="supplies[${supplyIndex}][items][${itemIndex}][edge_gluing][height_1]" class="form-select form-select-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center w-full px-1 py-0.5 h-8 text-xs hide-arrow">
@@ -813,6 +791,28 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
                 <option value="VAT TNA" ${lastData && lastData.edge_gluing_width_2 === 'VAT TNA' ? 'selected' : ''}>VAT TNA</option>
                 <option value="XEM BAN VE CT" ${lastData && lastData.edge_gluing_width_2 === 'XEM BAN VE CT' ? 'selected' : ''}>XEM BAN VE CT</option>
             </select>
+        </td>
+        <td style="width: 70px; min-width: 70px; " class="border border-neutral-200">
+            <div class="w-full h-full" style="position: relative;">
+                <input type="text" 
+                       name="supplies[${supplyIndex}][items][${itemIndex}][bevel]" 
+                       class="product-bevel-input form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 text-center pr-6 pl-1 py-1 h-8 text-xs w-full" 
+                       placeholder="Vát" 
+                       value="${lastData ? lastData.bevel : ''}"
+                       data-auto-sync="${(!lastData || (!lastData.bevel && lastData.bevel !== '0')) ? 'width' : ((lastData.bevel == lastData.width) ? 'width' : ((lastData.bevel == lastData.height) ? 'height' : 'none'))}">
+                <div class="pointer-events-auto cursor-pointer" style="position: absolute; right: 4px; top: 0; bottom: 0; width: 24px; display: flex; align-items: center; justify-content: center; z-index: 4;" title="Chọn kiểu vát">
+                    <iconify-icon icon="lucide:chevron-down" class="text-neutral-500 text-base pointer-events-none"></iconify-icon>
+                    <select class="product-bevel-select absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                        <option value="">-- Không vát --&nbsp;&nbsp;</option>
+                        <option value="width" ${(!lastData || (lastData && lastData.bevel == lastData.width)) ? 'selected' : ''}>▪ Bám theo Rộng&nbsp;&nbsp;</option>
+                        <option value="height">▪ Bám theo Dài&nbsp;&nbsp;</option>
+                        <option value="custom">▪ Tự nhập tay&nbsp;&nbsp;</option>
+                    </select>
+                </div>
+            </div>
+        </td>
+        <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
+            <input type="text" name="supplies[${supplyIndex}][items][${itemIndex}][direction]" class="form-control form-control-sm rounded-lg border-neutral-300 focus:border-primary-500 focus:ring-primary-500 px-1 py-1 h-8 text-xs" placeholder="Chiều vân" value="${lastData ? lastData.direction : ''}">
         </td>
         <td style="width: 100px; min-width: 100px; " class="border border-neutral-200">
             <input type="number" name="supplies[${supplyIndex}][items][${itemIndex}][straight_paste_length]" class="form-control form-control-sm rounded-lg bg-neutral-50 border-neutral-200 cursor-not-allowed text-center px-1 py-1 h-8 text-xs" placeholder="Số mét dán thẳng" step="any" value="${lastData ? lastData.straight_paste_length : '0'}" readonly>

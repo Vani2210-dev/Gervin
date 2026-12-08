@@ -3046,68 +3046,55 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Lắng nghe sự kiện Paste (Ctrl+V) vào bảng vật tư
-    document.addEventListener('paste', function(event) {
-        const target = event.target;
+    // Hàm dùng chung xử lý dán văn bản/bảng TSV vào ô bảng vật tư (hỗ trợ cả INPUT, TEXTAREA và SELECT như Nẹp Cao/Rộng)
+    window.applyExcelPasteText = function(startInput, rawPastedText, event = null) {
         const extSelectedCells = typeof window.getExcelSelectedCells === 'function' ? window.getExcelSelectedCells() : [];
         const extActiveCell = typeof window.getExcelActiveCell === 'function' ? window.getExcelActiveCell() : null;
-        let currentInput = target.closest ? target.closest('input:not([type="hidden"]), textarea, select') : null;
-        if (!currentInput && extSelectedCells.length > 0) {
-            currentInput = extSelectedCells[0];
-        }
-        if (!currentInput && extActiveCell) {
-            currentInput = extActiveCell;
-        }
-        if (!currentInput && target.closest && target.closest('td')) {
-            currentInput = target.closest('td').querySelector('input:not([type="hidden"]), textarea, select');
-        }
+        let currentInput = startInput || (extSelectedCells.length > 0 ? extSelectedCells[0] : null) || extActiveCell;
         if (!currentInput && document.activeElement) {
             currentInput = document.activeElement.closest ? document.activeElement.closest('input:not([type="hidden"]), textarea, select') : null;
         }
-        if (!currentInput) return;
+        if (!currentInput) return false;
 
-        let currentRow = currentInput.closest ? currentInput.closest('.order-item-row, .payment-detail-row') : null;
-        if (!currentRow && target.closest) {
-            currentRow = target.closest('.order-item-row, .payment-detail-row');
+        const currentRow = currentInput.closest ? currentInput.closest('.order-item-row, .payment-detail-row') : null;
+        if (!currentRow) return false;
+
+        let pastedText = (rawPastedText !== null && rawPastedText !== undefined) ? String(rawPastedText) : '';
+        if (!pastedText && window._excelHasInternalCopy) {
+            pastedText = window._excelInternalCopiedText ?? '';
         }
-        if (!currentRow) return;
+        if (pastedText === '' && !window._excelHasInternalCopy) return false;
 
-        const clipboardData = event.clipboardData || window.clipboardData;
-        if (!clipboardData) return;
-
-        // Bỏ qua nếu đang paste hình ảnh
-        if (clipboardData.types && Array.from(clipboardData.types).includes('Files')) {
-            const items = clipboardData.items;
-            for (let i = 0; i < items.length; i++) {
-                if (items[i].type && items[i].type.indexOf('image') !== -1) {
-                    return;
-                }
-            }
-        }
-
-        const pastedText = clipboardData.getData('text');
-        if (!pastedText) return;
-
-        // Chuẩn hóa dòng từ clipboard
-        let rawLines = pastedText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-        // Excel luôn kèm ký tự xuống dòng ở cuối vùng copy, xóa dòng rỗng cuối này
-        if (rawLines.length > 0 && rawLines[rawLines.length - 1].trim() === '') {
+        // Chuẩn hóa dòng từ clipboard (Excel luôn kèm ký tự xuống dòng cuối vùng copy)
+        const normalizedText = pastedText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        let rawLines = normalizedText.split('\n');
+        if (rawLines.length > 1 && rawLines[rawLines.length - 1].trim() === '') {
             rawLines.pop();
         }
 
         // Nếu chỉ là 1 giá trị đơn lẻ không có tab
         if (rawLines.length <= 1 && (!rawLines[0] || !rawLines[0].includes('\t'))) {
             const hasMultipleSelected = extSelectedCells.length > 1;
-            const isSelectCell = currentInput && currentInput.tagName === 'SELECT';
+            const isSelectCell = currentInput.tagName === 'SELECT';
 
             if (hasMultipleSelected || isSelectCell) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
+                if (event) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
                 const singleVal = (rawLines[0] || '').trim();
                 const targetCells = hasMultipleSelected ? extSelectedCells : [currentInput];
+                const changes = targetCells.map(cell => ({
+                    input: cell,
+                    oldValue: cell.value,
+                    newValue: singleVal,
+                }));
 
                 targetCells.forEach(cell => {
                     setInputValue(cell, singleVal);
+                    if (typeof window.processFormulaForInput === 'function') {
+                        try { window.processFormulaForInput(cell, false); } catch(err) {}
+                    }
                     const tr = cell.closest('tr');
                     if (tr) {
                         if (typeof calculateMinLateRowStats === 'function') calculateMinLateRowStats(tr);
@@ -3115,28 +3102,41 @@ document.addEventListener('DOMContentLoaded', function() {
                         if (typeof calculateGlassTotalPrice === 'function') calculateGlassTotalPrice(tr);
                     }
                 });
+
+                if (typeof window.pushExcelUndoAction === 'function' && changes.length > 0) {
+                    window.pushExcelUndoAction({
+                        type: 'paste',
+                        description: `Dán ${targetCells.length} ô`,
+                        changes: changes,
+                    });
+                }
                 if (typeof updateMinLateRowIndexes === 'function') updateMinLateRowIndexes();
                 if (typeof updateOrderSummary === 'function') updateOrderSummary();
                 if (typeof updateFillHandlePosition === 'function') updateFillHandlePosition();
 
+                const toastText = `Đã dán "${singleVal || '(trống)'}" vào ${targetCells.length} ô!`;
                 if (typeof showPreviewToast === 'function') {
-                    showPreviewToast(`Đã dán "${singleVal}" vào ${targetCells.length} ô!`, 'success');
+                    showPreviewToast(toastText, 'success');
+                } else if (typeof Swal !== 'undefined') {
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: toastText, showConfirmButton: false, timer: 1500 });
                 }
-                return;
+                return true;
             }
-            return;
+            return false;
         }
 
         // Chặn hành vi dán mặc định để xử lý dán theo bảng Excel
-        event.preventDefault();
-        event.stopImmediatePropagation();
+        if (event) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
 
         const isPayment = currentRow.classList.contains('payment-detail-row');
         const container = currentRow.parentElement;
         const rowSelector = isPayment ? '.payment-detail-row' : '.order-item-row';
         const allRows = Array.from(container.querySelectorAll(rowSelector));
         const startRowIndex = allRows.indexOf(currentRow);
-        if (startRowIndex === -1) return;
+        if (startRowIndex === -1) return false;
 
         const supplyRow = currentRow.closest('.order-supply-row');
         const totalRowsNeeded = startRowIndex + rawLines.length;
@@ -3190,6 +3190,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const modifiedRows = [];
+        const gridChanges = [];
         for (let r = 0; r < rawLines.length; r++) {
             const targetRow = updatedRows[startRowIndex + r];
             if (!targetRow) continue;
@@ -3200,10 +3201,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (matcher) {
                     const targetEl = findTargetElementInRow(targetRow, matcher);
                     if (targetEl) {
+                        gridChanges.push({
+                            input: targetEl,
+                            oldValue: targetEl.value,
+                            newValue: (rowCells[c] || '').trim(),
+                        });
                         setInputValue(targetEl, rowCells[c]);
+                        if (typeof window.processFormulaForInput === 'function') {
+                            try { window.processFormulaForInput(targetEl, false); } catch(err) {}
+                        }
                     }
                 }
             }
+        }
+
+        if (typeof window.pushExcelUndoAction === 'function' && gridChanges.length > 0) {
+            window.pushExcelUndoAction({
+                type: 'paste_grid',
+                description: `Dán ${gridChanges.length} ô`,
+                changes: gridChanges,
+            });
         }
 
         // Kích hoạt tính toán công thức cho toàn bộ các dòng vừa dán
@@ -3250,6 +3267,50 @@ document.addEventListener('DOMContentLoaded', function() {
         if (typeof showPreviewToast === 'function') {
             showPreviewToast(toastMsg, 'success');
         }
+        return true;
+    };
+
+    // Lắng nghe sự kiện Paste (Ctrl+V) vào bảng vật tư
+    document.addEventListener('paste', function(event) {
+        const target = event.target;
+        const extSelectedCells = typeof window.getExcelSelectedCells === 'function' ? window.getExcelSelectedCells() : [];
+        const extActiveCell = typeof window.getExcelActiveCell === 'function' ? window.getExcelActiveCell() : null;
+        let currentInput = target.closest ? target.closest('input:not([type="hidden"]), textarea, select') : null;
+        if (!currentInput && extSelectedCells.length > 0) {
+            currentInput = extSelectedCells[0];
+        }
+        if (!currentInput && extActiveCell) {
+            currentInput = extActiveCell;
+        }
+        if (!currentInput && target.closest && target.closest('td')) {
+            currentInput = target.closest('td').querySelector('input:not([type="hidden"]), textarea, select');
+        }
+        if (!currentInput && document.activeElement) {
+            currentInput = document.activeElement.closest ? document.activeElement.closest('input:not([type="hidden"]), textarea, select') : null;
+        }
+        if (!currentInput) return;
+
+        let currentRow = currentInput.closest ? currentInput.closest('.order-item-row, .payment-detail-row') : null;
+        if (!currentRow && target.closest) {
+            currentRow = target.closest('.order-item-row, .payment-detail-row');
+        }
+        if (!currentRow) return;
+
+        const clipboardData = event.clipboardData || window.clipboardData;
+        if (!clipboardData) return;
+
+        // Bỏ qua nếu đang paste hình ảnh
+        if (clipboardData.types && Array.from(clipboardData.types).includes('Files')) {
+            const items = clipboardData.items;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type && items[i].type.indexOf('image') !== -1) {
+                    return;
+                }
+            }
+        }
+
+        const pastedText = clipboardData.getData('text/plain') || clipboardData.getData('text') || '';
+        window.applyExcelPasteText(currentInput, pastedText, event);
     });
 
     // Phím tắt Ctrl+Alt: ẩn/hiện tất cả popup ảnh đang mở
@@ -4502,61 +4563,7 @@ function submitQuickCreateCustomer(e) {
                                 'table.bordered-table tbody tr.payment-detail-row td select, ' +
                                 'table.bordered-table tbody tr.payment-detail-row td textarea';
 
-    // Hàm gán giá trị thông minh cho ô (hỗ trợ cả INPUT và SELECT như nẹp dán cạnh Nẹp Cao 1, 2, Rộng 1, 2)
-    function setCellVal(cell, val) {
-        if (!cell) return;
-        const cleanVal = (val !== null && val !== undefined) ? String(val).trim() : '';
-        if (cell.tagName === 'SELECT') {
-            if (!cleanVal || cleanVal === '-' || cleanVal === '0') {
-                cell.value = '';
-                return;
-            }
-            // 1. Thử gán trực tiếp
-            cell.value = cleanVal;
-            if (cell.value === cleanVal && cell.selectedIndex >= 0 && cell.options[cell.selectedIndex]?.value === cleanVal) {
-                return;
-            }
-
-            // 2. Thử match không phân biệt hoa thường với value hoặc text của option
-            const lower = cleanVal.toLowerCase();
-            for (let i = 0; i < cell.options.length; i++) {
-                const opt = cell.options[i];
-                if (opt.value.toLowerCase() === lower || opt.text.trim().toLowerCase() === lower) {
-                    cell.selectedIndex = i;
-                    return;
-                }
-            }
-
-            // 3. Match từ thông dụng tiếng Việt cho nẹp dán cạnh
-            if (lower === 'thẳng' || lower === 'thang' || lower === 't') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'T') { cell.selectedIndex = i; return; }
-                }
-            } else if (lower === 'vát' || lower === 'vat' || lower === 'v') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'V') { cell.selectedIndex = i; return; }
-                }
-            } else if (lower === 'vát mòi' || lower === 'vat moi' || lower === 'vat_moi' || lower === 'vatmoi') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'VAT MOI') { cell.selectedIndex = i; return; }
-                }
-            } else if (lower === 'ds' || lower === 'dán sọc' || lower === 'dan soc') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'DS') { cell.selectedIndex = i; return; }
-                }
-            } else if (lower === 'vat tna' || lower === 'tna' || lower === 'vát tay nắm âm' || lower === 'tay nắm âm') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'VAT TNA') { cell.selectedIndex = i; return; }
-                }
-            } else if (lower === 'xem ban ve ct' || lower === 'bản vẽ' || lower === 'ct') {
-                for (let i = 0; i < cell.options.length; i++) {
-                    if (cell.options[i].value === 'XEM BAN VE CT') { cell.selectedIndex = i; return; }
-                }
-            }
-        } else {
-            cell.value = cleanVal;
-        }
-    }
+    const setCellVal = window.setCellVal;
 
     // === HỆ THỐNG HOÀN TÁC UNDO / REDO ===
     const undoStack = [];
@@ -5008,12 +5015,33 @@ function submitQuickCreateCustomer(e) {
         updateFillHandlePosition();
     });
 
-    // 4. Sự kiện Copy (Ctrl + C)
-    document.addEventListener('copy', function(e) {
-        if (selectedCells.length > 1) {
-            e.preventDefault();
+    function writeClipboardTextFallback(text, restoreFocusEl) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(() => {});
+        }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (restoreFocusEl && typeof restoreFocusEl.focus === 'function') {
+                restoreFocusEl.focus({ preventScroll: true });
+            }
+        } catch (err) {}
+    }
 
-            // Nhóm các ô theo dòng
+    function copyExcelSelection(nativeCopyEvent = null, fallbackActiveEl = null) {
+        const activeCell = fallbackActiveEl
+            || (selectedCells.length === 1 ? selectedCells[0] : cellActive)
+            || (document.activeElement?.closest('table.bordered-table tbody tr.order-item-row, table.bordered-table tbody tr.payment-detail-row') ? document.activeElement : null);
+
+        if (selectedCells.length > 1) {
+            if (nativeCopyEvent) nativeCopyEvent.preventDefault();
+
             const rowMap = new Map();
             selectedCells.forEach(cell => {
                 const tr = cell.closest('tr');
@@ -5028,14 +5056,18 @@ function submitQuickCreateCustomer(e) {
 
             const tsv = tsvLines.join('\n');
             internalCopiedText = tsv;
-            if (e.clipboardData) {
-                e.clipboardData.setData('text/plain', tsv);
+            window._excelInternalCopiedText = tsv;
+            window._excelHasInternalCopy = true;
+
+            if (nativeCopyEvent && nativeCopyEvent.clipboardData) {
+                nativeCopyEvent.clipboardData.setData('text/plain', tsv);
+            } else {
+                writeClipboardTextFallback(tsv, activeCell);
             }
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(tsv).catch(() => {});
             }
 
-            // Hiệu ứng viền marching ants giống Excel
             selectedCells.forEach(c => c.classList.add('excel-copied-marching'));
             setTimeout(() => {
                 selectedCells.forEach(c => c.classList.remove('excel-copied-marching'));
@@ -5051,175 +5083,52 @@ function submitQuickCreateCustomer(e) {
                     timer: 1500
                 });
             }
-        } else {
-            const activeCell = (selectedCells.length === 1 ? selectedCells[0] : cellActive) || (document.activeElement?.closest('table.bordered-table tbody tr.order-item-row, table.bordered-table tbody tr.payment-detail-row') ? document.activeElement : null);
-            if (activeCell) {
-                const val = activeCell.value || '';
-                internalCopiedText = val;
-                if (activeCell.tagName === 'SELECT') {
-                    e.preventDefault();
-                    if (e.clipboardData) {
-                        e.clipboardData.setData('text/plain', val);
-                    }
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(val).catch(() => {});
-                    }
-                    activeCell.classList.add('excel-copied-marching');
-                    setTimeout(() => activeCell.classList.remove('excel-copied-marching'), 1500);
+            return true;
+        }
 
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            toast: true,
-                            position: 'top-end',
-                            icon: 'success',
-                            title: `Đã copy "${val || '(trống)'}"!`,
-                            showConfirmButton: false,
-                            timer: 1200
-                        });
-                    }
+        if (activeCell) {
+            const val = activeCell.value || '';
+            internalCopiedText = val;
+            window._excelInternalCopiedText = val;
+            window._excelHasInternalCopy = true;
+
+            if (activeCell.tagName === 'SELECT') {
+                if (nativeCopyEvent) nativeCopyEvent.preventDefault();
+                if (nativeCopyEvent && nativeCopyEvent.clipboardData) {
+                    nativeCopyEvent.clipboardData.setData('text/plain', val);
+                } else {
+                    writeClipboardTextFallback(val, activeCell);
                 }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(val).catch(() => {});
+                }
+                activeCell.classList.add('excel-copied-marching');
+                setTimeout(() => activeCell.classList.remove('excel-copied-marching'), 1500);
+
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: `Đã copy "${val || '(trống)'}"!`,
+                        showConfirmButton: false,
+                        timer: 1200
+                    });
+                }
+                return true;
             }
         }
+        return false;
+    }
+
+    // 4. Sự kiện Copy (Ctrl + C)
+    document.addEventListener('copy', function(e) {
+        copyExcelSelection(e);
     });
 
     // Sự kiện Cắt (Ctrl + X) dạng native event
     document.addEventListener('cut', function(e) {
         performCut(e);
-    });
-
-    // 5. Sự kiện Paste (Ctrl + V)
-    document.addEventListener('paste', function(e) {
-        const activeEl = document.activeElement;
-        const isTableInput = activeEl && activeEl.closest('table.bordered-table tbody tr.order-item-row, table.bordered-table tbody tr.payment-detail-row');
-
-        // Chỉ can thiệp khi đang focus ô trong bảng hoặc có ô đang được bôi đen
-        if (!isTableInput && selectedCells.length === 0) return;
-
-        let clipboardText = '';
-        if (e.clipboardData) {
-            clipboardText = e.clipboardData.getData('text/plain');
-        }
-        if (!clipboardText && internalCopiedText) {
-            clipboardText = internalCopiedText;
-        }
-        if (!clipboardText) return;
-
-        const rawLines = clipboardText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
-        const isSingleValue = rawLines.length === 1 && rawLines[0].length === 1;
-
-        // TRƯỜNG HỢP 1: Copy 1 giá trị và dán vào 1 hoặc nhiều ô đang chọn / đang focus SELECT
-        if (isSingleValue) {
-            const targetCells = selectedCells.length > 0 ? selectedCells : (activeEl ? [activeEl] : []);
-            if (targetCells.length > 1 || (targetCells.length === 1 && targetCells[0].tagName === 'SELECT')) {
-                e.preventDefault();
-                const singleVal = rawLines[0][0].trim();
-
-                const changes = targetCells.map(cell => ({
-                    input: cell,
-                    oldValue: cell.value,
-                    newValue: singleVal
-                }));
-                pushUndoAction({
-                    type: 'paste',
-                    description: `Dán ${targetCells.length} ô`,
-                    changes: changes
-                });
-
-                targetCells.forEach(cell => {
-                    setCellVal(cell, singleVal);
-                    if (typeof processFormulaForInput === 'function') {
-                        processFormulaForInput(cell, false);
-                    }
-                    cell.dispatchEvent(new Event('input', { bubbles: true }));
-                    cell.dispatchEvent(new Event('change', { bubbles: true }));
-                });
-
-                if (typeof updateOrderSummary === 'function') updateOrderSummary();
-                updateFillHandlePosition();
-
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: `Đã dán "${singleVal}" vào ${targetCells.length} ô!`,
-                        showConfirmButton: false,
-                        timer: 1500
-                    });
-                }
-                return;
-            }
-        }
-
-        // TRƯỜNG HỢP 2: Dán bảng dữ liệu nhiều dòng/nhiều cột từ Excel hoặc sao chép nhiều ô
-        const startInput = (selectedCells.length > 0 ? selectedCells[0] : activeEl);
-        const startPos = getCellPos(startInput);
-        if (!startPos) return;
-
-        if (rawLines.length > 1 || rawLines[0].length > 1) {
-            e.preventDefault();
-            const pastedCells = [];
-            const changes = [];
-
-            rawLines.forEach((rowVals, rOffset) => {
-                const targetRowIndex = startPos.rowIndex + rOffset;
-                const targetRow = startPos.rows[targetRowIndex];
-                if (!targetRow) return;
-
-                const rowTds = Array.from(targetRow.querySelectorAll('td'));
-                rowVals.forEach((val, cOffset) => {
-                    const targetColIndex = startPos.colIndex + cOffset;
-                    const targetTd = rowTds[targetColIndex];
-                    if (!targetTd) return;
-
-                    const inp = targetTd.querySelector('input:not([type="hidden"]), select, textarea');
-                    if (inp && !inp.readOnly && !inp.disabled) {
-                        changes.push({
-                            input: inp,
-                            oldValue: inp.value,
-                            newValue: val.trim()
-                        });
-                        setCellVal(inp, val.trim());
-                        if (typeof processFormulaForInput === 'function') {
-                            processFormulaForInput(inp, false);
-                        }
-                        inp.dispatchEvent(new Event('input', { bubbles: true }));
-                        inp.dispatchEvent(new Event('change', { bubbles: true }));
-                        pastedCells.push(inp);
-                    }
-                });
-            });
-
-            if (changes.length > 0) {
-                pushUndoAction({
-                    type: 'paste_grid',
-                    description: `Dán ${changes.length} ô`,
-                    changes: changes
-                });
-            }
-
-            if (typeof updateOrderSummary === 'function') updateOrderSummary();
-
-            if (pastedCells.length > 0) {
-                clearCellSelection();
-                selectedCells = pastedCells;
-                selectedCells.forEach(c => c.classList.add('excel-cell-selected'));
-                cellActive = pastedCells[pastedCells.length - 1];
-                updateFillHandlePosition();
-
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: `Đã dán ${pastedCells.length} ô dữ liệu!`,
-                        showConfirmButton: false,
-                        timer: 1500
-                    });
-                }
-            }
-            return;
-        }
     });
 
     // Theo dõi giá trị ban đầu khi focus ô & tự động bỏ chọn dải ô cũ khi chuyển sang ô khác bằng phím/chuột
@@ -5283,10 +5192,11 @@ function submitQuickCreateCustomer(e) {
 
     // 6. Phím tắt mở rộng vùng chọn, Delete, Cut (Ctrl+X), Undo (Ctrl+Z), Redo (Ctrl+Shift+Z / Ctrl+Y)
     document.addEventListener('keydown', function(e) {
-        // Ctrl + V: Dán dữ liệu (đặc biệt hỗ trợ ô SELECT và dải ô đang bôi đen khi browser không dispatch paste event)
+        // Ctrl + V: Dán dữ liệu trực tiếp khi đang đứng ở ô SELECT hoặc khi focus không nằm trong input/textarea
         if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
             const activeEl = (selectedCells.length > 0 ? selectedCells[0] : cellActive) || (document.activeElement?.closest('table.bordered-table tbody tr.order-item-row, table.bordered-table tbody tr.payment-detail-row') ? document.activeElement : null);
-            if (activeEl && (activeEl.tagName === 'SELECT' || selectedCells.length > 1 || (selectedCells.length === 1 && selectedCells[0].tagName === 'SELECT'))) {
+            const focusIsTextControl = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+            if (activeEl && (activeEl.tagName === 'SELECT' || !focusIsTextControl)) {
                 e.preventDefault();
                 (async () => {
                     let clipText = '';
@@ -5295,21 +5205,11 @@ function submitQuickCreateCustomer(e) {
                             clipText = await navigator.clipboard.readText();
                         }
                     } catch (err) {}
-                    if (!clipText && internalCopiedText) {
-                        clipText = internalCopiedText;
+                    if (!clipText && (internalCopiedText || window._excelInternalCopiedText)) {
+                        clipText = window._excelInternalCopiedText || internalCopiedText || '';
                     }
-                    if (clipText) {
-                        try {
-                            const pasteEvt = new ClipboardEvent('paste', {
-                                clipboardData: new DataTransfer(),
-                                bubbles: true,
-                                cancelable: true
-                            });
-                            pasteEvt.clipboardData.setData('text/plain', clipText);
-                            activeEl.dispatchEvent(pasteEvt);
-                        } catch (evtErr) {
-                            document.dispatchEvent(new Event('paste'));
-                        }
+                    if ((clipText !== '' || window._excelHasInternalCopy) && typeof window.applyExcelPasteText === 'function') {
+                        window.applyExcelPasteText(activeEl, clipText);
                     }
                 })();
                 return;
@@ -5320,14 +5220,9 @@ function submitQuickCreateCustomer(e) {
         if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
             const activeEl = (selectedCells.length > 0 ? selectedCells[0] : cellActive) || (document.activeElement?.closest('table.bordered-table tbody tr.order-item-row, table.bordered-table tbody tr.payment-detail-row') ? document.activeElement : null);
             if (activeEl && (activeEl.tagName === 'SELECT' || selectedCells.length > 1 || (selectedCells.length === 1 && selectedCells[0].tagName === 'SELECT'))) {
-                try {
-                    const copyEvt = new ClipboardEvent('copy', {
-                        clipboardData: new DataTransfer(),
-                        bubbles: true,
-                        cancelable: true
-                    });
-                    document.dispatchEvent(copyEvt);
-                } catch (copyErr) {}
+                e.preventDefault();
+                copyExcelSelection(null, activeEl);
+                return;
             }
         }
 
@@ -5880,6 +5775,7 @@ function submitQuickCreateCustomer(e) {
     window.deleteExcelSelectedRows = deleteSelectedRows;
     window.copyExcelSelectedRows = copySelectedRows;
     window.clearCellSelection = clearCellSelection;
+    window.pushExcelUndoAction = pushUndoAction;
     window.getExcelSelectedCells = () => selectedCells;
     window.getExcelActiveCell = () => cellActive;
     window.setExcelSelectedCells = function(cells, activeCell = null) {

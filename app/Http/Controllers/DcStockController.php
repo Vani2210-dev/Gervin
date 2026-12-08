@@ -604,26 +604,34 @@ class DcStockController extends Controller
         $clean = $this->stripBoardTypeSuffixes($raw);
         $upper = mb_strtoupper($clean);
 
-        if (isset($lookup['exact'][$upper])) {
-            return $lookup['exact'][$upper];
+        $candidates = [$upper];
+        $gvConverted = preg_replace('/^MDF[\s\-_]*(?=[A-Z0-9*])/u', 'GV', $upper);
+        if ($gvConverted && $gvConverted !== $upper) {
+            $candidates[] = $gvConverted;
         }
 
-        $noStar = str_replace('*', '', $upper);
-        if ($noStar !== '' && isset($lookup['no_star'][$noStar]) && count($lookup['no_star'][$noStar]) === 1) {
-            return reset($lookup['no_star'][$noStar]);
-        }
+        foreach ($candidates as $candidate) {
+            if (isset($lookup['exact'][$candidate])) {
+                return $lookup['exact'][$candidate];
+            }
 
-        $compact = preg_replace('/[\s\-_*]+/u', '', $upper);
-        if ($compact !== '' && isset($lookup['compact'][$compact]) && count($lookup['compact'][$compact]) === 1) {
-            return reset($lookup['compact'][$compact]);
-        }
+            $noStar = str_replace('*', '', $candidate);
+            if ($noStar !== '' && isset($lookup['no_star'][$noStar]) && count($lookup['no_star'][$noStar]) === 1) {
+                return reset($lookup['no_star'][$noStar]);
+            }
 
-        if (isset($lookup['origin_exact'][$upper]) && count($lookup['origin_exact'][$upper]) === 1) {
-            return reset($lookup['origin_exact'][$upper]);
-        }
+            $compact = preg_replace('/[\s\-_*]+/u', '', $candidate);
+            if ($compact !== '' && isset($lookup['compact'][$compact]) && count($lookup['compact'][$compact]) === 1) {
+                return reset($lookup['compact'][$compact]);
+            }
 
-        if ($noStar !== '' && isset($lookup['origin_no_star'][$noStar]) && count($lookup['origin_no_star'][$noStar]) === 1) {
-            return reset($lookup['origin_no_star'][$noStar]);
+            if (isset($lookup['origin_exact'][$candidate]) && count($lookup['origin_exact'][$candidate]) === 1) {
+                return reset($lookup['origin_exact'][$candidate]);
+            }
+
+            if ($noStar !== '' && isset($lookup['origin_no_star'][$noStar]) && count($lookup['origin_no_star'][$noStar]) === 1) {
+                return reset($lookup['origin_no_star'][$noStar]);
+            }
         }
 
         return null;
@@ -635,6 +643,16 @@ class DcStockController extends Controller
         $c = preg_replace('/\.TP(\.(PVC|2M))?(\.2M)?$/i', '', $c);
         $c = preg_replace('/\s*[-_]?\s*(2M|1M|2\s*mặt|1\s*mặt|PVC)$/iu', '', $c);
         return trim($c);
+    }
+
+    private function normalizeColorPrefixMdfToGv(string $cleanUpper): string
+    {
+        if ($cleanUpper === '') {
+            return '';
+        }
+
+        // Chuyển tiền tố MDF... sang GV... (VD: MDF59, MDF59.TP -> GV59, GV59.TP)
+        return preg_replace('/^MDF[\s\-_]*(?=\d)/u', 'GV', $cleanUpper) ?? $cleanUpper;
     }
 
     /**
@@ -655,6 +673,7 @@ class DcStockController extends Controller
         if (empty($cleanColor)) {
             $cleanColor = mb_strtoupper($raw);
         }
+        $cleanColor = $this->normalizeColorPrefixMdfToGv($cleanColor);
 
         $matchedBoard = $this->findMatchingWoodBoard($cleanColor, $woodBoardLookup);
         if ($matchedBoard) {

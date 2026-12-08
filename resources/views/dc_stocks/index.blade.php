@@ -1306,7 +1306,7 @@
     // ─── Chuẩn hóa loại ván và mã SKU theo ghi chú ──────────
     async function confirmNormalizeTypes() {
         closeDcUtilitiesDropdown();
-        if (!confirm("Hệ thống sẽ quét toàn bộ kho DC và tự động cập nhật LOẠI VÁN cùng MÃ VÁN / SKU chuẩn form dựa trên GHI CHÚ (ví dụ: 'PVC 1 mặt' ➔ Cốt nhựa 1 mặt, 'MDF 2 mặt' ➔ MDF 2 mặt).\n\nBạn có chắc chắn muốn thực hiện?")) {
+        if (!confirm("Hệ thống sẽ quét toàn bộ kho DC và tự động chuẩn hóa MÃ MÀU (MDF ➔ GV, VD: MDF59.TP ➔ GV59.TP), LOẠI VÁN và MÃ SKU theo chuẩn form.\n\nBạn có chắc chắn muốn thực hiện?")) {
             return;
         }
 
