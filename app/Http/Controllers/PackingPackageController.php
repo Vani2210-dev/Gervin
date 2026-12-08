@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\AcrylicOrderItemCode;
 use App\Models\GlassOrderItemCode;
 use App\Models\MinLateOrderItemCode;
+use App\Models\Order;
 use App\Models\PackingPackage;
 use App\Models\PackingPackageItem;
 use App\Services\ZebraPrinterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class PackingPackageController extends Controller
@@ -17,31 +19,34 @@ class PackingPackageController extends Controller
     public function __construct()
     {
         $this->middleware('permission:view packing')->only(['index', 'show', 'print', 'printZebra', 'getPrinterSettings', 'checkPrinterConnection', 'getPrinterHistory', 'getPackagePrintDataJson']);
-        $this->middleware('permission:add packing')->only(['store', 'storeItem', 'update', 'reopen', 'savePrinterSettings', 'printSimpleTest', 'exitDiagnostics', 'recoverZpl']);
+        $this->middleware('permission:add packing')->only(['store', 'scanByOrder', 'storeItem', 'update', 'reopen', 'savePrinterSettings', 'printSimpleTest', 'exitDiagnostics', 'recoverZpl']);
         $this->middleware('permission:delete packing')->only(['destroyItem', 'destroy']);
         $this->middleware('permission:complete packing')->only(['complete']);
     }
 
-    public function index()
+    public function index(Request $request)
     {
         // Lấy số lượng hiển thị trên trang của danh sách đang đóng gói (mặc định 15)
-        $perPageDraft = intval(request()->input('draft_per_page', 15));
+        $perPageDraft = intval($request->input('draft_per_page', 15));
         if ($perPageDraft <= 0) {
             $perPageDraft = 15;
         }
 
         // Lấy số lượng hiển thị trên trang của danh sách đã hoàn tất (mặc định 15)
-        $perPageCompleted = intval(request()->input('completed_per_page', 15));
+        $perPageCompleted = intval($request->input('completed_per_page', 15));
         if ($perPageCompleted <= 0) {
             $perPageCompleted = 15;
         }
+
+        $search = trim((string) $request->input('search', ''));
 
         // Phân trang danh sách đang đóng gói
         $draftQuery = PackingPackage::with('packer')
             ->withCount('packagedItems as items_count')
             ->where('status', 'draft')
             ->latest();
-        $this->applyDateFilter($draftQuery, null, 'created_at');
+        $this->applyDateFilter($draftQuery, $request, 'created_at');
+        $this->applyPackingSearchFilter($draftQuery, $search);
         $draftPackages = $draftQuery->paginate($perPageDraft, ['*'], 'draft_page')
             ->withQueryString();
 
@@ -50,7 +55,8 @@ class PackingPackageController extends Controller
             ->withCount('packagedItems as items_count')
             ->where('status', 'completed')
             ->latest();
-        $this->applyDateFilter($completedQuery, null, 'created_at');
+        $this->applyDateFilter($completedQuery, $request, 'created_at');
+        $this->applyPackingSearchFilter($completedQuery, $search);
         $completedPackages = $completedQuery->paginate($perPageCompleted, ['*'], 'completed_page')
             ->withQueryString();
 
@@ -89,11 +95,77 @@ class PackingPackageController extends Controller
         }
 
         return view('packing.index', [
-            'draftPackages' => $draftPackages,
+            'draftPackages'     => $draftPackages,
             'completedPackages' => $completedPackages,
-            'perPageDraft' => $perPageDraft,
-            'perPageCompleted' => $perPageCompleted,
+            'perPageDraft'      => $perPageDraft,
+            'perPageCompleted'  => $perPageCompleted,
+            'search'            => $search,
         ]);
+    }
+
+    /**
+     * Lọc danh sách kiện theo tên kiện, mã đơn, khách hàng, người đóng gói hoặc mã tấm.
+     */
+    private function applyPackingSearchFilter($query, string $search): void
+    {
+        if ($search === '') {
+            return;
+        }
+
+        $like = '%' . $search . '%';
+        $codeSources = [
+            [
+                'class'      => AcrylicOrderItemCode::class,
+                'code_table' => 'acrylic_order_item_codes',
+                'item_table' => 'acrylic_order_items',
+                'fk'         => 'acrylic_order_item_id',
+            ],
+            [
+                'class'      => GlassOrderItemCode::class,
+                'code_table' => 'glass_order_item_codes',
+                'item_table' => 'glass_order_items',
+                'fk'         => 'glass_order_item_id',
+            ],
+            [
+                'class'      => MinLateOrderItemCode::class,
+                'code_table' => 'min_late_order_item_codes',
+                'item_table' => 'min_late_order_items',
+                'fk'         => 'min_late_order_item_id',
+            ],
+        ];
+
+        $query->where(function ($sub) use ($like, $search, $codeSources) {
+            $sub->where('name', 'like', $like)
+                ->orWhereHas('packer', fn ($pq) => $pq->where('name', 'like', $like))
+                ->orWhereExists(function ($ex) use ($like) {
+                    $ex->selectRaw('1')
+                        ->from('packing_package_items as ppi')
+                        ->whereColumn('ppi.packing_package_id', 'packing_packages.id')
+                        ->where('ppi.item_code_id', 'like', $like);
+                });
+
+            if (ctype_digit($search)) {
+                $sub->orWhere('id', (int) $search);
+            }
+
+            foreach ($codeSources as $src) {
+                $sub->orWhereExists(function ($ex) use ($like, $src) {
+                    $ex->selectRaw('1')
+                        ->from('packing_package_items as ppi')
+                        ->join($src['code_table'] . ' as c', 'c.product_id', '=', 'ppi.item_code_id')
+                        ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                        ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                        ->join('orders as o', 's.order_id', '=', 'o.id')
+                        ->whereColumn('ppi.packing_package_id', 'packing_packages.id')
+                        ->where('ppi.item_code_type', $src['class'])
+                        ->where(function ($oq) use ($like) {
+                            $oq->where('o.order_code', 'like', $like)
+                                ->orWhere('o.customer_name', 'like', $like)
+                                ->orWhere('o.phone', 'like', $like);
+                        });
+                });
+            }
+        });
     }
 
     public function store(Request $request)
@@ -225,6 +297,99 @@ class PackingPackageController extends Controller
         return redirect()->route('processes.packing.show', $package);
     }
 
+    /**
+     * Quét đơn trực tiếp từ màn hình Danh sách đóng gói: tự gom linh kiện cùng đơn vào 1 kiện nháp (hoặc tạo kiện mới).
+     */
+    public function scanByOrder(Request $request)
+    {
+        $validated = $request->validate([
+            'product_code' => 'required|string|max:255',
+        ]);
+
+        $cleanProductCode = $this->sanitizeProductCode($validated['product_code']);
+        $found = $this->findItemCode($cleanProductCode);
+
+        if (! $found) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy linh kiện với mã đã quét.',
+            ], 404);
+        }
+
+        $productId = $found['code']->product_id;
+
+        $existing = PackingPackageItem::where('item_code_type', $found['class'])
+            ->where('item_code_id', $productId)
+            ->where('is_packaged', true)
+            ->with('package')
+            ->first();
+
+        if ($existing) {
+            $packageName = $existing->package?->name ?? 'kiện khác';
+            return response()->json([
+                'success' => false,
+                'message' => "Linh kiện này đã được đóng gói trong {$packageName}.",
+            ], 400);
+        }
+
+        $order = $this->resolveOrderFromCode($found['code']);
+        $targetPackage = null;
+        $createdNewPackage = false;
+
+        if ($order) {
+            $allPlatesInOrder = $this->collectOrderPlates($order);
+
+            DB::transaction(function () use (
+                $allPlatesInOrder,
+                $found,
+                $productId,
+                &$targetPackage,
+                &$createdNewPackage
+            ) {
+                $existingDraftPackage = $this->findDraftPackageForOrder($allPlatesInOrder, 0);
+                if ($existingDraftPackage) {
+                    $targetPackage = $existingDraftPackage;
+                } else {
+                    $targetPackage = $this->createDraftPackage();
+                    $createdNewPackage = true;
+                }
+
+                $this->attachOrderPlatesAndPackItem($targetPackage, $allPlatesInOrder, $found['class'], $productId);
+            });
+        } else {
+            DB::transaction(function () use ($found, $productId, &$targetPackage, &$createdNewPackage) {
+                $targetPackage = $this->createDraftPackage();
+                $createdNewPackage = true;
+
+                PackingPackageItem::updateOrCreate([
+                    'packing_package_id' => $targetPackage->id,
+                    'item_code_type'     => $found['class'],
+                    'item_code_id'       => $productId,
+                ], [
+                    'is_packaged' => true,
+                ]);
+            });
+        }
+
+        $orderCodeText = $order?->order_code ?: ($order ? ('Đơn #' . $order->id) : null);
+        $message = $createdNewPackage
+            ? "Đã tạo kiện mới {$targetPackage->name}" . ($orderCodeText ? " (đơn {$orderCodeText})" : '') . ' và thêm linh kiện.'
+            : "Đã thêm linh kiện vào kiện {$targetPackage->name}" . ($orderCodeText ? " (đơn {$orderCodeText})" : '') . '.';
+
+        return response()->json([
+            'success'       => true,
+            'message'       => $message,
+            'created_new'   => $createdNewPackage,
+            'package_id'    => $targetPackage->id,
+            'package_name'  => $targetPackage->name,
+            'package_url'   => route('processes.packing.show', $targetPackage),
+            'order_code'    => $orderCodeText,
+            'customer_name' => $order?->customer_name,
+            'product_code'  => $productId,
+            'items_count'   => $targetPackage->packagedItems()->count() . '/' . $targetPackage->items()->count(),
+        ]);
+    }
+
     public function storeItem(Request $request, PackingPackage $package)
     {
         if ($package->status === 'completed') {
@@ -240,9 +405,7 @@ class PackingPackageController extends Controller
 
         $validated = $request->validate([
             'product_code' => 'required|string|max:255',
-            'scan_mode' => 'nullable|in:auto_order,package_only',
         ]);
-        $scanMode = $validated['scan_mode'] ?? 'package_only';
 
         $cleanProductCode = $this->sanitizeProductCode($validated['product_code']);
         $found = $this->findItemCode($cleanProductCode);
@@ -297,20 +460,7 @@ class PackingPackageController extends Controller
         }
 
         $packageItem = null;
-
-        // Find the Order of this scanned plate to attach all plates of this order
-        $order = null;
-        $codeObj = $found['code'];
-        if ($codeObj instanceof AcrylicOrderItemCode) {
-            $order = $codeObj->acrylicOrderItem?->orderSupply?->order;
-        } elseif ($codeObj instanceof GlassOrderItemCode) {
-            $order = $codeObj->glassOrderItem?->orderSupply?->order;
-        } elseif ($codeObj instanceof MinLateOrderItemCode) {
-            $order = $codeObj->minLateOrderItem?->orderSupply?->order;
-        }
-
-        $targetPackage = $package;
-        $createdNewPackage = false;
+        $order = $this->resolveOrderFromCode($found['code']);
 
         if ($order) {
             $firstItem = $package->items()->first();
@@ -319,55 +469,12 @@ class PackingPackageController extends Controller
                 $firstItem->load('itemCode');
                 if ($firstItem->itemCode) {
                     $this->loadMorphCodeRelations(collect([$firstItem->itemCode]));
-                }
-                $firstCode = $firstItem->itemCode;
-                if ($firstCode instanceof AcrylicOrderItemCode) {
-                    $firstOrderId = $firstCode->acrylicOrderItem?->orderSupply?->order_id;
-                } elseif ($firstCode instanceof GlassOrderItemCode) {
-                    $firstOrderId = $firstCode->glassOrderItem?->orderSupply?->order_id;
-                } elseif ($firstCode instanceof MinLateOrderItemCode) {
-                    $firstOrderId = $firstCode->minLateOrderItem?->orderSupply?->order_id;
+                    $firstOrderId = $this->resolveOrderFromCode($firstItem->itemCode)?->id;
                 }
             }
 
-            $order->load([
-                'supplies.items.codes',
-                'supplies.glassItems.codes',
-                'supplies.minLateItems.codes'
-            ]);
-
-            $allPlatesInOrder = [];
-            foreach ($order->supplies as $supply) {
-                foreach ($supply->items as $item) {
-                    foreach ($item->codes as $code) {
-                        $allPlatesInOrder[] = [
-                            'class' => AcrylicOrderItemCode::class,
-                            'product_id' => $code->product_id,
-                        ];
-                    }
-                }
-                foreach ($supply->glassItems as $item) {
-                    foreach ($item->codes as $code) {
-                        $allPlatesInOrder[] = [
-                            'class' => GlassOrderItemCode::class,
-                            'product_id' => $code->product_id,
-                        ];
-                    }
-                }
-                foreach ($supply->minLateItems as $item) {
-                    foreach ($item->codes as $code) {
-                        $allPlatesInOrder[] = [
-                            'class' => MinLateOrderItemCode::class,
-                            'product_id' => $code->product_id,
-                        ];
-                    }
-                }
-            }
-
-            $isDifferentOrder = ($firstOrderId && $firstOrderId !== $order->id);
-
-            if ($scanMode === 'package_only' && $isDifferentOrder) {
-                $diffMessage = 'Kiện này đã chứa linh kiện của đơn hàng khác (chế độ Đóng gói: kiện nào ra kiện nấy). Chọn nút Quét đơn nếu muốn tự tách kiện.';
+            if ($firstOrderId && $firstOrderId !== $order->id) {
+                $diffMessage = 'Kiện này đang đóng cho đơn hàng khác. Nếu muốn tự gom cùng đơn, vui lòng dùng nút Quét đơn ở ngoài danh sách.';
                 if ($request->expectsJson()) {
                     return response()->json([
                         'success' => false,
@@ -377,99 +484,26 @@ class PackingPackageController extends Controller
                 return back()->with('error', $diffMessage);
             }
 
-            $shouldAutoRouteOrder = ($scanMode === 'auto_order') && (! $firstOrderId || $isDifferentOrder);
+            $allPlatesInOrder = $this->collectOrderPlates($order);
 
-            \Illuminate\Support\Facades\DB::transaction(function () use (
+            DB::transaction(function () use (
                 $package,
-                $firstOrderId,
-                $shouldAutoRouteOrder,
                 $allPlatesInOrder,
                 $found,
                 $productId,
-                &$targetPackage,
-                &$createdNewPackage,
                 &$packageItem
             ) {
-                if ($shouldAutoRouteOrder) {
-                    $existingDraftPackage = $this->findDraftPackageForOrder($allPlatesInOrder, $package->id);
-                    if ($existingDraftPackage) {
-                        $targetPackage = $existingDraftPackage;
-                    } elseif ($firstOrderId) {
-                        $targetPackage = $this->createDraftPackage();
-                        $createdNewPackage = true;
-                    }
-                }
-
-                foreach ($allPlatesInOrder as $plate) {
-                    $isTarget = ($plate['class'] === $found['class'] && $plate['product_id'] === $productId);
-
-                    $item = PackingPackageItem::where('packing_package_id', $targetPackage->id)
-                        ->where('item_code_type', $plate['class'])
-                        ->where('item_code_id', $plate['product_id'])
-                        ->first();
-
-                    if ($item) {
-                        if ($isTarget) {
-                            $item->update(['is_packaged' => true]);
-                            $packageItem = $item;
-                        }
-                    } else {
-                        // Delete any duplicate rows in other packages with is_packaged = false
-                        $existingElsewhere = PackingPackageItem::where('item_code_type', $plate['class'])
-                            ->where('item_code_id', $plate['product_id'])
-                            ->first();
-
-                        if ($existingElsewhere) {
-                            if ($existingElsewhere->is_packaged) {
-                                continue;
-                            } else {
-                                $existingElsewhere->delete();
-                            }
-                        }
-
-                        $newItem = PackingPackageItem::create([
-                            'packing_package_id' => $targetPackage->id,
-                            'item_code_type' => $plate['class'],
-                            'item_code_id' => $plate['product_id'],
-                            'is_packaged' => $isTarget,
-                        ]);
-
-                        if ($isTarget) {
-                            $packageItem = $newItem;
-                        }
-                    }
-                }
+                $packageItem = $this->attachOrderPlatesAndPackItem($package, $allPlatesInOrder, $found['class'], $productId);
             });
         } else {
             // Fallback: create the single item
             $packageItem = PackingPackageItem::updateOrCreate([
                 'packing_package_id' => $package->id,
-                'item_code_type' => $found['class'],
-                'item_code_id' => $productId,
+                'item_code_type'     => $found['class'],
+                'item_code_id'       => $productId,
             ], [
                 'is_packaged' => true,
             ]);
-        }
-
-        if ($targetPackage->id !== $package->id) {
-            $switchMessage = $createdNewPackage
-                ? "Đã tự tạo kiện mới {$targetPackage->name} và thêm linh kiện."
-                : "Đã tự chuyển sang kiện {$targetPackage->name} của đơn và thêm linh kiện.";
-
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => $switchMessage,
-                    'switched_package' => true,
-                    'redirect_url' => route('processes.packing.show', $targetPackage),
-                    'package_id' => $targetPackage->id,
-                    'package_name' => $targetPackage->name,
-                ]);
-            }
-
-            return redirect()
-                ->route('processes.packing.show', $targetPackage)
-                ->with('success', $switchMessage);
         }
 
         if ($request->expectsJson()) {
@@ -643,6 +677,100 @@ class PackingPackageController extends Controller
         return redirect()
             ->route('processes.packing')
             ->with('success', 'Xóa kiện đóng gói thành công.');
+    }
+
+    private function resolveOrderFromCode($codeObj): ?Order
+    {
+        if ($codeObj instanceof AcrylicOrderItemCode) {
+            return $codeObj->acrylicOrderItem?->orderSupply?->order;
+        }
+        if ($codeObj instanceof GlassOrderItemCode) {
+            return $codeObj->glassOrderItem?->orderSupply?->order;
+        }
+        if ($codeObj instanceof MinLateOrderItemCode) {
+            return $codeObj->minLateOrderItem?->orderSupply?->order;
+        }
+        return null;
+    }
+
+    private function collectOrderPlates(Order $order): array
+    {
+        $order->loadMissing([
+            'supplies.items.codes',
+            'supplies.glassItems.codes',
+            'supplies.minLateItems.codes',
+        ]);
+
+        $allPlates = [];
+        foreach ($order->supplies as $supply) {
+            foreach ($supply->items as $item) {
+                foreach ($item->codes as $code) {
+                    $allPlates[] = ['class' => AcrylicOrderItemCode::class, 'product_id' => $code->product_id];
+                }
+            }
+            foreach ($supply->glassItems as $item) {
+                foreach ($item->codes as $code) {
+                    $allPlates[] = ['class' => GlassOrderItemCode::class, 'product_id' => $code->product_id];
+                }
+            }
+            foreach ($supply->minLateItems as $item) {
+                foreach ($item->codes as $code) {
+                    $allPlates[] = ['class' => MinLateOrderItemCode::class, 'product_id' => $code->product_id];
+                }
+            }
+        }
+
+        return $allPlates;
+    }
+
+    private function attachOrderPlatesAndPackItem(
+        PackingPackage $targetPackage,
+        array $allPlatesInOrder,
+        string $foundClass,
+        string $productId
+    ): ?PackingPackageItem {
+        $packedItem = null;
+
+        foreach ($allPlatesInOrder as $plate) {
+            $isTarget = ($plate['class'] === $foundClass && $plate['product_id'] === $productId);
+
+            $item = PackingPackageItem::where('packing_package_id', $targetPackage->id)
+                ->where('item_code_type', $plate['class'])
+                ->where('item_code_id', $plate['product_id'])
+                ->first();
+
+            if ($item) {
+                if ($isTarget) {
+                    $item->update(['is_packaged' => true]);
+                    $packedItem = $item;
+                }
+                continue;
+            }
+
+            $existingElsewhere = PackingPackageItem::where('item_code_type', $plate['class'])
+                ->where('item_code_id', $plate['product_id'])
+                ->first();
+
+            if ($existingElsewhere) {
+                if ($existingElsewhere->is_packaged) {
+                    continue;
+                }
+                $existingElsewhere->delete();
+            }
+
+            $newItem = PackingPackageItem::create([
+                'packing_package_id' => $targetPackage->id,
+                'item_code_type'     => $plate['class'],
+                'item_code_id'       => $plate['product_id'],
+                'is_packaged'        => $isTarget,
+            ]);
+
+            if ($isTarget) {
+                $packedItem = $newItem;
+            }
+        }
+
+        return $packedItem;
     }
 
     /**

@@ -6,6 +6,11 @@
     $currentUser = auth()->user();
     $canDeletePacking = $currentUser?->can('delete packing') ?? false;
     $canAddPacking = $currentUser?->can('add packing') ?? false;
+    $search = $search ?? '';
+    $isFiltered = $search !== ''
+        || request()->filled('start_date')
+        || request()->filled('end_date')
+        || (request()->filled('date_preset') && request('date_preset') !== 'all');
 @endphp
 
 @section('content')
@@ -24,13 +29,36 @@
     </div>
 
 
-    <div class="packing-page__toolbar mb-6 flex w-full flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        {{-- Bộ lọc ngày tháng chung --}}
-        <div>
+    <div class="packing-page__toolbar mb-6 flex w-full flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
+        {{-- Thanh tìm kiếm & Bộ lọc ngày tháng --}}
+        <div class="flex flex-wrap items-center gap-3 w-full xl:w-auto">
+            <form method="GET" action="{{ route('processes.packing') }}" class="flex items-center gap-2 flex-wrap">
+                @foreach(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'draft_per_page', 'completed_per_page'] as $keepParam)
+                    @if(request()->filled($keepParam))
+                        <input type="hidden" name="{{ $keepParam }}" value="{{ request($keepParam) }}">
+                    @endif
+                @endforeach
+                <div class="relative">
+                    <iconify-icon icon="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-sm"></iconify-icon>
+                    <input type="text" name="search" value="{{ $search }}"
+                        class="form-control border-neutral-200 rounded-xl pl-8 pr-3 py-2 text-xs w-64 sm:w-72"
+                        placeholder="Tìm tên kiện, mã đơn, người đóng gói...">
+                </div>
+                <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white text-xs px-3.5 py-2 rounded-xl font-semibold">
+                    Tìm kiếm
+                </button>
+                @if($isFiltered)
+                    <a href="{{ route('processes.packing') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-1 font-semibold">
+                        <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
+                        <span>Xóa lọc</span>
+                    </a>
+                @endif
+            </form>
+
             <x-date-filter :action="route('processes.packing')" />
         </div>
 
-        <div class="packing-page__toolbar-actions flex w-auto flex-wrap items-center justify-end gap-3">
+        <div class="packing-page__toolbar-actions flex w-auto flex-wrap items-center justify-end gap-3 shrink-0">
             <button type="button"
                 onclick="ZebraPacking.openSettingsModal()"
                 class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 font-semibold shadow-sm transition-colors"
@@ -39,11 +67,18 @@
                 <span class="text-sm font-semibold">Máy in Zebra</span>
                 <span id="packingPrinterStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block shadow-sm"></span>
             </button>
-            <div class="packing-page__current-user bg-white border border-neutral-200 rounded-lg shadow-sm px-5 py-2.5 flex items-center gap-3">
+            <div class="packing-page__current-user bg-white border border-neutral-200 rounded-lg shadow-sm px-4 py-2.5 flex items-center gap-2.5">
                 <iconify-icon icon="lucide:user" class="packing-page__current-user-icon text-lg text-secondary-light"></iconify-icon>
                 <span class="packing-page__current-user-name font-semibold text-neutral-900">{{ $currentUser?->name ?? 'Người đóng gói' }}</span>
             </div>
             @can('add packing')
+                <button type="button"
+                    onclick="openScanOrderModal()"
+                    class="btn bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 font-semibold shadow-sm transition-colors"
+                    title="Quét nhanh linh kiện để tự động gom cùng đơn hàng vào 1 kiện">
+                    <iconify-icon icon="lucide:qr-code" class="text-xl"></iconify-icon>
+                    <span>Quét đơn</span>
+                </button>
                 <form method="POST" action="{{ route('processes.packing.store') }}" class="inline-block m-0">
                     @csrf
                     <button type="submit"
@@ -79,12 +114,11 @@
                 <div class="flex items-center gap-3">
                     <span class="text-sm font-medium text-secondary-light mb-0">Hiển thị</span>
                     <form method="GET" action="{{ route('processes.packing') }}" id="draftPerPageForm">
-                        @if(request()->has('completed_page'))
-                            <input type="hidden" name="completed_page" value="{{ request()->input('completed_page') }}">
-                        @endif
-                        @if(request()->has('completed_per_page'))
-                            <input type="hidden" name="completed_per_page" value="{{ request()->input('completed_per_page') }}">
-                        @endif
+                        @foreach(request()->except(['draft_per_page', 'draft_page']) as $k => $v)
+                            @if(!is_array($v) && $v !== null && $v !== '')
+                                <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                            @endif
+                        @endforeach
                         <select name="draft_per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                             onchange="document.getElementById('draftPerPageForm').submit()">
                             @foreach([15, 25, 50, 100] as $option)
@@ -100,7 +134,6 @@
                     <table class="packing-page__draft-table table basic-border-table mb-0">
                         <thead class="packing-page__draft-thead">
                             <tr class="packing-page__draft-head-row">
-                                <th scope="col" class="packing-page__draft-head-cell col-package-code border-r border-neutral-200 last:border-r-0">Mã kiện</th>
                                 <th scope="col" class="packing-page__draft-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
@@ -112,12 +145,6 @@
                         <tbody class="packing-page__draft-tbody">
                             @forelse($draftPackages as $package)
                                 <tr class="packing-page__draft-row cursor-pointer hover:bg-neutral-50" onclick="window.location='{{ route('processes.packing.show', $package) }}'">
-                                    <!-- Cột mã kiện ở danh sách đang đóng gói -->
-                                    <td class="packing-page__draft-cell col-package-code border-r border-neutral-200 last:border-r-0">
-                                        <span class="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 font-mono text-xs font-semibold text-neutral-800">
-                                             {{ $package->id }}
-                                        </span>
-                                    </td>
                                     <td class="packing-page__draft-cell col-order-code border-r border-neutral-200 last:border-r-0">
                                         @if(!empty($package->order_codes))
                                             <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
@@ -190,7 +217,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__draft-empty-row">
-                                    <td colspan="7" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
+                                    <td colspan="6" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -218,12 +245,11 @@
                 <div class="flex items-center gap-3">
                     <span class="text-sm font-medium text-secondary-light mb-0">Hiển thị</span>
                     <form method="GET" action="{{ route('processes.packing') }}" id="completedPerPageForm">
-                        @if(request()->has('draft_page'))
-                            <input type="hidden" name="draft_page" value="{{ request()->input('draft_page') }}">
-                        @endif
-                        @if(request()->has('draft_per_page'))
-                            <input type="hidden" name="draft_per_page" value="{{ request()->input('draft_per_page') }}">
-                        @endif
+                        @foreach(request()->except(['completed_per_page', 'completed_page']) as $k => $v)
+                            @if(!is_array($v) && $v !== null && $v !== '')
+                                <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                            @endif
+                        @endforeach
                         <select name="completed_per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                             onchange="document.getElementById('completedPerPageForm').submit()">
                             @foreach([15, 25, 50, 100] as $option)
@@ -239,7 +265,6 @@
                     <table class="packing-page__completed-table table basic-border-table mb-0">
                         <thead class="packing-page__completed-thead">
                             <tr class="packing-page__completed-head-row">
-                                <th scope="col" class="packing-page__completed-head-cell col-package-code border-r border-neutral-200 last:border-r-0">Mã kiện</th>
                                 <th scope="col" class="packing-page__completed-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
@@ -251,12 +276,6 @@
                         <tbody class="packing-page__completed-tbody">
                             @forelse($completedPackages as $package)
                                 <tr class="packing-page__completed-row cursor-pointer hover:bg-neutral-50" onclick="window.location='{{ route('processes.packing.show', $package) }}'">
-                                    <!-- Cột mã kiện ở danh sách đã hoàn tất -->
-                                    <td class="packing-page__completed-cell col-package-code border-r border-neutral-200 last:border-r-0">
-                                        <span class="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 font-mono text-xs font-semibold text-neutral-800">
-                                            {{ $package->id }}
-                                        </span>
-                                    </td>
                                     <td class="packing-page__completed-cell col-order-code border-r border-neutral-200 last:border-r-0">
                                         @if(!empty($package->order_codes))
                                             <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
@@ -339,7 +358,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__completed-empty-row">
-                                    <td colspan="7" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
+                                    <td colspan="6" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -393,7 +412,80 @@
             </form>
         </x-modal>
 
+        {{-- Modal Quét đơn (tự gom linh kiện cùng đơn vào 1 kiện) --}}
+        <div id="scanOrderModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+                <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                            <iconify-icon icon="lucide:qr-code" class="text-xl"></iconify-icon>
+                        </span>
+                        <div>
+                            <h5 class="text-base font-bold text-neutral-900 mb-0">Quét đơn đóng gói</h5>
+                            <p class="text-xs text-neutral-500 mb-0">Tự động tìm kiện đang đóng của cùng đơn để gộp vào, hoặc tự tạo kiện mới.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeScanOrderModal()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">
+                        <iconify-icon icon="lucide:x"></iconify-icon>
+                    </button>
+                </div>
+
+                <div class="p-6 overflow-y-auto flex-1 flex flex-col gap-4">
+                    <form id="scanOrderForm" onsubmit="submitScanOrder(event)" class="flex flex-col gap-3">
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="scanOrderInput" autocomplete="off"
+                                class="form-control rounded-xl text-center font-mono py-3 text-sm"
+                                placeholder="Quét mã QR / Barcode linh kiện...">
+                            <button type="button" onclick="startOrderCameraScan()"
+                                class="w-12 h-12 shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm"
+                                title="Quét bằng Camera">
+                                <iconify-icon icon="lucide:camera" class="text-xl"></iconify-icon>
+                            </button>
+                        </div>
+                        <button type="submit" id="scanOrderSubmitBtn"
+                            class="btn w-full py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2">
+                            <iconify-icon icon="lucide:scan-line" class="text-lg"></iconify-icon>
+                            <span>Quét vào kiện theo đơn</span>
+                        </button>
+                    </form>
+
+                    <div id="scanOrderReaderWrap" class="hidden border border-neutral-200 rounded-xl overflow-hidden bg-black relative">
+                        <div id="scanOrderReader" class="w-full"></div>
+                        <button type="button" onclick="stopOrderCameraScan()"
+                            class="mt-2 w-full py-2 bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold">
+                            Đóng Camera
+                        </button>
+                    </div>
+
+                    <div id="scanOrderAlert" class="hidden rounded-xl px-4 py-2.5 text-sm font-semibold border"></div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Lịch sử quét trong phiên</span>
+                            <span id="scanOrderCountBadge" class="text-xs font-semibold text-neutral-500">0 linh kiện</span>
+                        </div>
+                        <div id="scanOrderHistory" class="space-y-2 max-h-60 overflow-y-auto">
+                            <div id="scanOrderHistoryEmpty" class="text-center py-6 text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl">
+                                Chưa quét mã nào. Đưa đầu đọc mã vạch vào ô phía trên để bắt đầu.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-6 py-3.5 border-t border-neutral-200 bg-neutral-50 flex justify-end shrink-0">
+                    <button type="button" onclick="closeScanOrderModal()" class="btn bg-neutral-200 hover:bg-neutral-300 text-neutral-800 px-5 py-2 rounded-xl font-semibold text-sm">
+                        Đóng
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <script>
+            let orderHtml5QrCode = null;
+            let scanOrderSubmitting = false;
+            let scanOrderHasChanges = false;
+            let scanOrderSuccessCount = 0;
+
             function openEditPackageModal(packageId, currentName) {
                 const form = document.getElementById('editPackingPackageForm');
                 const nameInput = document.getElementById('edit_packing_package_name');
@@ -404,6 +496,189 @@
                     setTimeout(() => nameInput.focus(), 150);
                 }
             }
+
+            function openScanOrderModal() {
+                const modal = document.getElementById('scanOrderModal');
+                const input = document.getElementById('scanOrderInput');
+                if (modal) {
+                    modal.classList.remove('hidden');
+                    setTimeout(() => input?.focus(), 100);
+                }
+            }
+
+            function closeScanOrderModal() {
+                stopOrderCameraScan();
+                const modal = document.getElementById('scanOrderModal');
+                if (modal) modal.classList.add('hidden');
+                if (scanOrderHasChanges) {
+                    window.location.reload();
+                }
+            }
+
+            function sanitizeOrderScanCode(code) {
+                if (!code) return '';
+                code = code.trim();
+                if (code.includes('_')) {
+                    code = code.split('_')[0].trim();
+                }
+                return code;
+            }
+
+            function playOrderScanBeep(ok = true) {
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = audioCtx.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(ok ? 880 : 300, audioCtx.currentTime);
+                    osc.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + (ok ? 0.1 : 0.22));
+                } catch (e) {}
+            }
+
+            function showScanOrderAlert(message, isSuccess) {
+                const box = document.getElementById('scanOrderAlert');
+                if (!box) return;
+                box.className = isSuccess
+                    ? 'rounded-xl px-4 py-2.5 text-sm font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'rounded-xl px-4 py-2.5 text-sm font-semibold border bg-rose-50 border-rose-200 text-rose-800';
+                box.textContent = message;
+                box.classList.remove('hidden');
+            }
+
+            function escScanHtml(str) {
+                return String(str ?? '').replace(/[&<>"']/g, s => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[s]));
+            }
+
+            function appendScanOrderHistory(res) {
+                const list = document.getElementById('scanOrderHistory');
+                const empty = document.getElementById('scanOrderHistoryEmpty');
+                const badge = document.getElementById('scanOrderCountBadge');
+                if (empty) empty.remove();
+
+                scanOrderSuccessCount++;
+                if (badge) badge.textContent = `${scanOrderSuccessCount} linh kiện`;
+
+                const tagClass = res.created_new
+                    ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                    : 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                const tagText = res.created_new ? 'Tạo kiện mới' : 'Gộp cùng đơn';
+
+                const row = document.createElement('div');
+                row.className = 'p-3 rounded-xl border border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-2 text-xs';
+                row.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span class="px-2 py-0.5 rounded-full font-bold border ${tagClass}">${tagText}</span>
+                            <span class="font-bold text-neutral-900">Kiện ${escScanHtml(res.package_name)}</span>
+                            ${res.order_code ? `<span class="px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200 font-semibold">${escScanHtml(res.order_code)}</span>` : ''}
+                            <span class="text-neutral-500 font-semibold">(${escScanHtml(res.items_count)})</span>
+                        </div>
+                        <div class="text-neutral-500 truncate">
+                            Mã: <span class="font-mono font-semibold text-neutral-800">${escScanHtml(res.product_code)}</span>
+                            ${res.customer_name ? ` · ${escScanHtml(res.customer_name)}` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="ZebraPacking.quickPrint(${res.package_id}, this, event)"
+                            class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 font-semibold transition-colors"
+                            title="In tem kiện Zebra">In tem</button>
+                        <a href="${escScanHtml(res.package_url)}"
+                            class="px-2.5 py-1.5 rounded-lg bg-primary-50 hover:bg-primary-600 text-primary-700 hover:text-white border border-primary-200 font-semibold transition-colors">
+                            Mở kiện
+                        </a>
+                    </div>
+                `;
+                list?.insertBefore(row, list.firstChild);
+            }
+
+            async function submitScanOrder(e) {
+                if (e) e.preventDefault();
+                const input = document.getElementById('scanOrderInput');
+                const btn = document.getElementById('scanOrderSubmitBtn');
+                if (!input || !btn || scanOrderSubmitting) return;
+
+                const code = sanitizeOrderScanCode(input.value);
+                if (!code) {
+                    input.focus();
+                    return;
+                }
+
+                scanOrderSubmitting = true;
+                const origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = `<iconify-icon icon="lucide:loader-2" class="text-lg animate-spin"></iconify-icon> Đang xử lý...`;
+
+                try {
+                    const response = await fetch(@json(route('processes.packing.scan-order')), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': @json(csrf_token()),
+                        },
+                        body: JSON.stringify({ product_code: code }),
+                    });
+                    const data = await response.json();
+                    if (!response.ok) {
+                        throw data;
+                    }
+
+                    scanOrderHasChanges = true;
+                    playOrderScanBeep(true);
+                    showScanOrderAlert(data.message, true);
+                    appendScanOrderHistory(data);
+                    input.value = '';
+                } catch (err) {
+                    playOrderScanBeep(false);
+                    showScanOrderAlert(err.message || 'Không thể quét đơn.', false);
+                    input.select();
+                } finally {
+                    scanOrderSubmitting = false;
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    setTimeout(() => input.focus(), 50);
+                }
+            }
+
+            function startOrderCameraScan() {
+                const wrap = document.getElementById('scanOrderReaderWrap');
+                if (!wrap || typeof Html5Qrcode === 'undefined') {
+                    showScanOrderAlert('Trình duyệt chưa tải được thư viện Camera.', false);
+                    return;
+                }
+                wrap.classList.remove('hidden');
+                orderHtml5QrCode = new Html5Qrcode('scanOrderReader');
+                orderHtml5QrCode.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 220, height: 220 } },
+                    (decodedText) => {
+                        const input = document.getElementById('scanOrderInput');
+                        if (input) {
+                            input.value = sanitizeOrderScanCode(decodedText);
+                        }
+                        stopOrderCameraScan();
+                        submitScanOrder();
+                    },
+                    () => {}
+                ).catch((err) => {
+                    showScanOrderAlert('Không thể mở camera: ' + err, false);
+                    stopOrderCameraScan();
+                });
+            }
+
+            function stopOrderCameraScan() {
+                const wrap = document.getElementById('scanOrderReaderWrap');
+                if (orderHtml5QrCode && orderHtml5QrCode.isScanning) {
+                    orderHtml5QrCode.stop().catch(() => {}).finally(() => {
+                        wrap?.classList.add('hidden');
+                    });
+                } else {
+                    wrap?.classList.add('hidden');
+                }
+            }
         </script>
 
         
@@ -411,6 +686,7 @@
 
 @php
     $script = '
+    <script src="https://unpkg.com/html5-qrcode"></script>
     <script src="' . asset('assets/js/qrcode.js') . '"></script>
     <script src="' . asset('assets/js/zebra-packing-label.js') . '?v=' . filemtime(public_path('assets/js/zebra-packing-label.js')) . '"></script>
     ';

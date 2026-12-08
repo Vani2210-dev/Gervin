@@ -493,6 +493,7 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::post('/qc/complete', [ManufactureStepController::class, 'completeQc'])->name('qc.complete');
     Route::get('/packing', [PackingPackageController::class, 'index'])->name('packing');
     Route::post('/packing', [PackingPackageController::class, 'store'])->name('packing.store');
+    Route::post('/packing/scan-order', [PackingPackageController::class, 'scanByOrder'])->name('packing.scan-order');
     // Zebra Printer Integration for Packing Labels
     Route::get('/packing/printer/settings', [PackingPackageController::class, 'getPrinterSettings'])->name('packing.printer.settings');
     Route::post('/packing/printer/settings', [PackingPackageController::class, 'savePrinterSettings'])->name('packing.printer.save-settings');
