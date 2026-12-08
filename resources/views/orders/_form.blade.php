@@ -6046,25 +6046,38 @@ function submitQuickCreateCustomer(e) {
             box-shadow: none !important;
         }
         body.is-printing-order-preview #preview-order-print-container table {
+            display: table !important;
             width: 100% !important;
+            min-width: 100% !important;
             border-collapse: collapse !important;
             page-break-inside: auto;
         }
         body.is-printing-order-preview #preview-order-print-container thead {
             display: table-header-group !important;
         }
+        body.is-printing-order-preview #preview-order-print-container tbody {
+            display: table-row-group !important;
+            padding: 0 !important;
+        }
         body.is-printing-order-preview #preview-order-print-container tfoot {
             display: table-footer-group !important;
         }
         body.is-printing-order-preview #preview-order-print-container tr {
+            display: table-row !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
         }
         body.is-printing-order-preview #preview-order-print-container th,
         body.is-printing-order-preview #preview-order-print-container td {
+            display: table-cell !important;
             font-size: 11px !important;
             padding: 5px 6px !important;
             border: 1px solid #cbd5e1 !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container th::before,
+        body.is-printing-order-preview #preview-order-print-container td::before {
+            content: none !important;
+            display: none !important;
         }
         body.is-printing-order-preview #preview-order-print-container th {
             background-color: #f1f5f9 !important;

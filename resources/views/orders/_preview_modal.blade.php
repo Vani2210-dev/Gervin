@@ -112,9 +112,13 @@
                     <iconify-icon icon="lucide:paperclip" class="text-sm text-primary-600"></iconify-icon>
                     <span>Ảnh đã tải (<span id="preview-header-attachments-count">{{ count($orderAttachments) }}</span>)</span>
                 </button>
-                <button type="button" onclick="printPreviewOrder()" class="btn text-white px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#059669; border:none;" title="In đơn hàng ra giấy hoặc xuất PDF (khổ ngang A4)">
+                <button type="button" onclick="printPreviewOrder(false)" class="btn text-white px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#059669; border:none;" title="In đơn hàng ra giấy hoặc xuất PDF (khổ ngang A4)">
                     <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
                     <span>In đơn (khổ ngang)</span>
+                </button>
+                <button type="button" onclick="printPreviewOrder(true)" class="btn text-white px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#475569; border:none;" title="In đơn hàng khổ ngang A4 không hiển thị đơn giá, thành tiền, tổng tiền hàng và công nợ">
+                    <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
+                    <span>In không giá</span>
                 </button>
                 <button type="button" id="btn-copy-preview-header" onclick="copyPreviewOrderImage()" class="btn text-white px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#0068FF; border:none;" title="Chụp ảnh đơn hàng và lưu vào bộ nhớ tạm (sang Zalo chỉ cần Ctrl + V)">
                     <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
@@ -286,8 +290,8 @@
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Chiều vân</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Cánh (m²)</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Phào (m)</th>
-                                                    <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn giá</th>
-                                                    <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Thành tiền</th>
+                                                    <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn giá</th>
+                                                    <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Thành tiền</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: left; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Ghi chú</th>
                                                 </tr>
                                             </thead>
@@ -340,12 +344,12 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $grainText }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #2563eb; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ ((float)($item->wing_area ?? 0) > 0) ? number_format($item->wing_area, 2, ',', '.') : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->molding_length ?? 0) > 0) ? number_format($item->molding_length, 2, ',', '.') : '—' }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->unit_price ? number_format($item->unit_price, 0, ',', '.') . ' đ' : '—' }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $item->total_price ? number_format($item->total_price, 0, ',', '.') . ' đ' : '—' }}</td>
+                                                        <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->unit_price ? number_format($item->unit_price, 0, ',', '.') . ' đ' : '—' }}</td>
+                                                        <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $item->total_price ? number_format($item->total_price, 0, ',', '.') . ' đ' : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: ($item->vertical_grain_cnc ?: '—') }}</td>
                                                     </tr>
                                                 @empty
-                                                    <tr><td colspan="14" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
+                                                    <tr><td colspan="14" data-no-price-colspan="12" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
                                                 @endforelse
                                             </tbody>
                                             <tfoot>
@@ -361,8 +365,8 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #2563eb; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumWingArea > 0 ? number_format($sumWingArea, 2, ',', '.') . ' m²' : '—' }}</td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumMolding > 0 ? number_format($sumMolding, 2, ',', '.') . ' m' : '—' }}</td>
-                                                    <td style="border: 1px solid #cbd5e1;"></td>
-                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumTotal > 0 ? number_format(round($sumTotal), 0, ',', '.') . ' đ' : '—' }}</td>
+                                                    <td class="preview-price-col" style="border: 1px solid #cbd5e1;"></td>
+                                                    <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumTotal > 0 ? number_format(round($sumTotal), 0, ',', '.') . ' đ' : '—' }}</td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                 </tr>
                                             </tfoot>
@@ -462,8 +466,8 @@
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn vị</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">SL cánh</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Diện tích (m²)</th>
-                                                    <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn giá</th>
-                                                    <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Thành tiền</th>
+                                                    <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn giá</th>
+                                                    <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Thành tiền</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: left; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Ghi chú</th>
                                                 </tr>
                                             </thead>
@@ -493,12 +497,12 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->unit ?: 'cánh' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $item->wing_quantity }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #2563eb; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ ((float)($item->area_m2 ?? 0) > 0) ? number_format($item->area_m2, 2, ',', '.') : '—' }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->unit_price ? number_format($item->unit_price, 0, ',', '.') . ' đ' : '—' }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $item->total_price ? number_format($item->total_price, 0, ',', '.') . ' đ' : '—' }}</td>
+                                                        <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->unit_price ? number_format($item->unit_price, 0, ',', '.') . ' đ' : '—' }}</td>
+                                                        <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $item->total_price ? number_format($item->total_price, 0, ',', '.') . ' đ' : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: '—' }}</td>
                                                     </tr>
                                                 @empty
-                                                    <tr><td colspan="15" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
+                                                    <tr><td colspan="15" data-no-price-colspan="13" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
                                                 @endforelse
                                             </tbody>
                                             <tfoot>
@@ -515,8 +519,8 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumQty }}</td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #2563eb; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumArea > 0 ? number_format($sumArea, 2, ',', '.') . ' m²' : '—' }}</td>
-                                                    <td style="border: 1px solid #cbd5e1;"></td>
-                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumTotal > 0 ? number_format(round($sumTotal), 0, ',', '.') . ' đ' : '—' }}</td>
+                                                    <td class="preview-price-col" style="border: 1px solid #cbd5e1;"></td>
+                                                    <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumTotal > 0 ? number_format(round($sumTotal), 0, ',', '.') . ' đ' : '—' }}</td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                 </tr>
                                             </tfoot>
@@ -544,8 +548,8 @@
                                         <th style="border: 1.5px solid #cbd5e1; padding: 9px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 60px; white-space: nowrap;">Đơn vị</th>
                                         <th style="border: 1.5px solid #cbd5e1; padding: 9px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 90px; white-space: nowrap;">Quy cách</th>
                                         <th style="border: 1.5px solid #cbd5e1; padding: 9px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 70px; white-space: nowrap;">Số lượng</th>
-                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 105px; white-space: nowrap;">Đơn giá</th>
-                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 120px; white-space: nowrap;">Thành tiền</th>
+                                        <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 105px; white-space: nowrap;">Đơn giá</th>
+                                        <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 120px; white-space: nowrap;">Thành tiền</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -568,12 +572,12 @@
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $pUnit ?: '—' }}</td>
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $dimStr }}</td>
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ floatval($pQty) == intval($pQty) ? number_format($pQty, 0, ',', '.') : number_format($pQty, 2, ',', '.') }}</td>
-                                            <td style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ number_format($pPrice, 0, ',', '.') }} đ</td>
-                                            <td style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ number_format($pTotal, 0, ',', '.') }} đ</td>
+                                            <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ number_format($pPrice, 0, ',', '.') }} đ</td>
+                                            <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ number_format($pTotal, 0, ',', '.') }} đ</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
-                                <tfoot>
+                                <tfoot class="preview-price-block">
                                     <tr style="background-color: #f8fafc; font-weight: 700; border-top: 2px solid #94a3b8;">
                                         <td style="border: 1px solid #cbd5e1; padding: 8px 4px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">TỔNG</td>
                                         <td colspan="5" style="border: 1px solid #cbd5e1;"></td>
@@ -598,7 +602,7 @@
                             </span>
                         @endif
                     </div>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 preview-summary-grid">
                         <div class="text-center py-1 px-2 bg-white rounded border border-neutral-200">
                             <div class="text-[11px] text-neutral-500 font-medium">Số sản phẩm</div>
                             <div class="text-base font-bold text-neutral-800">{{ $totalItems }}</div>
@@ -611,12 +615,13 @@
                             <div class="text-[11px] text-neutral-500 font-medium">Tổng diện tích</div>
                             <div class="text-base font-bold text-blue-600">{{ number_format($totalArea, 2, ',', '.') }} m²</div>
                         </div>
-                        <div class="text-center py-1 px-2 bg-white rounded border border-neutral-200">
+                        <div class="text-center py-1 px-2 bg-white rounded border border-neutral-200 preview-price-block">
                             <div class="text-[11px] text-neutral-500 font-medium">Tổng tiền hàng</div>
                             <div class="text-base font-bold text-neutral-800">{{ $acrylicOrder->isNhapKho() ? '0 đ' : number_format(round($subTotal, -3), 0, ',', '.') . ' đ' }}</div>
                         </div>
                     </div>
                     @if(!$acrylicOrder->isNhapKho())
+                        <div class="preview-price-block">
                         @if($acrylicOrder->discount_percent > 0)
                             <div class="mt-1 text-xs text-right font-medium text-danger-600">
                                 Chiết khấu ({{ (float)$acrylicOrder->discount_percent }}%): -{{ number_format(round($discountAmt, -3), 0, ',', '.') }} đ
@@ -656,7 +661,7 @@
                                     </span>
                                     <span class="text-[11px] font-normal text-neutral-400 italic">(đồng bộ với file excel)</span>
                                 </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 preview-debt-grid">
                                     <div class="bg-white py-2 px-3 rounded-lg border border-neutral-300 flex items-center justify-between">
                                         <span class="text-neutral-600 text-xs sm:text-sm font-medium">Công nợ cũ:</span>
                                         <span class="font-bold text-neutral-800 font-mono text-sm sm:text-base">
@@ -678,6 +683,7 @@
                                 </div>
                             </div>
                         @endif
+                        </div>
                     @endif
                 </div>
 
@@ -882,9 +888,13 @@
             </div>
             <div class="flex items-center gap-2 flex-wrap">
                 <button type="button" onclick="closePreviewOrder()" class="btn btn-outline-neutral px-4 py-2 rounded-lg text-sm font-semibold transition-all">Đóng</button>
-                <button type="button" onclick="printPreviewOrder()" class="btn text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#059669; border:none;" title="In đơn hàng ra giấy hoặc xuất PDF (khổ ngang A4)">
+                <button type="button" onclick="printPreviewOrder(false)" class="btn text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#059669; border:none;" title="In đơn hàng ra giấy hoặc xuất PDF (khổ ngang A4)">
                     <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
                     <span>In đơn (khổ ngang)</span>
+                </button>
+                <button type="button" onclick="printPreviewOrder(true)" class="btn text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#475569; border:none;" title="In đơn hàng khổ ngang A4 không hiển thị đơn giá, thành tiền, tổng tiền hàng và công nợ">
+                    <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
+                    <span>In không giá</span>
                 </button>
                 <button type="button" onclick="copyPreviewOrderImage()" class="btn text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-2 hover:opacity-95" style="background:#0068FF; border:none;" title="Copy ảnh để dán Ctrl + V vào Zalo">
                     <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
@@ -1507,7 +1517,7 @@
         }, 100);
     }
 
-    function printPreviewOrder() {
+    function printPreviewOrder(hidePrices = false) {
         const captureEl = document.getElementById('preview-order-capture-area');
         if (!captureEl) {
             alert('Không tìm thấy vùng nội dung đơn hàng để in');
@@ -1522,10 +1532,14 @@
             document.body.appendChild(printContainer);
         }
 
+        printContainer.setAttribute('data-no-mobile-cards', '1');
+        printContainer.classList.toggle('is-print-no-price', !!hidePrices);
+
         // Clone nội dung xem trước
         printContainer.innerHTML = '';
         const clone = captureEl.cloneNode(true);
         clone.id = 'preview-order-print-area';
+        clone.setAttribute('data-no-mobile-cards', '1');
         clone.style.minWidth = '100%';
         clone.style.maxWidth = '100%';
         clone.style.width = '100%';
@@ -1533,6 +1547,11 @@
         clone.style.boxShadow = 'none';
         clone.style.padding = '0';
         clone.style.margin = '0';
+
+        // Gỡ bỏ hoàn toàn các class mobile-card-grid nếu vô tình tồn tại
+        clone.querySelectorAll('.is-mobile-card-table, .has-mobile-card-table, .mtc-full, .mtc-actions, .mtc-empty, .mtc-last-row').forEach(el => {
+            el.classList.remove('is-mobile-card-table', 'has-mobile-card-table', 'mtc-full', 'mtc-actions', 'mtc-empty', 'mtc-last-row');
+        });
 
         clone.querySelectorAll('.overflow-x-auto, .overflow-y-auto, .overflow-hidden').forEach(el => {
             el.style.overflow = 'visible';
@@ -1544,7 +1563,21 @@
             el.classList.remove('truncate');
         });
 
+        if (hidePrices) {
+            clone.querySelectorAll('.preview-price-col, .preview-price-block').forEach(el => {
+                el.remove();
+            });
+            clone.querySelectorAll('[data-no-price-colspan]').forEach(cell => {
+                cell.setAttribute('colspan', cell.dataset.noPriceColspan);
+            });
+            clone.querySelectorAll('.preview-summary-grid').forEach(grid => {
+                grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
+            });
+        }
+
         clone.querySelectorAll('table').forEach(tbl => {
+            tbl.classList.add('no-mobile-cards');
+            tbl.style.display = 'table';
             tbl.style.width = '100%';
             tbl.style.minWidth = '100%';
             tbl.style.borderCollapse = 'collapse';
@@ -1633,25 +1666,45 @@
         box-shadow: none !important;
     }
     body.is-printing-order-preview #preview-order-print-container table {
+        display: table !important;
         width: 100% !important;
+        min-width: 100% !important;
         border-collapse: collapse !important;
         page-break-inside: auto;
     }
     body.is-printing-order-preview #preview-order-print-container thead {
         display: table-header-group !important;
     }
+    body.is-printing-order-preview #preview-order-print-container tbody {
+        display: table-row-group !important;
+        padding: 0 !important;
+    }
     body.is-printing-order-preview #preview-order-print-container tfoot {
         display: table-footer-group !important;
     }
     body.is-printing-order-preview #preview-order-print-container tr {
+        display: table-row !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
     }
     body.is-printing-order-preview #preview-order-print-container th,
     body.is-printing-order-preview #preview-order-print-container td {
+        display: table-cell !important;
         font-size: 11px !important;
         padding: 4px 6px !important;
         border: 1px solid #cbd5e1 !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container th::before,
+    body.is-printing-order-preview #preview-order-print-container td::before {
+        content: none !important;
+        display: none !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-summary-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container.is-print-no-price .preview-summary-grid,
+    body.is-printing-order-preview #preview-order-print-container .preview-debt-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     }
     body.is-printing-order-preview #preview-order-print-container .space-y-2 > :not([hidden]) ~ :not([hidden]) {
         margin-top: 6px !important;

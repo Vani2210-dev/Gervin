@@ -214,11 +214,11 @@
     }
 </style>
 <div class="order-supplies-popup bg-white border border-neutral-200 rounded-xl p-6 shadow-sm relative pt-8" data-order-supplies-zoom-panel data-order-supplies-storage-key="acrylic" data-order-supplies-zoom="100" data-order-supplies-visible-rows="5">
+    <div class="absolute -top-3.5 left-6 bg-white px-3 flex items-center gap-2 z-10">
+        <iconify-icon icon="lucide:package-open" class="text-xl text-primary-500"></iconify-icon>
+        <h6 class="font-bold text-base text-neutral-800 m-0">Danh sách Vật tư & Sản phẩm (Acrylic)</h6>
+    </div>
     <div class="order-supplies-header flex items-center justify-between border-b border-neutral-100 pb-4 mb-5">
-        <div class="absolute -top-3.5 left-6 bg-white px-3 flex items-center gap-2 z-10">
-            <iconify-icon icon="lucide:package-open" class="text-xl text-primary-500"></iconify-icon>
-            <h6 class="font-bold text-base text-neutral-800 m-0">Danh sách Vật tư & Sản phẩm (Acrylic)</h6>
-        </div>
         <div class="flex flex-wrap items-center gap-2 ml-auto">
             <div class="flex items-center gap-2 hide-on-mobile">
                 <span class="text-xs font-semibold uppercase tracking-wider text-neutral-500" style="white-space: nowrap !important; flex-shrink: 0 !important;">Hiển thị</span>

@@ -53,12 +53,17 @@
 .order-supplies-popup.is-fullscreen .order-supplies-header {
     flex: 0 0 auto;
     position: relative !important;
+    top: auto !important;
+    margin: 0 0 1.25rem 0 !important;
+    padding: 0 0 1rem 0 !important;
 }
 
+.order-supplies-popup.is-fullscreen>div.absolute,
 .order-supplies-popup.is-fullscreen .order-supplies-header>div.absolute {
     position: static !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
+    margin-bottom: 0.75rem !important;
     background: transparent !important;
 }
 
@@ -418,7 +423,22 @@ table[data-order-resize-group="min_late_payment"] tbody#payment-details-containe
 }
 
 .order-supplies-header {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 4.5rem;
+    z-index: 19;
+    background-color: #ffffff;
+    padding-top: 0.75rem;
+    margin-top: -0.75rem;
+    margin-left: -1.5rem;
+    margin-right: -1.5rem;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
     justify-content: flex-end !important;
+}
+
+:is(.dark .order-supplies-header) {
+    background-color: rgb(39 49 66);
 }
 
 .order-supplies-popup.is-fullscreen .order-supplies-header {
@@ -819,6 +839,7 @@ body.order-row-resizing {
 [data-order-supplies-table-scroll] {
     overflow-y: auto !important;
     position: relative !important;
+    z-index: 1;
 }
 
 @media (max-width: 768px) {

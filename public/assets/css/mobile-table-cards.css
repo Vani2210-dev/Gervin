@@ -1,5 +1,5 @@
 /* Mobile List Table -> Grid Card View (Data only, no column headers) */
-@media (max-width: 767.98px) {
+@media screen and (max-width: 767.98px) {
     .has-mobile-card-table {
         overflow-x: visible !important;
         overflow-y: visible !important;
