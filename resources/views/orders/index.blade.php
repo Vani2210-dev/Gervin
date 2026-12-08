@@ -1433,10 +1433,9 @@
 
             {{-- Yêu cầu sửa đơn (Chỉ Kế toán) --}}
             @php
-                $notInProd = !in_array($order->status, ['in_production', 'completed', 'cancelled']);
-                $canRequestEditAccountant = auth()->user()?->canApproveAccountantOrder() && $notInProd;
+                $canRequestEditAccountant = auth()->user()?->canApproveAccountantOrder() && !in_array($order->status, ['completed', 'cancelled']);
             @endphp
-            @if($canRequestEditAccountant && in_array($order->status, ['draft', 'pending', 'transferred']))
+            @if($canRequestEditAccountant && in_array($order->status, ['draft', 'pending', 'transferred', 'in_production']))
             <li class="{{ in_array($order->status, ['draft', 'pending']) ? '' : 'border-t border-neutral-100 my-1 pt-1' }}">
                 <button type="button" onclick="openRequestEditModal('{{ route('orders.update-status', $order) }}', '{{ $order->order_code }}', 'accountant')" class="w-full flex items-center gap-2 px-4 py-2 hover:bg-amber-50 text-amber-700 text-left transition-colors font-medium">
                     <iconify-icon icon="lucide:alert-circle" class="text-amber-600 text-lg"></iconify-icon>

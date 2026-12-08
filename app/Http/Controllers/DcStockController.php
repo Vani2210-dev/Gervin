@@ -124,7 +124,7 @@ class DcStockController extends Controller
                     $data['board_type'] = $bt->name;
                 }
                 $price = $matchedBoard->prices->firstWhere('wood_board_type_id', $bt->id);
-                $data['board_code'] = $price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''));
+                $data['board_code'] = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)($price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''))));
             } elseif (empty($request->input('board_code'))) {
                 $data['board_code'] = $matchedBoard->color_code;
             }
@@ -261,7 +261,7 @@ class DcStockController extends Controller
                     $data['board_type'] = $bt->name;
                 }
                 $price = $matchedBoard->prices->firstWhere('wood_board_type_id', $bt->id);
-                $data['board_code'] = $price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''));
+                $data['board_code'] = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)($price?->code ?: ($matchedBoard->color_code . ($bt->prefix ?? ''))));
             }
         } else {
             $data['wood_board_id'] = null;
@@ -696,10 +696,11 @@ class DcStockController extends Controller
         $selectedType = null;
         $skuUpper = mb_strtoupper((string)$rawBoardCode);
         $rawUpper = mb_strtoupper($raw);
+        $hasPvcHint = str_contains($skuUpper, 'PVC') || str_contains($rawUpper, 'PVC') || preg_match('/^PVC[\s\-_]*\d/u', $rawUpper);
 
-        if ((str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa')) && (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m'))) {
+        if ((str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa') || ($hasPvcHint && !str_contains($noteLower, 'mdf'))) && (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m'))) {
             $selectedType = $typePvc2;
-        } elseif (str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa')) {
+        } elseif (str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa') || ($hasPvcHint && !str_contains($noteLower, 'mdf') && (str_contains($noteLower, '1 mặt') || str_contains($noteLower, '1m')))) {
             $selectedType = $typePvc1;
         } elseif (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m') || str_contains($noteLower, '2 măt') || str_contains($noteLower, '2 mătt')) {
             $selectedType = $typeMdf2;
@@ -729,16 +730,15 @@ class DcStockController extends Controller
 
         $typeId = $selectedType?->id ?? ($typeMdf1 ? $typeMdf1->id : 1);
         $boardType = $selectedType?->name ?? 'MDF 1 MẶT ACRYLIC';
-        $prefix = $selectedType?->prefix ?? '.TP';
+        $prefix = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)($selectedType?->prefix ?? '.TP'));
 
         $matchedPrice = $matchedBoard ? $matchedBoard->prices->firstWhere('wood_board_type_id', $typeId) : null;
         if ($matchedPrice?->code) {
             $boardCode = $matchedPrice->code;
-        } elseif ($selectedType && $typePvc1 && (int)$selectedType->id === (int)$typePvc1->id && (str_ends_with($skuUpper, '.TP.PVC.1M') || str_ends_with($rawUpper, '.TP.PVC.1M'))) {
-            $boardCode = $cleanColor . '.TP.PVC.1M';
         } else {
             $boardCode = $cleanColor . $prefix;
         }
+        $boardCode = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)$boardCode);
 
         return [
             'color_code'         => $cleanColor,

@@ -1588,8 +1588,8 @@ class OrderController extends Controller
                 return redirect()->back()->with('error', 'Chỉ có Kế toán mới được quyền thu hồi duyệt và yêu cầu sửa đơn hàng.');
             }
 
-            if (in_array($order->status, ['in_production', 'completed', 'cancelled'])) {
-                return redirect()->back()->with('error', 'Không thể yêu cầu sửa đơn hàng đang sản xuất, đã hoàn thành hoặc đã hủy.');
+            if (in_array($order->status, ['completed', 'cancelled'])) {
+                return redirect()->back()->with('error', 'Không thể yêu cầu sửa đơn hàng đã hoàn thành hoặc đã hủy.');
             }
             $reason = trim($request->edit_reason ?? '');
             if (empty($reason)) {
