@@ -141,7 +141,7 @@
 
         <!-- Body (scrollable) -->
         <div class="flex-1 overflow-y-auto p-3 md:p-4 bg-neutral-100/50" style="min-height:0;" id="preview-order-scroll-container">
-            <div id="preview-order-capture-area" class="bg-white p-3 space-y-2 rounded-xl border border-neutral-300 shadow-sm w-full mx-auto" style="min-width: 1050px; max-width: 1240px;">
+            <div id="preview-order-capture-area" class="bg-white p-3 space-y-2 rounded-xl border border-neutral-300 shadow-sm w-full mx-auto" style="max-width: 1460px;">
                 <!-- Header trên ảnh khi xuất -->
                 <div class="border-b-2 border-primary-500 pb-2 flex items-start justify-between gap-4">
                     <div class="flex items-center gap-3">
@@ -283,7 +283,7 @@
                                         @php
                                             $sumQty = 0; $sumWingArea = 0; $sumMolding = 0; $sumTotal = 0;
                                         @endphp
-                                        <table class="w-full" style="border-collapse: collapse; min-width: 100%;">
+                                        <table class="w-full preview-supply-table" style="border-collapse: collapse; width: 100%;">
                                             <thead>
                                                 <tr style="background-color: #f1f5f9;">
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">STT</th>
@@ -382,7 +382,7 @@
                                     @elseif($previewSupplyType === 'min_late')
                                         {{-- Bảng Min Late / Flywood --}}
                                         @php $sumQty = 0; @endphp
-                                        <table class="w-full" style="border-collapse: collapse; min-width: 100%;">
+                                        <table class="w-full preview-supply-table" style="border-collapse: collapse; width: 100%;">
                                             <thead>
                                                 <tr style="background-color: #f1f5f9;">
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">STT</th>
@@ -458,7 +458,7 @@
                                     @elseif($previewSupplyType === 'glass')
                                         {{-- Bảng Glass --}}
                                         @php $sumQty = 0; $sumArea = 0; $sumTotal = 0; @endphp
-                                        <table class="w-full" style="border-collapse: collapse; min-width: 100%;">
+                                        <table class="w-full preview-supply-table" style="border-collapse: collapse; width: 100%;">
                                             <thead>
                                                 <tr style="background-color: #f1f5f9;">
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">STT</th>
@@ -541,6 +541,10 @@
 
                 <!-- Chi tiết hóa đơn dịch vụ & Vật tư bổ sung -->
                 @if($previewPaymentDetails && $previewPaymentDetails->count() > 0)
+                    @php
+                        $hasPreviewPriceOnly = in_array($acrylicOrder->type, ['acrylic', 'glass', 'min_late', 'Flywood', 'flywood', 'lic', 'service'])
+                            || $previewPaymentDetails->contains(fn($d) => floatval(is_object($d) ? ($d->price_only ?? 0) : ($d['price_only'] ?? 0)) > 0);
+                    @endphp
                     <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-sm">
                         <div class="flex items-center gap-2 mb-4 pb-3 border-b border-neutral-100">
                             <iconify-icon icon="lucide:receipt" class="text-lg text-primary-500"></iconify-icon>
@@ -556,6 +560,9 @@
                                         <th style="border: 1.5px solid #cbd5e1; padding: 9px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 90px; white-space: nowrap;">Quy cách</th>
                                         <th style="border: 1.5px solid #cbd5e1; padding: 9px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 70px; white-space: nowrap;">Số lượng</th>
                                         <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 105px; white-space: nowrap;">Đơn giá</th>
+                                        @if($hasPreviewPriceOnly)
+                                            <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 95px; white-space: nowrap;">Đơn giá chỉ</th>
+                                        @endif
                                         <th class="preview-price-col" style="border: 1.5px solid #cbd5e1; padding: 9px 6px; text-align: right; color: #0f172a; font-weight: 700; font-size: 12px; text-transform: uppercase; width: 120px; white-space: nowrap;">Thành tiền</th>
                                     </tr>
                                 </thead>
@@ -570,6 +577,7 @@
                                             $dimStr = ($pLen || $pWid) ? (($pLen ? number_format(floatval($pLen), 0, ',', '.') : '—') . ' x ' . ($pWid ? number_format(floatval($pWid), 0, ',', '.') : '—')) : '—';
                                             $pQty = floatval(is_object($pDetail) ? ($pDetail->quantity ?? 0) : ($pDetail['quantity'] ?? 0));
                                             $pPrice = floatval(is_object($pDetail) ? ($pDetail->price ?? 0) : ($pDetail['price'] ?? 0));
+                                            $pPriceOnly = floatval(is_object($pDetail) ? ($pDetail->price_only ?? 0) : ($pDetail['price_only'] ?? 0));
                                             $pTotal = floatval(is_object($pDetail) ? ($pDetail->total ?? 0) : ($pDetail['total'] ?? 0));
                                             $sumPayTotal += $pTotal;
                                         @endphp
@@ -580,6 +588,9 @@
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $dimStr }}</td>
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ floatval($pQty) == intval($pQty) ? number_format($pQty, 0, ',', '.') : number_format($pQty, 2, ',', '.') }}</td>
                                             <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ number_format($pPrice, 0, ',', '.') }} đ</td>
+                                            @if($hasPreviewPriceOnly)
+                                                <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $pPriceOnly > 0 ? number_format($pPriceOnly, 0, ',', '.') . ' đ' : '—' }}</td>
+                                            @endif
                                             <td class="preview-price-col" style="border: 1px solid #cbd5e1; padding: 7px 6px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ number_format($pTotal, 0, ',', '.') }} đ</td>
                                         </tr>
                                     @endforeach
@@ -587,7 +598,7 @@
                                 <tfoot class="preview-price-block">
                                     <tr style="background-color: #f8fafc; font-weight: 700; border-top: 2px solid #94a3b8;">
                                         <td style="border: 1px solid #cbd5e1; padding: 8px 4px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">TỔNG</td>
-                                        <td colspan="5" style="border: 1px solid #cbd5e1;"></td>
+                                        <td colspan="{{ $hasPreviewPriceOnly ? 6 : 5 }}" style="border: 1px solid #cbd5e1;"></td>
                                         <td style="border: 1px solid #cbd5e1; padding: 8px 6px; text-align: right; color: #059669; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ number_format(round($sumPayTotal), 0, ',', '.') }} đ</td>
                                     </tr>
                                 </tfoot>
@@ -1400,14 +1411,11 @@
         });
 
         // Mở rộng các khối cuộn bảng để không bị cắt bớt cột
-        clone.querySelectorAll('.overflow-x-auto, .overflow-y-auto').forEach(el => {
+        clone.querySelectorAll('.overflow-x-auto, .overflow-y-auto, .overflow-hidden').forEach(el => {
             el.style.overflow = 'visible';
             el.style.width = '100%';
             el.style.maxWidth = 'none';
         });
-
-        // Chiều rộng tự nhiên khớp với khung xem trước (tối thiểu 1150px)
-        const targetWidth = Math.max(captureEl.scrollWidth, captureEl.offsetWidth, 1150);
 
         // Wrapper đặt tại (0, 0) dưới lớp modal (z-index: -9999).
         // Tuyệt đối không đặt -99999px vì Chromium sẽ tắt DirectWrite subpixel hinting gây mờ chữ!
@@ -1416,20 +1424,31 @@
         wrapper.style.position = 'fixed';
         wrapper.style.top = '0';
         wrapper.style.left = '0';
-        wrapper.style.width = targetWidth + 'px';
+        wrapper.style.width = 'max-content';
+        wrapper.style.minWidth = '1320px';
         wrapper.style.zIndex = '-9999';
         wrapper.style.pointerEvents = 'none';
         wrapper.style.background = '#ffffff';
         wrapper.style.overflow = 'visible';
 
-        clone.style.width = targetWidth + 'px';
-        clone.style.minWidth = targetWidth + 'px';
+        clone.style.width = '1320px';
+        clone.style.minWidth = '1320px';
         clone.style.maxWidth = 'none';
         clone.style.margin = '0';
-        // Giữ nguyên 100% padding, borders, backgrounds, font sizes như trên màn hình xem trước
 
         wrapper.appendChild(clone);
         document.body.appendChild(wrapper);
+
+        // Chờ 1 reflow rồi đo đúng chiều rộng thực tế lớn nhất của bảng (kể cả bảng gia công 17 cột) để không bao giờ bị cắt mất cột bên phải
+        await new Promise(r => setTimeout(r, 60));
+        let maxContentWidth = Math.max(captureEl.offsetWidth || 0, clone.scrollWidth || 0, 1320);
+        clone.querySelectorAll('table').forEach(tbl => {
+            maxContentWidth = Math.max(maxContentWidth, (tbl.scrollWidth || 0) + 36);
+        });
+        const finalWidth = Math.ceil(maxContentWidth);
+        wrapper.style.width = finalWidth + 'px';
+        clone.style.width = finalWidth + 'px';
+        clone.style.minWidth = finalWidth + 'px';
 
         // Chờ 120ms để trình duyệt tính toán reflow và render font glyphs chuẩn xác
         await new Promise(r => setTimeout(r, 120));
@@ -1437,6 +1456,8 @@
         try {
             const canvas = await html2canvas(clone, {
                 scale: 2, // Tỷ lệ số nguyên 2x (Retina) siêu sắc nét, không bị nhòe pixel do số lẻ
+                width: finalWidth,
+                windowWidth: Math.max(finalWidth, document.documentElement.clientWidth || finalWidth),
                 useCORS: true,
                 allowTaint: true,
                 backgroundColor: '#ffffff',
@@ -1637,6 +1658,27 @@
 </script>
 
 <style>
+.preview-supply-table {
+    width: 100% !important;
+    table-layout: auto;
+}
+.preview-supply-table th {
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    line-height: 1.25 !important;
+    padding: 6px 4px !important;
+    font-size: 11px !important;
+}
+.preview-supply-table td {
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    line-height: 1.3 !important;
+    padding: 5px 4px !important;
+    font-size: 11.5px !important;
+}
+
 #preview-order-print-container {
     display: none;
 }

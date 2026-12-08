@@ -42,6 +42,7 @@ trait HandlesMixedSupplies
             'supplies.*.items.*.cnc'                       => 'nullable|integer',
             'supplies.*.items.*.direction'                 => 'nullable|max:100',
             'supplies.*.items.*.grain_direction'           => 'nullable|max:100',
+            'payment_details.*.price_only'                 => 'nullable',
         ];
     }
 

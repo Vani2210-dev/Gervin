@@ -645,7 +645,7 @@
 
                     <div class="p-6">
                         @php
-                            $hasPriceOnly = in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
+                            $hasPriceOnly = in_array($acrylicOrder->type, ['acrylic', 'glass', 'min_late', 'Flywood', 'flywood', 'lic', 'service']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
                         @endphp
                         <div class="overflow-x-auto">
                             <table class="table bordered-table sm-table mb-0 min-w-[800px] no-mobile-cards">
