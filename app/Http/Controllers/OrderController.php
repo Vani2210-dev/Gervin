@@ -39,6 +39,13 @@ class OrderController extends Controller
         $this->middleware('permission:view order',   ['only' => ['index', 'show', 'exportExcel']]);
         $this->middleware('permission:add order',    ['only' => ['create', 'createByType', 'store']]);
         $this->middleware('permission:edit order',   ['only' => ['edit', 'update']]);
+        $this->middleware(function ($request, $next) {
+            $user = auth()->user();
+            if (!$user || (!$user->can('edit order') && !$user->hasRole('Admin'))) {
+                abort(403, 'Bạn không có quyền chuyển loại đơn hàng.');
+            }
+            return $next($request);
+        }, ['only' => ['updateType']]);
         $this->middleware('permission:delete order', ['only' => ['destroy', 'bulkDestroy']]);
         $this->middleware(function ($request, $next) {
             $user = auth()->user();
@@ -1662,6 +1669,205 @@ class OrderController extends Controller
         }
 
         return redirect()->back()->with('error', 'Thao tác không hợp lệ.');
+    }
+
+    /**
+     * Chuyển nhanh loại đơn hàng ngay trên bảng danh sách đơn.
+     */
+    public function updateType(Request $request, Order $order)
+    {
+        $user = auth()->user();
+        if ($user && !$user->canViewAllMarketGroups()) {
+            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+                return response()->json(['success' => false, 'message' => 'Bạn không có quyền thao tác đơn hàng này.'], 403);
+            }
+        }
+
+        if ($order->isLockedForEdit($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Đơn hàng đang bị khóa chỉnh sửa hoặc đã duyệt/hoàn thành.',
+            ], 403);
+        }
+
+        if ($order->relation_type === 'rework') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Đơn sửa tấm không hỗ trợ đổi loại đơn.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'type' => 'required|string|in:acrylic,glass,min_late,Flywood,lic',
+        ]);
+
+        $newType = $validated['type'];
+        $oldType = (string) ($order->type ?? 'acrylic');
+
+        $typeMeta = [
+            'acrylic'  => ['label' => 'Acrylic', 'class' => 'bg-primary-100 text-primary-600 border border-primary-200'],
+            'min_late' => ['label' => 'Min-Late', 'class' => 'bg-warning-100 text-warning-600 border border-warning-200'],
+            'glass'    => ['label' => 'Glass', 'class' => 'bg-info-100 text-info-600 border border-info-200'],
+            'Flywood'  => ['label' => 'Flywood', 'class' => 'bg-amber-100 text-amber-700 border border-amber-300'],
+            'lic'      => ['label' => 'Gia công lic', 'class' => 'bg-purple-100 text-purple-700 border border-purple-300'],
+        ];
+
+        $meta = $typeMeta[$newType] ?? ['label' => $newType, 'class' => 'bg-neutral-100 text-neutral-600'];
+
+        if ($newType === $oldType) {
+            return response()->json([
+                'success'       => true,
+                'message'       => 'Loại đơn không thay đổi.',
+                'type'          => $newType,
+                'label'         => $meta['label'],
+                'badge_class'   => $meta['class'],
+                'reload_needed' => false,
+            ]);
+        }
+
+        $sourceGroup = $this->resolveOrderStorageGroup($oldType);
+        $targetGroup = $this->resolveOrderStorageGroup($newType);
+        $crossGroup = $sourceGroup !== $targetGroup;
+
+        DB::transaction(function () use ($order, $newType, $sourceGroup, $targetGroup, $crossGroup) {
+            if ($crossGroup) {
+                $this->migrateOrderSuppliesBetweenGroups($order, $sourceGroup, $targetGroup);
+            }
+            $order->type = $newType;
+            $order->save();
+        });
+
+        return response()->json([
+            'success'       => true,
+            'message'       => "Đã chuyển đơn {$order->order_code} sang loại {$meta['label']}.",
+            'type'          => $newType,
+            'label'         => $meta['label'],
+            'badge_class'   => $meta['class'],
+            'reload_needed' => $crossGroup,
+        ]);
+    }
+
+    private function resolveOrderStorageGroup(string $type): string
+    {
+        $lower = strtolower($type);
+        if (in_array($lower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+            return 'min_late';
+        }
+        if ($lower === 'glass') {
+            return 'glass';
+        }
+        return 'acrylic';
+    }
+
+    private function migrateOrderSuppliesBetweenGroups(Order $order, string $sourceGroup, string $targetGroup): void
+    {
+        $groupConfig = [
+            'acrylic' => [
+                'relation'   => 'items',
+                'code_class' => \App\Models\AcrylicOrderItemCode::class,
+                'fk'         => 'acrylic_order_item_id',
+            ],
+            'min_late' => [
+                'relation'   => 'minLateItems',
+                'code_class' => \App\Models\MinLateOrderItemCode::class,
+                'fk'         => 'min_late_order_item_id',
+            ],
+            'glass' => [
+                'relation'   => 'glassItems',
+                'code_class' => \App\Models\GlassOrderItemCode::class,
+                'fk'         => 'glass_order_item_id',
+            ],
+        ];
+
+        $src = $groupConfig[$sourceGroup];
+        $dst = $groupConfig[$targetGroup];
+
+        $order->load(['supplies.' . $src['relation'] . '.codes']);
+
+        foreach ($order->supplies as $supply) {
+            $sourceItems = $supply->{$src['relation']};
+            foreach ($sourceItems as $srcItem) {
+                $sizeArr = is_array($srcItem->size ?? null)
+                    ? $srcItem->size
+                    : (is_string($srcItem->size ?? null) ? (json_decode($srcItem->size, true) ?? []) : []);
+
+                $name = $srcItem->product_name ?? $srcItem->name ?? 'Sản phẩm';
+                $height = $srcItem->height ?? $sizeArr['height'] ?? $sizeArr['dai'] ?? null;
+                $width = $srcItem->width ?? $sizeArr['width'] ?? $sizeArr['rong'] ?? null;
+                $qty = (int) ($srcItem->wing_quantity ?? $srcItem->quantity ?? 1);
+                $direction = $srcItem->grain_direction ?? $srcItem->direction ?? $srcItem->wing_opening_direction ?? null;
+
+                $dstItem = null;
+                if ($targetGroup === 'acrylic') {
+                    $dstItem = \App\Models\AcrylicOrderItem::create([
+                        'order_supply_id' => $supply->id,
+                        'product_name'    => $name,
+                        'thickness'       => $srcItem->thickness,
+                        'height'          => $height !== null ? (float) $height : null,
+                        'width'           => $width !== null ? (float) $width : null,
+                        'grain_direction' => $direction,
+                        'quantity'        => max(1, $qty),
+                        'unit_price'      => (float) ($srcItem->unit_price ?? 0),
+                        'total_price'     => (float) ($srcItem->total_price ?? 0),
+                        'notes'           => $srcItem->notes,
+                        'bevel'           => $srcItem->bevel ?? null,
+                        'formula'         => $srcItem->formula ?? null,
+                        'old_size'        => $srcItem->old_size ?? null,
+                    ]);
+                } elseif ($targetGroup === 'min_late') {
+                    $dstItem = \App\Models\MinLateOrderItem::create([
+                        'order_supply_id' => $supply->id,
+                        'name'            => $name,
+                        'thickness'       => $srcItem->thickness,
+                        'size'            => ['height' => $height, 'width' => $width],
+                        'quantity'        => max(1, $qty),
+                        'bevel'           => $srcItem->bevel ?? null,
+                        'direction'       => $direction,
+                        'notes'           => $srcItem->notes,
+                        'formula'         => $srcItem->formula ?? null,
+                        'old_size'        => $srcItem->old_size ?? null,
+                    ]);
+                } else {
+                    $hFloat = $height !== null ? (float) $height : 0;
+                    $wFloat = $width !== null ? (float) $width : 0;
+                    $areaM2 = $srcItem->area_m2 ?? $srcItem->wing_area ?? (($hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * max(1, $qty)) / 1000000, 4) : 0);
+                    $dstItem = \App\Models\GlassOrderItem::create([
+                        'order_supply_id'        => $supply->id,
+                        'product_name'           => $name,
+                        'thickness'              => $srcItem->thickness,
+                        'wing_opening_direction' => $direction,
+                        'height'                 => $height !== null ? (float) $height : null,
+                        'width'                  => $width !== null ? (float) $width : null,
+                        'wing_quantity'          => max(1, $qty),
+                        'area_m2'                => (float) $areaM2,
+                        'unit_price'             => (float) ($srcItem->unit_price ?? 0),
+                        'total_price'            => (float) ($srcItem->total_price ?? 0),
+                        'notes'                  => $srcItem->notes,
+                        'formula'                => $srcItem->formula ?? null,
+                        'old_size'               => $srcItem->old_size ?? null,
+                    ]);
+                }
+
+                $codes = $srcItem->codes ?? collect();
+                if ($codes->isNotEmpty() && $dstItem) {
+                    $productIds = [];
+                    foreach ($codes as $code) {
+                        $productIds[] = $code->product_id;
+                        $dst['code_class']::create([
+                            $dst['fk']   => $dstItem->id,
+                            'product_id' => $code->product_id,
+                            'status'     => $code->status,
+                        ]);
+                    }
+                    \App\Models\PackingPackageItem::where('item_code_type', $src['code_class'])
+                        ->whereIn('item_code_id', $productIds)
+                        ->update(['item_code_type' => $dst['code_class']]);
+                }
+
+                $srcItem->codes()->delete();
+                $srcItem->delete();
+            }
+        }
     }
 
     public function destroy(Request $request, Order $order)

@@ -224,7 +224,6 @@
                                 <input type="text" id="product_code" name="product_code" value="{{ old('product_code') }}"
                                     class="packing-package-page__scan-input packing-package-page__scan-input--code form-control rounded-lg text-center font-mono py-3"
                                     placeholder="Quét mã QR / Barcode..."
-                                    autofocus
                                     required>
 
                                 <button type="button" onclick="startScanning()"

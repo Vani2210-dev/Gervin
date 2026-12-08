@@ -499,10 +499,8 @@
 
             function openScanOrderModal() {
                 const modal = document.getElementById('scanOrderModal');
-                const input = document.getElementById('scanOrderInput');
                 if (modal) {
                     modal.classList.remove('hidden');
-                    setTimeout(() => input?.focus(), 100);
                 }
             }
 
@@ -602,7 +600,6 @@
 
                 const code = sanitizeOrderScanCode(input.value);
                 if (!code) {
-                    input.focus();
                     return;
                 }
 
@@ -634,12 +631,10 @@
                 } catch (err) {
                     playOrderScanBeep(false);
                     showScanOrderAlert(err.message || 'Không thể quét đơn.', false);
-                    input.select();
                 } finally {
                     scanOrderSubmitting = false;
                     btn.disabled = false;
                     btn.innerHTML = origHtml;
-                    setTimeout(() => input.focus(), 50);
                 }
             }
 

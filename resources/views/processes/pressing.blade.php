@@ -70,7 +70,7 @@
                         </div>
                         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4">
                             <div class="relative flex-grow">
-                                <input type="text" id="order_qr_input" autofocus
+                                <input type="text" id="order_qr_input"
                                     class="w-full pl-4 pr-10 py-3 sm:py-4 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base sm:text-lg font-mono font-bold"
                                     placeholder="Quét mã tấm ván hoặc LSX...">
                                 <span class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
@@ -213,8 +213,6 @@ function switchActionType(type) {
         submitBtnIcon.setAttribute('icon', 'lucide:refresh-cw');
         submitBtnText.textContent = 'Xác nhận Quay lại bước ép ván';
     }
-
-    setTimeout(() => document.getElementById('order_qr_input')?.focus(), 50);
 }
 
 function fillOrderQr(code) {
@@ -303,7 +301,6 @@ async function submitOrderPress() {
     if (!code) {
         playBeep(false);
         showToast('Vui lòng quét hoặc nhập mã QR tấm ván / Lệnh sản xuất!', 'error');
-        input.focus();
         return;
     }
 
@@ -335,7 +332,6 @@ async function submitOrderPress() {
             showToast(res.message, 'success');
             input.value = '';
             document.getElementById('order_notes').value = '';
-            input.focus();
 
             if (res.data) {
                 prependHistoryRow(res.data);

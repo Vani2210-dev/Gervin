@@ -58,7 +58,7 @@
         @endphp
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch order-type-page__grid">
-            @foreach($typeLabels as $type => $label)
+            @foreach(collect($typeLabels)->except('lic') as $type => $label)
                 @php
                     $cardMeta = [
                         'acrylic' => [

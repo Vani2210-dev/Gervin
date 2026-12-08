@@ -429,33 +429,47 @@
                                     </div>
                                 </td>
                                 <td class="px-3 align-middle whitespace-nowrap">
-                                    @if($order->type)
-                                        @php
-                                            $isReworkType = $order->relation_type === 'rework';
-                                            $typeColors = [
-                                                'acrylic' => 'bg-primary-100 text-primary-600 border border-primary-200',
-                                                'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
-                                                'glass' => 'bg-info-100 text-info-600 border border-info-200',
-                                                'Flywood' => 'bg-amber-100 text-amber-700 border border-amber-300',
-                                                'lic' => 'bg-purple-100 text-purple-700 border border-purple-300',
-                                                'service' => 'bg-purple-100 text-purple-700 border border-purple-300',
-                                            ];
-                                            $typeLabels = [
-                                                'acrylic' => 'Acrylic',
-                                                'min_late' => 'Min-Late',
-                                                'glass' => 'Glass',
-                                                'Flywood' => 'Flywood',
-                                                'lic' => 'Gia công lic',
-                                                'service' => 'Dịch vụ & Vật tư',
-                                            ];
-                                            $displayTypeColor = $isReworkType
-                                                ? 'bg-orange-100 text-orange-700 border border-orange-200'
-                                                : ($typeColors[$order->type] ?? 'bg-neutral-100 text-neutral-600');
-                                            $displayTypeLabel = $isReworkType
-                                                ? 'Sửa tấm'
-                                                : ($typeLabels[$order->type] ?? $order->type);
-                                        @endphp
-                                        <span class="px-2 py-0.5 rounded border text-xs font-semibold {{ $displayTypeColor }}">
+                                    @php
+                                        $isReworkType = $order->relation_type === 'rework';
+                                        $typeColors = [
+                                            'acrylic'  => 'bg-primary-100 text-primary-600 border border-primary-200',
+                                            'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
+                                            'glass'    => 'bg-info-100 text-info-600 border border-info-200',
+                                            'Flywood'  => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                            'lic'      => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                            'service'  => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                        ];
+                                        $typeLabels = [
+                                            'acrylic'  => 'Acrylic',
+                                            'min_late' => 'Min-Late',
+                                            'glass'    => 'Glass',
+                                            'Flywood'  => 'Flywood',
+                                            'lic'      => 'Gia công lic',
+                                            'service'  => 'Dịch vụ & Vật tư',
+                                        ];
+                                        $displayTypeColor = $isReworkType
+                                            ? 'bg-orange-100 text-orange-700 border border-orange-200'
+                                            : ($typeColors[$order->type] ?? 'bg-neutral-100 text-neutral-600 border border-neutral-200');
+                                        $displayTypeLabel = $isReworkType
+                                            ? 'Sửa tấm'
+                                            : ($typeLabels[$order->type] ?? ($order->type ?: 'Chưa chọn'));
+                                        $canChangeType = !$isReworkType
+                                            && (auth()->user()?->can('edit order') || auth()->user()?->hasRole('Admin'))
+                                            && !$order->isLockedForEdit(auth()->user());
+                                    @endphp
+                                    @if($canChangeType)
+                                        <button type="button"
+                                            onclick="openOrderTypeSwitcher(event, this)"
+                                            data-order-id="{{ $order->id }}"
+                                            data-order-code="{{ $order->order_code ?: ('#' . $order->id) }}"
+                                            data-current-type="{{ $order->type ?? '' }}"
+                                            class="order-type-switch-btn inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold cursor-pointer hover:opacity-80 transition-opacity {{ $displayTypeColor }}"
+                                            title="Bấm để chuyển loại đơn">
+                                            <span class="order-type-badge-label">{{ $displayTypeLabel }}</span>
+                                            <iconify-icon icon="lucide:chevron-down" class="text-[11px] opacity-75"></iconify-icon>
+                                        </button>
+                                    @elseif($order->type)
+                                        <span class="px-2 py-0.5 rounded text-xs font-semibold {{ $displayTypeColor }}">
                                             {{ $displayTypeLabel }}
                                         </span>
                                     @else
@@ -1650,6 +1664,30 @@
 @endforeach
 @include('orders._request_edit_modal')
 
+{{-- Menu dropdown chuyển nhanh loại đơn hàng --}}
+<div id="orderTypeDropdownMenu" class="hidden fixed z-[99999] w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl py-1.5 text-xs">
+    <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-100 mb-1">
+        Chuyển loại đơn <span id="orderTypeMenuCode" class="text-primary-600 font-mono"></span>
+    </div>
+    @foreach([
+        ['key' => 'acrylic',  'label' => 'Acrylic',  'dot' => 'bg-blue-500'],
+        ['key' => 'min_late', 'label' => 'Min-Late', 'dot' => 'bg-emerald-500'],
+        ['key' => 'Flywood',  'label' => 'Flywood',  'dot' => 'bg-amber-500'],
+        ['key' => 'glass',    'label' => 'Glass',    'dot' => 'bg-cyan-500'],
+    ] as $opt)
+        <button type="button"
+            onclick="selectOrderTypeOption('{{ $opt['key'] }}')"
+            data-type-key="{{ $opt['key'] }}"
+            class="order-type-menu-option w-full px-3 py-2 text-left flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-semibold transition-colors">
+            <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full {{ $opt['dot'] }}"></span>
+                <span>{{ $opt['label'] }}</span>
+            </span>
+            <iconify-icon icon="lucide:check" class="order-type-option-check text-primary-600 hidden"></iconify-icon>
+        </button>
+    @endforeach
+</div>
+
 {{-- Container nạp modal Xem trước đơn hàng động bằng AJAX --}}
 <div id="order-preview-modal-container"></div>
 @endsection
@@ -1717,6 +1755,127 @@
             alert(err.message || 'Lỗi khi tải bản xem trước');
         });
     }
+
+    let activeOrderTypeSwitchBtn = null;
+    const orderTypeUpdateUrlTemplate = @json(route('orders.update-type', ['order' => '__ORDER_ID__']));
+    const orderTypeCsrfToken = @json(csrf_token());
+
+    function openOrderTypeSwitcher(event, btn) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        const menu = document.getElementById('orderTypeDropdownMenu');
+        if (!menu || !btn) return;
+
+        if (activeOrderTypeSwitchBtn === btn && !menu.classList.contains('hidden')) {
+            closeOrderTypeSwitcher();
+            return;
+        }
+
+        activeOrderTypeSwitchBtn = btn;
+        const currentType = btn.dataset.currentType || '';
+        const orderCode = btn.dataset.orderCode || '';
+        const codeEl = document.getElementById('orderTypeMenuCode');
+        if (codeEl) codeEl.textContent = orderCode;
+
+        menu.querySelectorAll('.order-type-menu-option').forEach(opt => {
+            const isCurrent = opt.dataset.typeKey === currentType;
+            const check = opt.querySelector('.order-type-option-check');
+            if (check) check.classList.toggle('hidden', !isCurrent);
+            opt.classList.toggle('bg-primary-50/70', isCurrent);
+        });
+
+        menu.classList.remove('hidden');
+        const rect = btn.getBoundingClientRect();
+        const menuW = menu.offsetWidth || 176;
+        const menuH = menu.offsetHeight || 170;
+
+        let left = rect.left;
+        if (left + menuW > window.innerWidth - 12) {
+            left = window.innerWidth - menuW - 12;
+        }
+        let top = rect.bottom + 6;
+        if (top + menuH > window.innerHeight - 12) {
+            top = Math.max(8, rect.top - menuH - 6);
+        }
+
+        menu.style.left = Math.max(8, left) + 'px';
+        menu.style.top = top + 'px';
+    }
+
+    function closeOrderTypeSwitcher() {
+        const menu = document.getElementById('orderTypeDropdownMenu');
+        if (menu) menu.classList.add('hidden');
+        activeOrderTypeSwitchBtn = null;
+    }
+
+    async function selectOrderTypeOption(newType) {
+        const btn = activeOrderTypeSwitchBtn;
+        if (!btn) return;
+        const orderId = btn.dataset.orderId;
+        const currentType = btn.dataset.currentType || '';
+
+        closeOrderTypeSwitcher();
+        if (!orderId || newType === currentType) return;
+
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+
+        try {
+            const url = orderTypeUpdateUrlTemplate.replace('__ORDER_ID__', String(orderId));
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': orderTypeCsrfToken,
+                },
+                body: JSON.stringify({ type: newType }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.message || 'Không thể chuyển loại đơn.');
+            }
+
+            if (data.reload_needed) {
+                window.location.reload();
+                return;
+            }
+
+            btn.dataset.currentType = data.type;
+            btn.className = `order-type-switch-btn inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold cursor-pointer hover:opacity-80 transition-opacity ${data.badge_class}`;
+            btn.innerHTML = `<span class="order-type-badge-label">${data.label}</span><iconify-icon icon="lucide:chevron-down" class="text-[11px] opacity-75"></iconify-icon>`;
+
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: data.message,
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            }
+        } catch (err) {
+            btn.innerHTML = origHtml;
+            alert(err.message || 'Lỗi khi chuyển loại đơn.');
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('opacity-60');
+        }
+    }
+
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('#orderTypeDropdownMenu') && !e.target.closest('.order-type-switch-btn')) {
+            closeOrderTypeSwitcher();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeOrderTypeSwitcher();
+    });
+    window.addEventListener('scroll', closeOrderTypeSwitcher, true);
 
     document.addEventListener('DOMContentLoaded', function () {
         const filterCustomer = document.getElementById('filter_customer_id');

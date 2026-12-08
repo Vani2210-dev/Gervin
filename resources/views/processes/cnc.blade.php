@@ -67,7 +67,7 @@
                             </div>
                             <div class="flex items-center gap-2 sm:gap-3">
                                 <div class="relative flex-grow">
-                                    <input type="text" id="product_code" name="product_code" required autofocus
+                                    <input type="text" id="product_code" name="product_code" required
                                         class="w-full pl-4 pr-10 py-3.5 sm:py-4 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500 text-base sm:text-lg font-mono"
                                         placeholder="Quét mã QR...">
                                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
@@ -198,7 +198,6 @@
             if (productCodeInput) {
                 productCodeInput.value = code;
                 toggleSubmitButton();
-                productCodeInput.focus();
                 doSubmitCnc();
             }
         }
@@ -440,8 +439,7 @@
                     document.getElementById("product_code").value = "";
                     document.getElementById("notes").value = "";
                     toggleSubmitButton();
-                    document.getElementById("product_code").focus();
-                    
+
                     if (window.prependProcessHistoryRow) {
                         window.prependProcessHistoryRow(res.data, { actionType: res.action_type });
                     }

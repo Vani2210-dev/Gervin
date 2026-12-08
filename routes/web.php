@@ -440,6 +440,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('orders/create/{type}', [OrderController::class, 'createByType'])->name('orders.create.type');
     Route::post('orders/discard-draft', [OrderController::class, 'discardDraft'])->name('orders.discard-draft');
     Route::post('orders/{order}/update-status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
+    Route::post('orders/{order}/update-type', [OrderController::class, 'updateType'])->name('orders.update-type');
     Route::get('orders/{order}/production-stats', [OrderController::class, 'productionStats'])->name('orders.production-stats');
     Route::get('orders/image/{filename}', [OrderController::class, 'serveImage'])->name('orders.image');
     Route::post('orders/{order}/create-rework', [OrderController::class, 'createReworkOrder'])->name('orders.create-rework');

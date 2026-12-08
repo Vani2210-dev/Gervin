@@ -143,7 +143,7 @@
                         <div>
                             <label for="product_code" id="labelProductCode" class="block text-xs sm:text-sm font-semibold text-neutral-700 dark:text-neutral-300 mb-2">Mã định danh sản phẩm (QR)</label>
                             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
-                                <input type="text" id="product_code" name="product_code" required autofocus
+                                <input type="text" id="product_code" name="product_code" required
                                     class="w-full pl-4 pr-4 py-3.5 sm:py-4 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500 text-base sm:text-lg font-mono font-bold"
                                     placeholder="Quét mã để HOÀN THÀNH QC...">
 
@@ -383,7 +383,6 @@
                 if (submitBtnText) submitBtnText.textContent = "Kiểm tra thông tin & Chọn lỗi";
                 if (submitBtnIcon) submitBtnIcon.setAttribute("icon", "lucide:search");
             }
-            if (input) input.focus();
         }
 
         // Audio feedback
@@ -573,7 +572,6 @@
                     document.getElementById("product_code").value = "";
                     toggleSubmitButton();
                     document.getElementById("productDetailsSection").classList.add("hidden");
-                    document.getElementById("product_code").focus();
 
                     // Prepend or update history table
                     prependHistoryTable(res);
@@ -801,7 +799,6 @@
                     document.getElementById("product_code").value = "";
                     toggleSubmitButton();
                     document.getElementById("productDetailsSection").classList.add("hidden");
-                    document.getElementById("product_code").focus();
 
                     // Prepend or update history table
                     prependHistoryTable(res);

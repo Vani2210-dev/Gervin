@@ -88,7 +88,7 @@
                         </div>
                         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                             <div class="relative flex-grow">
-                                <input type="text" id="delivery_qr_input" autofocus
+                                <input type="text" id="delivery_qr_input"
                                     class="w-full pl-4 pr-10 py-3.5 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base font-mono font-bold"
                                     placeholder="Quét hoặc nhập mã kiện (VD: 261207001, PK1)...">
                                 <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
