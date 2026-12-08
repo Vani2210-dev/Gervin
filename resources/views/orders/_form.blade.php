@@ -2773,7 +2773,21 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Clipboard paste handler (Ctrl+V) for images
     document.addEventListener('paste', function(event) {
-        const clipboardItems = (event.clipboardData || window.clipboardData).items;
+        const clipboardData = event.clipboardData || window.clipboardData;
+        if (!clipboardData) return;
+
+        // Không đính kèm ảnh khi đang dán vào ô bảng vật tư/hóa đơn hoặc khi clipboard có text (Excel luôn kèm ảnh preview cùng dữ liệu text)
+        const isInOrderTable = Boolean(
+            event.target?.closest?.('.order-item-row, .payment-detail-row, table.bordered-table')
+            || document.activeElement?.closest?.('.order-item-row, .payment-detail-row, table.bordered-table')
+            || (typeof window.getExcelSelectedCells === 'function' && window.getExcelSelectedCells().length > 0)
+        );
+        const hasPlainText = Boolean((clipboardData.getData('text/plain') || clipboardData.getData('text') || '').trim());
+        if (isInOrderTable || hasPlainText) {
+            return;
+        }
+
+        const clipboardItems = clipboardData.items || [];
         let imagePasted = false;
         const newFiles = [];
 
@@ -3299,8 +3313,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const clipboardData = event.clipboardData || window.clipboardData;
         if (!clipboardData) return;
 
-        // Bỏ qua nếu đang paste hình ảnh
-        if (clipboardData.types && Array.from(clipboardData.types).includes('Files')) {
+        const pastedText = clipboardData.getData('text/plain') || clipboardData.getData('text') || '';
+
+        // Chỉ bỏ qua nếu clipboard chỉ có ảnh thuần (không có dữ liệu text từ Excel)
+        if (!pastedText && clipboardData.types && Array.from(clipboardData.types).includes('Files')) {
             const items = clipboardData.items;
             for (let i = 0; i < items.length; i++) {
                 if (items[i].type && items[i].type.indexOf('image') !== -1) {
@@ -3309,7 +3325,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        const pastedText = clipboardData.getData('text/plain') || clipboardData.getData('text') || '';
         window.applyExcelPasteText(currentInput, pastedText, event);
     });
 
