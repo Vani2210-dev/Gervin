@@ -372,7 +372,7 @@ class WoodBoardController extends Controller
             'display_order' => $request->display_order,
         ]);
 
-        $this->syncPricesForType($type, $oldPrefix, $oldName);
+        $this->syncPricesForType($type, $oldPrefix, $oldName, $request->boolean('sync_names_to_boards', true));
 
         return redirect()->back()->with('success', 'Cập nhật loại ván thành công.');
     }
@@ -402,7 +402,9 @@ class WoodBoardController extends Controller
             'deleted_types.*'           => 'required|integer|exists:wood_board_types,id',
         ]);
 
-        \DB::transaction(function () use ($request) {
+        $forceSyncNames = $request->boolean('sync_names_to_boards');
+
+        \DB::transaction(function () use ($request, $forceSyncNames) {
             // 1. Delete types
             $deletedIds = $request->input('deleted_types', []);
             if (!empty($deletedIds)) {
@@ -426,7 +428,7 @@ class WoodBoardController extends Controller
                         'display_order' => $data['display_order'],
                     ]);
 
-                    $this->syncPricesForType($type, $oldPrefix, $oldName);
+                    $this->syncPricesForType($type, $oldPrefix, $oldName, $forceSyncNames);
                 }
             }
 
@@ -451,10 +453,17 @@ class WoodBoardController extends Controller
      * Mã số = mã màu + tiền tố loại ván (ví dụ: GV103 + .BA = GV103.BA)
      * Tên hàng = Tên loại ván mới (name)
      */
-    private function syncPricesForType(WoodBoardType $type, ?string $oldPrefix = null, ?string $oldName = null)
+    private function syncPricesForType(WoodBoardType $type, ?string $oldPrefix = null, ?string $oldName = null, bool $forceSyncNames = false)
     {
         $prefix = $type->prefix ?? '';
         $boards = WoodBoard::all();
+        $nameChanged = ($oldName !== null && $oldName !== $type->name);
+        $shouldSyncName = $nameChanged || $forceSyncNames;
+
+        if ($shouldSyncName) {
+            WoodBoardPriceGroupPrice::where('wood_board_type_id', $type->id)
+                ->update(['name' => $type->name]);
+        }
 
         foreach ($boards as $board) {
             $computedCode = $board->color_code . $prefix;
@@ -480,12 +489,16 @@ class WoodBoardController extends Controller
                 if (($oldPrefix !== null && $oldPrefix !== $type->prefix) || empty($price->code)) {
                     $updates['code'] = $computedCode;
                 }
-                // Nếu tên loại ván thay đổi và tên hàng cũ trùng tên loại ván cũ hoặc đang rỗng, cập nhật tên hàng mới
-                if ($oldName !== null && $oldName !== $type->name && (empty($price->name) || $price->name === $oldName)) {
+                // Cập nhật tên hàng theo Tên loại ván khi đổi tên loại ván hoặc khi bật đồng bộ
+                if ($shouldSyncName || empty($price->name)) {
                     $updates['name'] = $type->name;
                 }
                 if (!empty($updates)) {
                     $price->update($updates);
+                    $matUpdates = array_intersect_key($updates, array_flip(['code', 'name']));
+                    if (!empty($matUpdates)) {
+                        Material::where('wood_board_price_id', $price->id)->update($matUpdates);
+                    }
                 }
             }
         }

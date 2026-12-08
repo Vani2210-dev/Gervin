@@ -413,12 +413,20 @@ class CustomerController extends Controller
             ->paginate(20, ['*'], 'daily_debt_page')
             ->withQueryString();
 
+        $ledgerMonthInput = $request->input('ledger_month');
+        $ledgerStatement = $this->buildCustomerLedgerStatement(
+            $customer,
+            $ledgerMonthInput,
+            $search,
+            $status
+        );
+
         $activeTab = $request->input('tab', 'info');
-        if (!$request->has('tab')) {
-            if ($request->hasAny(['page', 'search', 'status', 'date_mode', 'date_val', 'start_date', 'end_date', 'per_page'])) {
+        if ($activeTab === 'payments') {
+            $activeTab = 'orders';
+        } elseif (!$request->has('tab')) {
+            if ($request->hasAny(['page', 'search', 'status', 'date_mode', 'date_val', 'start_date', 'end_date', 'per_page', 'ledger_month', 'payment_page', 'payment_date'])) {
                 $activeTab = 'orders';
-            } elseif ($request->hasAny(['payment_page', 'payment_date'])) {
-                $activeTab = 'payments';
             } elseif ($request->has('discount_month')) {
                 $activeTab = 'discount';
             } elseif ($request->has('daily_debt_page')) {
@@ -449,8 +457,234 @@ class CustomerController extends Controller
             'activeTab',
             'selectedDiscountMonth',
             'monthlyDiscountCalc',
-            'dailyDebts'
+            'dailyDebts',
+            'ledgerStatement'
         ));
+    }
+
+    /**
+     * Xây dựng bảng kê giao dịch gộp Đơn hàng + Thanh toán với cột Công nợ chạy lũy kế từ trên xuống.
+     */
+    private function buildCustomerLedgerStatement(
+        Customer $customer,
+        ?string $requestedMonth = null,
+        ?string $search = null,
+        ?string $status = 'all'
+    ): array {
+        $allOrders = $customer->orders()
+            ->whereNotNhapKho()
+            ->where('status', '!=', 'draft')
+            ->with(['supplies.items', 'supplies.minLateItems', 'supplies.glassItems'])
+            ->get();
+
+        $allPayments = $customer->customerPayments()
+            ->with(['creator', 'order'])
+            ->get();
+
+        $rawEntries = [];
+        $activeMonths = [];
+
+        foreach ($allOrders as $o) {
+            $dt = $o->order_date
+                ? \Carbon\Carbon::parse($o->order_date)
+                : \Carbon\Carbon::parse($o->created_at);
+            $dateStr = $dt->format('Y-m-d');
+            $ym = $dt->format('Y-m');
+            $activeMonths[$ym] = $ym;
+
+            $isReturned = ($o->board_return_status === 'returned');
+            $addsToDebt = !in_array($o->status, ['draft', 'pending', 'cancelled']) && !$isReturned;
+            $debit = $addsToDebt ? (float) round($o->total_amount ?? 0, -3) : 0.0;
+
+            $rawEntries[] = [
+                'event_type'   => 'order',
+                'id'           => $o->id,
+                'sort_date'    => $dateStr,
+                'sort_ts'      => $dt->timestamp,
+                'sort_rank'    => 0,
+                'display_date' => $dt->format('d/m/Y'),
+                'year_month'   => $ym,
+                'order_code'   => $o->order_code ?: ('#' . $o->id),
+                'project_name' => $o->customer_name ?: $customer->name,
+                'status'       => $o->status,
+                'is_returned'  => $isReturned,
+                'adds_to_debt' => $addsToDebt,
+                'total_sheets' => $o->total_sheets,
+                'total_meters' => $o->total_meters,
+                'debit'        => $debit,
+                'credit'       => 0.0,
+                'payment_date_display' => null,
+                'payment_method'       => null,
+                'payment_note'         => null,
+                'creator_name'         => null,
+                'linked_order_id'      => null,
+                'linked_order_code'    => null,
+                'raw_model'            => $o,
+            ];
+        }
+
+        foreach ($allPayments as $p) {
+            $dt = $p->payment_date
+                ? \Carbon\Carbon::parse($p->payment_date)
+                : \Carbon\Carbon::parse($p->created_at);
+            $dateStr = $dt->format('Y-m-d');
+            $ym = $dt->format('Y-m');
+            $activeMonths[$ym] = $ym;
+
+            $credit = (float) ($p->amount ?? 0);
+
+            $rawEntries[] = [
+                'event_type'   => 'payment',
+                'id'           => $p->id,
+                'sort_date'    => $dateStr,
+                'sort_ts'      => $dt->timestamp,
+                'sort_rank'    => 1,
+                'display_date' => $dt->format('d/m/Y'),
+                'year_month'   => $ym,
+                'order_code'   => $p->order?->order_code,
+                'project_name' => $p->note ?: \App\Models\CustomerPayment::methodLabel((string)$p->payment_method),
+                'status'       => 'paid',
+                'is_returned'  => false,
+                'adds_to_debt' => false,
+                'total_sheets' => 0,
+                'total_meters' => 0,
+                'debit'        => 0.0,
+                'credit'       => $credit,
+                'payment_date_display' => $dt->format('d/m/Y'),
+                'payment_method'       => (string) ($p->payment_method ?? 'transfer'),
+                'payment_note'         => (string) ($p->note ?? ''),
+                'creator_name'         => $p->creator?->name ?? 'Hệ thống',
+                'linked_order_id'      => $p->order_id,
+                'linked_order_code'    => $p->order?->order_code,
+                'raw_model'            => $p,
+            ];
+        }
+
+        usort($rawEntries, function ($a, $b) {
+            if ($a['sort_date'] !== $b['sort_date']) {
+                return strcmp($a['sort_date'], $b['sort_date']);
+            }
+            if ($a['sort_rank'] !== $b['sort_rank']) {
+                return $a['sort_rank'] <=> $b['sort_rank'];
+            }
+            if ($a['sort_ts'] !== $b['sort_ts']) {
+                return $a['sort_ts'] <=> $b['sort_ts'];
+            }
+            return $a['id'] <=> $b['id'];
+        });
+
+        $currentDebt = (float) ($customer->debt ?? 0);
+        $totalDebitAll = 0.0;
+        $totalCreditAll = 0.0;
+        foreach ($rawEntries as $entry) {
+            $totalDebitAll += $entry['debit'];
+            $totalCreditAll += $entry['credit'];
+        }
+
+        // Dư nợ gốc trước tất cả giao dịch trong hệ thống để số dư cuối cùng khớp tuyệt đối với customers.debt
+        $initialDebt = $currentDebt - $totalDebitAll + $totalCreditAll;
+        $running = $initialDebt;
+
+        foreach ($rawEntries as &$entry) {
+            $running = $running + $entry['debit'] - $entry['credit'];
+            $entry['running_debt'] = $running;
+        }
+        unset($entry);
+
+        krsort($activeMonths);
+        $availableMonths = array_values($activeMonths);
+
+        $selectedMonth = trim((string)($requestedMonth ?? ''));
+        if ($selectedMonth === '') {
+            $curYm = now()->format('Y-m');
+            $selectedMonth = in_array($curYm, $availableMonths, true)
+                ? $curYm
+                : ($availableMonths[0] ?? $curYm);
+        } elseif ($selectedMonth !== 'all' && !preg_match('/^\d{4}-\d{2}$/', $selectedMonth)) {
+            $selectedMonth = now()->format('Y-m');
+        }
+
+        $monthStart = null;
+        $monthEnd = null;
+        $monthTitle = 'TOÀN BỘ';
+        $monthShortLabel = '';
+
+        if ($selectedMonth !== 'all') {
+            $mCarbon = \Carbon\Carbon::parse($selectedMonth . '-01');
+            $monthStart = $mCarbon->copy()->startOfMonth()->format('Y-m-d');
+            $monthEnd = $mCarbon->copy()->endOfMonth()->format('Y-m-d');
+            $monthTitle = 'T' . $mCarbon->format('n.Y');
+            $monthShortLabel = 'T' . $mCarbon->format('m/Y');
+        }
+
+        $openingDebt = $initialDebt;
+        $periodRows = [];
+        $afterRows = [];
+
+        foreach ($rawEntries as $entry) {
+            if ($selectedMonth === 'all') {
+                $periodRows[] = $entry;
+            } elseif ($entry['sort_date'] < $monthStart) {
+                $openingDebt = $entry['running_debt'];
+            } elseif ($entry['sort_date'] <= $monthEnd) {
+                $periodRows[] = $entry;
+            } else {
+                $afterRows[] = $entry;
+            }
+        }
+
+        $periodOrderTotal = 0.0;
+        $periodPaidTotal = 0.0;
+        foreach ($periodRows as $row) {
+            $periodOrderTotal += $row['debit'];
+            $periodPaidTotal += $row['credit'];
+        }
+        $periodClosingDebt = $openingDebt + $periodOrderTotal - $periodPaidTotal;
+
+        $monthlyDiscountCalc = null;
+        if ($selectedMonth !== 'all') {
+            $monthlyDiscountCalc = $customer->calculateMonthlyDiscount($selectedMonth);
+        }
+
+        // Lọc hiển thị theo từ khóa / trạng thái (giữ nguyên cột running_debt thực tế từng dòng)
+        $searchTrim = mb_strtolower(trim((string) $search));
+        $filteredRows = array_values(array_filter($periodRows, function ($row) use ($searchTrim, $status) {
+            if ($status && $status !== 'all') {
+                if ($row['event_type'] !== 'order' || $row['status'] !== $status) {
+                    return false;
+                }
+            }
+            if ($searchTrim !== '') {
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $row['order_code'] ?? '',
+                    $row['project_name'] ?? '',
+                    $row['payment_note'] ?? '',
+                    $row['linked_order_code'] ?? '',
+                ])));
+                if (!str_contains($haystack, $searchTrim)) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+
+        return [
+            'selected_month'    => $selectedMonth,
+            'month_title'       => $monthTitle,
+            'month_short_label' => $monthShortLabel,
+            'available_months'  => $availableMonths,
+            'opening_debt'      => $openingDebt,
+            'rows'              => $filteredRows,
+            'total_rows_count'  => count($periodRows),
+            'period_orders_cnt' => count(array_filter($periodRows, fn($r) => $r['event_type'] === 'order')),
+            'period_pay_cnt'    => count(array_filter($periodRows, fn($r) => $r['event_type'] === 'payment')),
+            'period_order_total'=> $periodOrderTotal,
+            'period_paid_total' => $periodPaidTotal,
+            'period_closing_debt'=> $periodClosingDebt,
+            'monthly_discount'  => $monthlyDiscountCalc,
+            'has_after_rows'    => !empty($afterRows),
+            'current_debt'      => $currentDebt,
+        ];
     }
 
     public function saveMonthlyDiscountPolicy(Request $request, Customer $customer)

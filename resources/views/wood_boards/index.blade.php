@@ -619,11 +619,17 @@ async function toggleBoardGrain(boardId, isChecked) {
                 </div>
             </div>
         </div>
-        <div class="px-6 py-4 border-t border-neutral-200 flex justify-between gap-3 rounded-b-xl bg-neutral-50">
-            <button type="button" onclick="closeModal('manage-types-modal')" class="btn btn-neutral px-5 py-2.5 rounded-lg text-xs">Hủy</button>
-            <button type="submit" class="btn btn-primary px-5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm font-semibold">
-                <iconify-icon icon="solar:diskette-outline" class="text-base"></iconify-icon> Lưu tất cả thay đổi
-            </button>
+        <div class="px-6 py-4 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-b-xl bg-neutral-50">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-neutral-700 cursor-pointer m-0">
+                <input type="checkbox" name="sync_names_to_boards" value="1" checked class="form-checkbox rounded text-primary-600 focus:ring-primary-500">
+                <span>Đồng bộ Tên hàng của tất cả mã màu &amp; nhóm giá theo Tên loại ván</span>
+            </label>
+            <div class="flex items-center gap-2 justify-end">
+                <button type="button" onclick="closeModal('manage-types-modal')" class="btn btn-neutral px-5 py-2.5 rounded-lg text-xs">Hủy</button>
+                <button type="submit" class="btn btn-primary px-5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm font-semibold">
+                    <iconify-icon icon="solar:diskette-outline" class="text-base"></iconify-icon> Lưu tất cả thay đổi
+                </button>
+            </div>
         </div>
     </form>
 </x-modal>

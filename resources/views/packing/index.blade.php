@@ -22,6 +22,16 @@
         .packing-page__completed-cell--name {
             text-align: left !important;
         }
+        #scanOrderReader video {
+            width: 100% !important;
+            max-height: 240px !important;
+            object-fit: cover !important;
+        }
+        @media (min-width: 640px) {
+            #scanOrderReader video {
+                max-height: 300px !important;
+            }
+        }
     </style>
 
     <div class="-mt-4 mb-6">
@@ -413,58 +423,65 @@
         </x-modal>
 
         {{-- Modal Quét đơn (tự gom linh kiện cùng đơn vào 1 kiện) --}}
-        <div id="scanOrderModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-                <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
-                    <div class="flex items-center gap-3">
-                        <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
-                            <iconify-icon icon="lucide:qr-code" class="text-xl"></iconify-icon>
+        <div id="scanOrderModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-0 sm:p-4" style="z-index: 9999999 !important;">
+            <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-none sm:rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-auto sm:max-h-[92vh]">
+                <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                            <iconify-icon icon="lucide:qr-code" class="text-lg sm:text-xl"></iconify-icon>
                         </span>
-                        <div>
-                            <h5 class="text-base font-bold text-neutral-900 mb-0">Quét đơn đóng gói</h5>
-                            <p class="text-xs text-neutral-500 mb-0">Tự động tìm kiện đang đóng của cùng đơn để gộp vào, hoặc tự tạo kiện mới.</p>
+                        <div class="min-w-0">
+                            <h5 class="text-sm sm:text-base font-bold text-neutral-900 mb-0">Quét đơn đóng gói</h5>
+                            <p class="text-[11px] sm:text-xs text-neutral-500 mb-0 truncate">Tự động tìm kiện đang đóng của cùng đơn để gộp vào, hoặc tạo kiện mới.</p>
                         </div>
                     </div>
-                    <button type="button" onclick="closeScanOrderModal()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">
+                    <button type="button" onclick="closeScanOrderModal()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none p-1 shrink-0">
                         <iconify-icon icon="lucide:x"></iconify-icon>
                     </button>
                 </div>
 
-                <div class="p-6 overflow-y-auto flex-1 flex flex-col gap-4">
-                    <form id="scanOrderForm" onsubmit="submitScanOrder(event)" class="flex flex-col gap-3">
+                <div class="p-3 sm:p-6 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                    <div id="scanOrderReaderWrap" class="hidden shrink-0 border border-neutral-200 rounded-xl overflow-hidden bg-black flex flex-col">
+                        <div id="scanOrderReader" class="w-full max-h-[240px] sm:max-h-[300px] overflow-hidden"></div>
+                        <div class="px-3 py-2 bg-neutral-900 flex items-center justify-between gap-2 text-xs text-white shrink-0">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-neutral-200 m-0">
+                                <input type="checkbox" id="scanOrderContinuousToggle" checked class="rounded text-emerald-500 focus:ring-emerald-500">
+                                <span>Quét liên tục</span>
+                            </label>
+                            <button type="button" onclick="stopOrderCameraScan()"
+                                class="px-3 py-1 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold">
+                                Đóng Camera
+                            </button>
+                        </div>
+                    </div>
+
+                    <form id="scanOrderForm" onsubmit="submitScanOrder(event)" class="shrink-0 flex flex-col gap-2">
                         <div class="flex items-center gap-2">
                             <input type="text" id="scanOrderInput" autocomplete="off"
-                                class="form-control rounded-xl text-center font-mono py-3 text-sm"
+                                class="form-control rounded-xl text-center font-mono py-2.5 sm:py-3 text-sm"
                                 placeholder="Quét mã QR / Barcode linh kiện...">
-                            <button type="button" onclick="startOrderCameraScan()"
-                                class="w-12 h-12 shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm"
-                                title="Quét bằng Camera">
+                            <button type="button" onclick="toggleOrderCameraScan()"
+                                id="scanOrderCameraBtn"
+                                class="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm"
+                                title="Bật / Tắt Camera">
                                 <iconify-icon icon="lucide:camera" class="text-xl"></iconify-icon>
                             </button>
                         </div>
                         <button type="submit" id="scanOrderSubmitBtn"
-                            class="btn w-full py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2">
+                            class="btn w-full py-2 sm:py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 text-sm">
                             <iconify-icon icon="lucide:scan-line" class="text-lg"></iconify-icon>
                             <span>Quét vào kiện theo đơn</span>
                         </button>
                     </form>
 
-                    <div id="scanOrderReaderWrap" class="hidden border border-neutral-200 rounded-xl overflow-hidden bg-black relative">
-                        <div id="scanOrderReader" class="w-full"></div>
-                        <button type="button" onclick="stopOrderCameraScan()"
-                            class="mt-2 w-full py-2 bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold">
-                            Đóng Camera
-                        </button>
-                    </div>
+                    <div id="scanOrderAlert" class="hidden shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold border"></div>
 
-                    <div id="scanOrderAlert" class="hidden rounded-xl px-4 py-2.5 text-sm font-semibold border"></div>
-
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
+                    <div class="flex-1 min-h-0 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5 shrink-0">
                             <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Lịch sử quét trong phiên</span>
                             <span id="scanOrderCountBadge" class="text-xs font-semibold text-neutral-500">0 linh kiện</span>
                         </div>
-                        <div id="scanOrderHistory" class="space-y-2 max-h-60 overflow-y-auto">
+                        <div id="scanOrderHistory" class="space-y-2 flex-1 min-h-[100px] overflow-y-auto pr-0.5">
                             <div id="scanOrderHistoryEmpty" class="text-center py-6 text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl">
                                 Chưa quét mã nào. Đưa đầu đọc mã vạch vào ô phía trên để bắt đầu.
                             </div>
@@ -472,7 +489,7 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-3.5 border-t border-neutral-200 bg-neutral-50 flex justify-end shrink-0">
+                <div class="px-4 py-3 sm:px-6 sm:py-3.5 border-t border-neutral-200 bg-neutral-50 flex justify-end shrink-0">
                     <button type="button" onclick="closeScanOrderModal()" class="btn bg-neutral-200 hover:bg-neutral-300 text-neutral-800 px-5 py-2 rounded-xl font-semibold text-sm">
                         Đóng
                     </button>
@@ -485,6 +502,9 @@
             let scanOrderSubmitting = false;
             let scanOrderHasChanges = false;
             let scanOrderSuccessCount = 0;
+            let lastCameraScanCode = '';
+            let lastCameraScanAt = 0;
+            let scanCameraCooldownUntil = 0;
 
             function openEditPackageModal(packageId, currentName) {
                 const form = document.getElementById('editPackingPackageForm');
@@ -638,23 +658,69 @@
                 }
             }
 
+            function toggleOrderCameraScan() {
+                const wrap = document.getElementById('scanOrderReaderWrap');
+                if (orderHtml5QrCode && orderHtml5QrCode.isScanning) {
+                    stopOrderCameraScan();
+                } else if (wrap && !wrap.classList.contains('hidden')) {
+                    stopOrderCameraScan();
+                } else {
+                    startOrderCameraScan();
+                }
+            }
+
             function startOrderCameraScan() {
                 const wrap = document.getElementById('scanOrderReaderWrap');
-                if (!wrap || typeof Html5Qrcode === 'undefined') {
+                const readerEl = document.getElementById('scanOrderReader');
+                if (!wrap || !readerEl || typeof Html5Qrcode === 'undefined') {
                     showScanOrderAlert('Trình duyệt chưa tải được thư viện Camera.', false);
                     return;
                 }
+                // Ẩn bàn phím ảo trên điện thoại để không che camera
+                document.getElementById('scanOrderInput')?.blur();
+
+                if (orderHtml5QrCode && orderHtml5QrCode.isScanning) {
+                    return;
+                }
+
                 wrap.classList.remove('hidden');
+                readerEl.innerHTML = '';
                 orderHtml5QrCode = new Html5Qrcode('scanOrderReader');
                 orderHtml5QrCode.start(
                     { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 220, height: 220 } },
+                    {
+                        fps: 10,
+                        qrbox: (viewfinderWidth, viewfinderHeight) => {
+                            const edge = Math.min(viewfinderWidth, viewfinderHeight);
+                            const size = Math.max(150, Math.min(230, Math.floor(edge * 0.72)));
+                            return { width: size, height: size };
+                        }
+                    },
                     (decodedText) => {
+                        const cleaned = sanitizeOrderScanCode(decodedText);
+                        if (!cleaned) return;
+
+                        const now = Date.now();
+                        if (scanOrderSubmitting || now < scanCameraCooldownUntil) {
+                            return;
+                        }
+                        if (cleaned === lastCameraScanCode && (now - lastCameraScanAt) < 2500) {
+                            return;
+                        }
+
+                        lastCameraScanCode = cleaned;
+                        lastCameraScanAt = now;
+                        scanCameraCooldownUntil = now + 1500;
+
                         const input = document.getElementById('scanOrderInput');
                         if (input) {
-                            input.value = sanitizeOrderScanCode(decodedText);
+                            input.value = cleaned;
                         }
-                        stopOrderCameraScan();
+
+                        const isContinuous = document.getElementById('scanOrderContinuousToggle')?.checked ?? true;
+                        if (!isContinuous) {
+                            stopOrderCameraScan();
+                        }
                         submitScanOrder();
                     },
                     () => {}
@@ -666,12 +732,14 @@
 
             function stopOrderCameraScan() {
                 const wrap = document.getElementById('scanOrderReaderWrap');
-                if (orderHtml5QrCode && orderHtml5QrCode.isScanning) {
-                    orderHtml5QrCode.stop().catch(() => {}).finally(() => {
-                        wrap?.classList.add('hidden');
-                    });
-                } else {
+                const finish = () => {
+                    try { orderHtml5QrCode?.clear(); } catch (e) {}
                     wrap?.classList.add('hidden');
+                };
+                if (orderHtml5QrCode && orderHtml5QrCode.isScanning) {
+                    orderHtml5QrCode.stop().catch(() => {}).finally(finish);
+                } else {
+                    finish();
                 }
             }
         </script>
