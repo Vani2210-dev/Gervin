@@ -4578,7 +4578,14 @@ function submitQuickCreateCustomer(e) {
                                 'table.bordered-table tbody tr.payment-detail-row td select, ' +
                                 'table.bordered-table tbody tr.payment-detail-row td textarea';
 
-    const setCellVal = window.setCellVal;
+    function setCellVal(cell, val) {
+        if (typeof window.setCellVal === 'function') {
+            return window.setCellVal(cell, val);
+        }
+        if (cell) {
+            cell.value = (val !== null && val !== undefined) ? String(val).trim() : '';
+        }
+    }
 
     // === HỆ THỐNG HOÀN TÁC UNDO / REDO ===
     const undoStack = [];
