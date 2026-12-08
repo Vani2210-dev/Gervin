@@ -225,6 +225,16 @@
             white-space: nowrap;
         }
 
+        .label-val--ct {
+            white-space: normal;
+            word-break: break-word;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            line-height: 1.15;
+        }
+
         .label-val--stt {
             font-size: 13px;
             letter-spacing: 0.1px;
@@ -313,14 +323,6 @@
         .label-dim-val {
             font-weight: 700;
             font-style: italic;
-        }
-
-        .label-diagram-wrap {
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            padding-right: 1mm;
-            margin: 0.6mm 0;
         }
 
         .label-material {
@@ -484,9 +486,9 @@
                                     <span class="label-key">STT:</span>
                                     <span class="label-val label-val--stt">{{ $lbl['plate_code'] }}</span>
                                 </div>
-                                <div class="label-row">
+                                <div class="label-row" style="align-items: flex-start;">
                                     <span class="label-key">CT:</span>
-                                    <span class="label-val">{{ $lbl['ct'] }}</span>
+                                    <span class="label-val label-val--ct">{{ $lbl['ct'] }}</span>
                                 </div>
                             </div>
 
@@ -512,32 +514,6 @@
                                         <span class="label-dim-key">D:</span>
                                         <span class="label-dim-val">{{ $lbl['height'] }}</span>
                                     </div>
-                                </div>
-
-                                {{-- Hình minh họa cạnh dán / vát --}}
-                                <div class="label-diagram-wrap">
-                                    <svg width="86" height="32" viewBox="0 0 86 32" aria-hidden="true">
-                                        <rect x="2" y="2" width="82" height="28" fill="#ffffff" stroke="#0f172a" stroke-width="0.9" stroke-dasharray="2.2,1.5" />
-                                        {{-- Cạnh Dài 1 (trên) --}}
-                                        @if($lbl['edge_l1'] !== '')
-                                            <rect x="2" y="2" width="82" height="3.2" fill="{{ ($lbl['edge_l1'] === 'V' || $lbl['edge_l1'] === 'VAT MOI') ? '#0f172a' : 'none' }}" stroke="#0f172a" stroke-width="1.2" />
-                                        @endif
-                                        {{-- Cạnh Dài 2 (dưới) --}}
-                                        @if($lbl['edge_l2'] !== '')
-                                            <rect x="2" y="26.8" width="82" height="3.2" fill="{{ ($lbl['edge_l2'] === 'V' || $lbl['edge_l2'] === 'VAT MOI') ? '#0f172a' : 'none' }}" stroke="#0f172a" stroke-width="1.2" />
-                                        @endif
-                                        {{-- Cạnh Rộng 1 (trái) --}}
-                                        @if($lbl['edge_w1'] !== '')
-                                            <rect x="2" y="2" width="3.2" height="28" fill="{{ ($lbl['edge_w1'] === 'V' || $lbl['edge_w1'] === 'VAT MOI') ? '#0f172a' : 'none' }}" stroke="#0f172a" stroke-width="1.2" />
-                                        @endif
-                                        {{-- Cạnh Rộng 2 (phải) --}}
-                                        @if($lbl['edge_w2'] !== '')
-                                            <rect x="80.8" y="2" width="3.2" height="28" fill="{{ ($lbl['edge_w2'] === 'V' || $lbl['edge_w2'] === 'VAT MOI') ? '#0f172a' : 'none' }}" stroke="#0f172a" stroke-width="1.2" />
-                                        @endif
-                                        @if(!empty($lbl['bevel_text']))
-                                            <rect x="34" y="2" width="24" height="15" fill="#0f172a" />
-                                        @endif
-                                    </svg>
                                 </div>
 
                                 <div class="label-material">{{ $lbl['material_name'] }}</div>
