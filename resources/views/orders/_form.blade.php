@@ -4732,6 +4732,25 @@ function submitQuickCreateCustomer(e) {
         return true;
     }
 
+    function startFillHandleDrag(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        if (!cellActive && selectedCells.length === 0) return false;
+        window.getSelection()?.removeAllRanges();
+        isHandleDragging = true;
+        isPossibleDrag = false;
+        isCellDragSelecting = false;
+        if (fillHandleEl) fillHandleEl.style.pointerEvents = 'none';
+        const sourceCellsList = selectedCells.length > 0 ? [...selectedCells] : (cellActive ? [cellActive] : []);
+        fillSourceCells = sourceCellsList;
+        fillSourceCell = sourceCellsList[0] || cellActive;
+        fillTargetCells = [];
+        currentCellTbody = fillSourceCell ? fillSourceCell.closest('tbody') : null;
+        return true;
+    }
+
     // Khởi tạo phần tử Fill Handle (chấm vuông màu xanh góc dưới phải ô giống Excel)
     function ensureFillHandle() {
         if (!fillHandleEl) {
@@ -4743,17 +4762,18 @@ function submitQuickCreateCustomer(e) {
                 document.body.appendChild(fillHandleEl);
             }
 
-            fillHandleEl.onmousedown = function(e) {
+            fillHandleEl.draggable = false;
+            fillHandleEl.ondragstart = function(e) {
                 e.preventDefault();
-                e.stopPropagation();
-                if (!cellActive && selectedCells.length === 0) return;
-                isHandleDragging = true;
-                fillHandleEl.style.pointerEvents = 'none';
-                const sourceCellsList = selectedCells.length > 0 ? [...selectedCells] : (cellActive ? [cellActive] : []);
-                fillSourceCells = sourceCellsList;
-                fillSourceCell = sourceCellsList[0] || cellActive;
-                fillTargetCells = [];
-                currentCellTbody = fillSourceCell.closest('tbody');
+                return false;
+            };
+            fillHandleEl.onselectstart = function(e) {
+                e.preventDefault();
+                return false;
+            };
+            fillHandleEl.onmousedown = function(e) {
+                if (e.button !== undefined && e.button !== 0) return;
+                startFillHandleDrag(e);
             };
         }
     }
@@ -4762,6 +4782,9 @@ function submitQuickCreateCustomer(e) {
     function updateFillHandlePosition() {
         ensureFillHandle();
         if (!fillHandleEl) return;
+        if (!isHandleDragging) {
+            fillHandleEl.style.pointerEvents = 'auto';
+        }
         const target = selectedCells.length > 0 ? selectedCells[selectedCells.length - 1] : cellActive;
         if (!target || !document.body.contains(target)) {
             fillHandleEl.style.display = 'none';
@@ -4769,14 +4792,23 @@ function submitQuickCreateCustomer(e) {
         }
 
         const rect = target.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0 || rect.bottom < 0 || rect.top > window.innerHeight) {
+        if (rect.width === 0 || rect.height === 0 || rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
             fillHandleEl.style.display = 'none';
             return;
         }
 
+        const scrollWrap = target.closest('[data-order-supplies-table-scroll]');
+        if (scrollWrap) {
+            const wrapRect = scrollWrap.getBoundingClientRect();
+            if (rect.bottom < wrapRect.top || rect.top > wrapRect.bottom || rect.right < wrapRect.left || rect.left > wrapRect.right) {
+                fillHandleEl.style.display = 'none';
+                return;
+            }
+        }
+
         fillHandleEl.style.display = 'block';
-        fillHandleEl.style.left = (rect.right - 4 + window.scrollX) + 'px';
-        fillHandleEl.style.top = (rect.bottom - 4 + window.scrollY) + 'px';
+        fillHandleEl.style.left = Math.round(rect.right - 5) + 'px';
+        fillHandleEl.style.top = Math.round(rect.bottom - 5) + 'px';
     }
 
     // Xóa toàn bộ ô đang bôi đen trên toàn DOM
@@ -4847,8 +4879,21 @@ function submitQuickCreateCustomer(e) {
     // 1. Khi nhấn chuột xuống một ô input hoặc select (mousedown)
     document.addEventListener('mousedown', function(e) {
         if (e.target.tagName === 'OPTION') return;
-        // Bỏ qua nếu bấm vào fill handle
-        if (e.target.closest('#excel-fill-handle')) return;
+        // Bỏ qua hoặc bắt kéo nếu bấm vào (hoặc sát mép) fill handle
+        if (e.target.closest('#excel-fill-handle')) {
+            if (e.button === 0 && !isHandleDragging) {
+                startFillHandleDrag(e);
+            }
+            return;
+        }
+        if (e.button === 0 && fillHandleEl && fillHandleEl.style.display !== 'none' && (cellActive || selectedCells.length > 0)) {
+            const hRect = fillHandleEl.getBoundingClientRect();
+            const cx = hRect.left + (hRect.width / 2);
+            const cy = hRect.top + (hRect.height / 2);
+            if (Math.abs(e.clientX - cx) <= 8 && Math.abs(e.clientY - cy) <= 8) {
+                if (startFillHandleDrag(e)) return;
+            }
+        }
         // Giữ vùng chọn khi chuột phải vào ô đang chọn
         if (e.button === 2 && e.target.closest('.excel-cell-selected')) return;
 
@@ -4890,11 +4935,27 @@ function submitQuickCreateCustomer(e) {
         // Trường hợp A: Kéo góc Fill Handle (chấm vuông xanh) để điền tự động giống Excel
         if (isHandleDragging && fillSourceCell && currentCellTbody) {
             e.preventDefault();
+            window.getSelection()?.removeAllRanges();
             if (fillHandleEl) fillHandleEl.style.pointerEvents = 'none';
-            const el = document.elementFromPoint(e.clientX, e.clientY);
-            const targetInput = el?.closest('td')?.querySelector('input:not([type="hidden"]), select, textarea');
             const sourcePos = getCellPos(fillSourceCell);
+            const el = document.elementFromPoint(e.clientX, e.clientY);
+            let targetInput = el?.closest('td')?.querySelector('input:not([type="hidden"]), select, textarea');
             let targetPos = getCellPos(targetInput);
+
+            // Fallback theo tọa độ dọc nếu con trỏ đang đi qua đường viền 1px giữa các ô
+            if ((!targetPos || targetPos.tbody !== sourcePos?.tbody) && sourcePos && currentCellTbody) {
+                const matchedRow = sourcePos.rows.find(r => {
+                    const rr = r.getBoundingClientRect();
+                    return e.clientY >= rr.top && e.clientY <= rr.bottom;
+                });
+                if (matchedRow) {
+                    const fallbackInp = matchedRow.querySelectorAll('td')[sourcePos.colIndex]?.querySelector('input:not([type="hidden"]), select, textarea');
+                    if (fallbackInp) {
+                        targetInput = fallbackInp;
+                        targetPos = getCellPos(fallbackInp);
+                    }
+                }
+            }
 
             // Bỏ preview cũ
             document.querySelectorAll('.excel-fill-preview').forEach(el => el.classList.remove('excel-fill-preview'));
@@ -4993,6 +5054,10 @@ function submitQuickCreateCustomer(e) {
                     if (tr) {
                         if (typeof calculateMinLateRowStats === 'function') calculateMinLateRowStats(tr);
                         if (typeof calculateTotalPrice === 'function') calculateTotalPrice(tr);
+                        if (typeof calculateGlassTotalPrice === 'function') calculateGlassTotalPrice(tr);
+                        if (typeof calculatePaymentDetailRowTotal === 'function' && tr.classList.contains('payment-detail-row')) {
+                            calculatePaymentDetailRowTotal(tr);
+                        }
                     }
                     if (typeof syncRowFormulasToHiddenInput === 'function') {
                         syncRowFormulasToHiddenInput(inp.closest('tr'));
@@ -5027,7 +5092,16 @@ function submitQuickCreateCustomer(e) {
 
         isPossibleDrag = false;
         isCellDragSelecting = false;
+        if (fillHandleEl) fillHandleEl.style.pointerEvents = 'auto';
         updateFillHandlePosition();
+    });
+
+    window.addEventListener('blur', function() {
+        isHandleDragging = false;
+        isPossibleDrag = false;
+        isCellDragSelecting = false;
+        if (fillHandleEl) fillHandleEl.style.pointerEvents = 'auto';
+        document.querySelectorAll('.excel-fill-preview').forEach(el => el.classList.remove('excel-fill-preview'));
     });
 
     function writeClipboardTextFallback(text, restoreFocusEl) {
@@ -5164,7 +5238,7 @@ function submitQuickCreateCustomer(e) {
                     updateFillHandlePosition();
                 }
             }
-        } else if (!suppressNextFocusReset && !e.target.closest?.('#excel-selection-bar')) {
+        } else if (!suppressNextFocusReset && !isHandleDragging && !e.target.closest?.('#excel-selection-bar') && !e.target.closest?.('#excel-fill-handle')) {
             if (selectedCells.length > 0 || document.querySelector('.excel-cell-selected')) {
                 clearCellSelection();
                 cellActive = null;
@@ -5924,9 +5998,9 @@ function submitQuickCreateCustomer(e) {
     }
 
     #excel-fill-handle {
-        position: absolute;
-        width: 8px;
-        height: 8px;
+        position: fixed;
+        width: 9px;
+        height: 9px;
         background-color: #2563eb;
         border: 1.5px solid #ffffff;
         cursor: crosshair;
@@ -5935,10 +6009,20 @@ function submitQuickCreateCustomer(e) {
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
         border-radius: 1px;
         pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-user-drag: none;
+        touch-action: none;
         transition: transform 0.1s ease;
     }
+    #excel-fill-handle::before {
+        content: '';
+        position: absolute;
+        inset: -6px;
+        cursor: crosshair;
+    }
     #excel-fill-handle:hover {
-        transform: scale(1.3);
+        transform: scale(1.25);
         background-color: #1d4ed8;
     }
 
