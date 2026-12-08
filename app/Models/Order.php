@@ -269,11 +269,12 @@ class Order extends Model
         $sheets = 0;
         if ($this->relationLoaded('supplies')) {
             foreach ($this->supplies as $supply) {
-                if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
+                $sType = $supply->resolveSupplyType($this->type);
+                if ($sType === 'min_late') {
                     if ($supply->relationLoaded('minLateItems')) {
                         $sheets += (float) $supply->minLateItems->sum('quantity');
                     }
-                } elseif ($this->type === 'glass') {
+                } elseif ($sType === 'glass') {
                     if ($supply->relationLoaded('glassItems')) {
                         $sheets += (float) $supply->glassItems->sum('wing_quantity');
                     }
@@ -284,20 +285,17 @@ class Order extends Model
                 }
             }
             if ($sheets <= 0) {
-                if ($this->type === 'acrylic') {
-                    $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity');
-                } else {
+                $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity')
+                        + (float) $this->minLateItems()->sum('min_late_order_items.quantity')
+                        + (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
+                if ($sheets <= 0 && $this->type !== 'acrylic') {
                     $sheets = (float) $this->supplies->sum('quantity');
                 }
             }
         } else {
-            if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
-                $sheets = (float) $this->minLateItems()->sum('min_late_order_items.quantity');
-            } elseif ($this->type === 'glass') {
-                $sheets = (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
-            } else {
-                $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity');
-            }
+            $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity')
+                    + (float) $this->minLateItems()->sum('min_late_order_items.quantity')
+                    + (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
             if ($sheets <= 0 && $this->type !== 'acrylic') {
                 $sheets = (float) $this->supplies()->sum('order_supplies.quantity');
             }
@@ -315,7 +313,8 @@ class Order extends Model
         $meters = 0;
         if ($this->relationLoaded('supplies')) {
             foreach ($this->supplies as $supply) {
-                if (in_array($this->type, ['min_late', 'Flywood', 'lic']) && $supply->relationLoaded('minLateItems')) {
+                $sType = $supply->resolveSupplyType($this->type);
+                if ($sType === 'min_late' && $supply->relationLoaded('minLateItems')) {
                     foreach ($supply->minLateItems as $item) {
                         $itemMeters = (float) ($item->straight_paste_length ?? 0)
                                     + (float) ($item->beveled_length ?? 0)
@@ -336,7 +335,7 @@ class Order extends Model
                         }
                         $meters += $itemMeters;
                     }
-                } elseif ($this->type === 'glass' && $supply->relationLoaded('glassItems')) {
+                } elseif ($sType === 'glass' && $supply->relationLoaded('glassItems')) {
                     foreach ($supply->glassItems as $item) {
                         $h = (float) ($item->height ?? 0);
                         $w = (float) ($item->width ?? 0);
@@ -360,45 +359,41 @@ class Order extends Model
                 }
             }
         } else {
-            if (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
-                foreach ($this->minLateItems as $item) {
-                    $itemMeters = (float) ($item->straight_paste_length ?? 0)
-                                + (float) ($item->beveled_length ?? 0)
-                                + (float) ($item->vat_moi_length ?? 0)
-                                + (float) ($item->ban_rong_40_59 ?? 0)
-                                + (float) ($item->ban_rong_17_39 ?? 0)
-                                + (float) ($item->ban_rong_25_35 ?? 0)
-                                + (float) ($item->beveled_handle ?? 0);
+            foreach ($this->minLateItems as $item) {
+                $itemMeters = (float) ($item->straight_paste_length ?? 0)
+                            + (float) ($item->beveled_length ?? 0)
+                            + (float) ($item->vat_moi_length ?? 0)
+                            + (float) ($item->ban_rong_40_59 ?? 0)
+                            + (float) ($item->ban_rong_17_39 ?? 0)
+                            + (float) ($item->ban_rong_25_35 ?? 0)
+                            + (float) ($item->beveled_handle ?? 0);
 
-                    if ($itemMeters <= 0 && !empty($item->size)) {
-                        $size = is_string($item->size) ? json_decode($item->size, true) : $item->size;
-                        $h = (float) ($size['height'] ?? 0);
-                        $w = (float) ($size['width'] ?? 0);
-                        $qty = (float) ($item->quantity ?? 1);
-                        if ($h > 0 && $w > 0) {
-                            $itemMeters = (($h * 2 + $w * 2) / 1000) * $qty;
-                        }
-                    }
-                    $meters += $itemMeters;
-                }
-            } elseif ($this->type === 'glass') {
-                foreach ($this->glassItems as $item) {
-                    $h = (float) ($item->height ?? 0);
-                    $w = (float) ($item->width ?? 0);
-                    $qty = (float) ($item->wing_quantity ?? 1);
+                if ($itemMeters <= 0 && !empty($item->size)) {
+                    $size = is_string($item->size) ? json_decode($item->size, true) : $item->size;
+                    $h = (float) ($size['height'] ?? 0);
+                    $w = (float) ($size['width'] ?? 0);
+                    $qty = (float) ($item->quantity ?? 1);
                     if ($h > 0 && $w > 0) {
-                        $meters += (($h * 2 + $w * 2) / 1000) * $qty;
+                        $itemMeters = (($h * 2 + $w * 2) / 1000) * $qty;
                     }
                 }
-            } else {
-                foreach ($this->items as $item) {
-                    if (($item->product_name ?? '') === 'Công giả dày') continue;
-                    if ((float) ($item->molding_length ?? 0) > 0) {
-                        $meters += (float) $item->molding_length;
-                    } elseif ((float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 0) {
-                        $qty = (float) ($item->quantity ?? 1);
-                        $meters += (($item->height * 2 + $item->width * 2) / 1000) * $qty;
-                    }
+                $meters += $itemMeters;
+            }
+            foreach ($this->glassItems as $item) {
+                $h = (float) ($item->height ?? 0);
+                $w = (float) ($item->width ?? 0);
+                $qty = (float) ($item->wing_quantity ?? 1);
+                if ($h > 0 && $w > 0) {
+                    $meters += (($h * 2 + $w * 2) / 1000) * $qty;
+                }
+            }
+            foreach ($this->items as $item) {
+                if (($item->product_name ?? '') === 'Công giả dày') continue;
+                if ((float) ($item->molding_length ?? 0) > 0) {
+                    $meters += (float) $item->molding_length;
+                } elseif ((float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 0) {
+                    $qty = (float) ($item->quantity ?? 1);
+                    $meters += (($item->height * 2 + $item->width * 2) / 1000) * $qty;
                 }
             }
         }
@@ -902,10 +897,11 @@ class Order extends Model
         $totalPlatesExpected = 0;
 
         foreach ($this->supplies as $supply) {
-            if ($this->type === 'glass') {
+            $sType = $supply->resolveSupplyType($this->type);
+            if ($sType === 'glass') {
                 $items = $supply->glassItems;
                 $totalPlatesExpected += (int) ($items->sum('wing_quantity') ?: $items->sum('quantity'));
-            } elseif (in_array($this->type, ['min_late', 'Flywood', 'lic'])) {
+            } elseif ($sType === 'min_late') {
                 $items = $supply->minLateItems;
                 $totalPlatesExpected += (int) $items->sum('quantity');
             } else {
@@ -1049,9 +1045,7 @@ class Order extends Model
         $allPlateCodeIds = [];
         if ($this->supplies) {
             foreach ($this->supplies as $supply) {
-                $items = in_array($this->type, ['min_late', 'Flywood', 'lic'])
-                    ? $supply->minLateItems
-                    : ($this->type === 'glass' ? $supply->glassItems : $supply->items);
+                $items = $supply->resolveItems($this->type);
                 if ($items) {
                     foreach ($items as $item) {
                         if ($item->codes) {

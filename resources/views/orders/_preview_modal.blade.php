@@ -37,8 +37,9 @@
     }
 
     $totalItems = $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic'])) return $s->minLateItems;
-        if ($acrylicOrder->type === 'glass') return $s->glassItems;
+        $sType = $s->resolveSupplyType($acrylicOrder->type);
+        if ($sType === 'min_late') return $s->minLateItems;
+        if ($sType === 'glass') return $s->glassItems;
         return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày');
     })->sum(fn($i) => $i->quantity ?? $i->wing_quantity ?? 0);
 
@@ -49,7 +50,8 @@
     }
 
     $totalSheets = $acrylicOrder->supplies->sum(function ($s) use ($acrylicOrder) {
-        if ($acrylicOrder->type === 'acrylic') {
+        $sType = $s->resolveSupplyType($acrylicOrder->type);
+        if ($sType === 'acrylic') {
             return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày')->sum('quantity');
         }
         return $s->quantity ?? 0;
@@ -64,7 +66,9 @@
     }
 
     $totalArea = $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        if ($acrylicOrder->type === 'glass') return $s->glassItems;
+        $sType = $s->resolveSupplyType($acrylicOrder->type);
+        if ($sType === 'glass') return $s->glassItems;
+        if ($sType === 'min_late') return collect();
         return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày');
     })->sum(fn($i) => $i->wing_area ?? $i->area_m2 ?? 0);
 
@@ -271,7 +275,10 @@
                                 </div>
 
                                 <div class="overflow-x-auto rounded-lg border border-neutral-300">
-                                    @if($acrylicOrder->type === 'acrylic')
+                                    @php
+                                        $previewSupplyType = $supply->resolveSupplyType($acrylicOrder->type);
+                                    @endphp
+                                    @if($previewSupplyType === 'acrylic')
                                         {{-- Bảng Acrylic --}}
                                         @php
                                             $sumQty = 0; $sumWingArea = 0; $sumMolding = 0; $sumTotal = 0;
@@ -372,7 +379,7 @@
                                             </tfoot>
                                         </table>
 
-                                    @elseif(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic']))
+                                    @elseif($previewSupplyType === 'min_late')
                                         {{-- Bảng Min Late / Flywood --}}
                                         @php $sumQty = 0; @endphp
                                         <table class="w-full" style="border-collapse: collapse; min-width: 100%;">
@@ -448,7 +455,7 @@
                                             </tfoot>
                                         </table>
 
-                                    @elseif($acrylicOrder->type === 'glass')
+                                    @elseif($previewSupplyType === 'glass')
                                         {{-- Bảng Glass --}}
                                         @php $sumQty = 0; $sumArea = 0; $sumTotal = 0; @endphp
                                         <table class="w-full" style="border-collapse: collapse; min-width: 100%;">

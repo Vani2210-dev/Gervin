@@ -10,15 +10,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use App\Services\Concerns\HandlesMixedSupplies;
 
 class MinLateOrderService
 {
+    use HandlesMixedSupplies;
     /**
      * Get validation rules for storing a Min Late order.
      */
     public function getStoreRules(): array
     {
-        return [
+        return array_merge([
             'customer_id'     => 'nullable|exists:customers,id',
             'market_group_id' => 'nullable|integer',
             'customer_name'   => 'required|string|max:255',
@@ -68,7 +70,7 @@ class MinLateOrderService
             'payment_details.*.price_only'             => 'nullable',
             'payment_details.*.total'                  => 'nullable',
             'payment_details.*.formula'                => 'nullable',
-        ];
+        ], $this->mixedSupplyValidationRules());
     }
 
     /**
@@ -130,6 +132,7 @@ class MinLateOrderService
 
         $allAttachments = array_merge($existingAttachments, $attachmentPaths);
         $isWarranty = $order->relation_type === 'warranty';
+        $isRework = $order->relation_type === 'rework';
 
         if ($isWarranty) {
             $subTotal = 0;
@@ -141,22 +144,34 @@ class MinLateOrderService
             $additionalDiscountAmount = 0;
             $totalAmount = 0;
         } else {
-            $subTotal = $this->calculateTotalAmount($request->payment_details ?? []);
+            $suppliesTotal = $this->calculateMixedSuppliesTotal($request->supplies ?? [], $isRework, $order->type);
+            $paymentDetailsTotal = $this->calculateTotalAmount($request->payment_details ?? []);
             $discountPercent = (float) $request->input('discount_percent', 0);
             $vatPercent = (float) $request->input('vat_percent', 0);
             $additionalDiscountPercent = (float) $request->input('additional_discount_percent', 0);
-            
-            $rawDiscountAmount = $subTotal * ($discountPercent / 100);
-            $discountAmount = round($rawDiscountAmount, -3);
 
-            $rawVatAmount = ($subTotal - $discountAmount) * ($vatPercent / 100);
-            $vatAmount = round($rawVatAmount, -3);
+            if ($suppliesTotal > 0) {
+                $subTotal = $suppliesTotal + $paymentDetailsTotal;
+                $discountAmount = round($suppliesTotal * ($discountPercent / 100), -3);
+                $suppliesAfterDiscount = max(0, $suppliesTotal - $discountAmount);
+                $additionalDiscountAmount = round($suppliesAfterDiscount * ($additionalDiscountPercent / 100), -3);
+                $taxableTotal = ($suppliesTotal - $discountAmount - $additionalDiscountAmount) + $paymentDetailsTotal;
+                $vatAmount = round(max(0, $taxableTotal) * ($vatPercent / 100), -3);
+                $totalAmount = $taxableTotal + $vatAmount;
+            } else {
+                $subTotal = $paymentDetailsTotal;
+                $rawDiscountAmount = $subTotal * ($discountPercent / 100);
+                $discountAmount = round($rawDiscountAmount, -3);
 
-            $preTotalAmount = $subTotal - $discountAmount + $vatAmount;
-            $rawAdditionalDiscountAmount = $preTotalAmount * ($additionalDiscountPercent / 100);
-            $additionalDiscountAmount = round($rawAdditionalDiscountAmount, -3);
+                $rawVatAmount = ($subTotal - $discountAmount) * ($vatPercent / 100);
+                $vatAmount = round($rawVatAmount, -3);
 
-            $totalAmount = $preTotalAmount - $additionalDiscountAmount;
+                $preTotalAmount = $subTotal - $discountAmount + $vatAmount;
+                $rawAdditionalDiscountAmount = $preTotalAmount * ($additionalDiscountPercent / 100);
+                $additionalDiscountAmount = round($rawAdditionalDiscountAmount, -3);
+
+                $totalAmount = $preTotalAmount - $additionalDiscountAmount;
+            }
         }
 
         // Auto-create or link customer if customer_name filled but no customer_id
@@ -233,19 +248,11 @@ class MinLateOrderService
 
         $order->update($updateData);
 
-        // Clean up old supplies and items (explicitly delete codes first to avoid duplicate key on unique constraint)
-        $existingSupplyIds = $order->supplies()->pluck('id')->toArray();
-        if (!empty($existingSupplyIds)) {
-            $existingItemIds = MinLateOrderItem::whereIn('order_supply_id', $existingSupplyIds)->pluck('id')->toArray();
-            if (!empty($existingItemIds)) {
-                \App\Models\MinLateOrderItemCode::whereIn('min_late_order_item_id', $existingItemIds)->delete();
-            }
-            MinLateOrderItem::whereIn('order_supply_id', $existingSupplyIds)->delete();
-        }
-        $order->supplies()->delete();
+        // Clean up old supplies and items across all supply types
+        $this->cleanupMixedOrderSupplies($order);
 
         // Recreate supplies and items
-        $this->saveSuppliesAndItems($order, $request->supplies ?? []);
+        $this->saveMixedSuppliesAndItems($order, $request->supplies ?? []);
 
         // Recreate payment details (nếu không phải đơn bảo hành)
         $order->paymentDetails()->delete();

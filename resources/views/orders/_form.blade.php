@@ -374,14 +374,10 @@
             <div class="w-full mt-6">
 
                 <div class="space-y-6">
-                    @if($currentOrderType === 'acrylic')
-                        @include('orders.acrylic')
-                    @elseif(in_array($currentOrderType, ['min_late', 'Flywood', 'lic']))
-                        @include('orders.min_late')
-                    @elseif($currentOrderType === 'glass')
-                        @include('orders.glass')
-                    @elseif($currentOrderType === 'service')
+                    @if($currentOrderType === 'service')
                         @include('orders.service')
+                    @else
+                        @include('orders.partials._supplies_mixed')
                     @endif
                 </div>
             </div>
@@ -1270,160 +1266,141 @@ function _doUpdateOrderSummary() {
     window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
     window.isWarrantyOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'warranty');
     const orderType = @json($currentOrderType);
+    const defaultSupplyType = window._defaultMixedSupplyType || ((orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') ? 'min_late' : (orderType === 'glass' ? 'glass' : 'acrylic'));
     
     let totalItems = 0;
     let totalSheets = 0;
     let totalArea = 0;
     let totalAmount = 0;
-    
-    if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') {
-        // Tự động đồng bộ 3 dòng dịch vụ sửa tấm (LIC1, ML48, ML49) nếu là đơn sửa tấm
-        if (window.isReworkOrder) {
-            let reworkPlates = 0;
-            let reworkStraight = 0;
-            let reworkBeveled = 0;
+    let suppliesAmount = 0;
+    let paymentDetailsAmount = 0;
+    let hasMinLateSupply = false;
+    let hasPricedSupply = false;
+    let reworkPlates = 0;
+    let reworkStraight = 0;
+    let reworkBeveled = 0;
 
-            document.querySelectorAll('.order-supply-row table tbody tr:not(.hidden)').forEach(r => {
-                const qInput = r.querySelector('input[name*="[quantity]"]');
-                const sInput = r.querySelector('input[name*="[straight_paste_length]"]');
-                const bInput = r.querySelector('input[name*="[beveled_length]"]');
-
-                const q = parseFloat(qInput ? qInput.value : 0) || 0;
-                if (q > 0) reworkPlates += q;
-
-                if (sInput && !sInput.disabled) {
-                    reworkStraight += parseFloat(sInput.getAttribute('data-exact-value') || sInput.value) || 0;
-                }
-                if (bInput && !bInput.disabled) {
-                    reworkBeveled += parseFloat(bInput.getAttribute('data-exact-value') || bInput.value) || 0;
-                }
-            });
-
-            const ml48Q = Math.round(reworkStraight * 1.05 * 100) / 100;
-            const ml49Q = Math.round(reworkBeveled * 1.05 * 100) / 100;
-
-            const pSection = document.getElementById('payment-details-section');
-            if (pSection && pSection.style.display === 'none') {
-                pSection.style.display = '';
-            }
-
-            const pRows = document.querySelectorAll('#payment-details-container tr.payment-detail-row');
-            pRows.forEach(pRow => {
-                const nameIn = pRow.querySelector('textarea[name*="[name]"]');
-                const qIn = pRow.querySelector('input[name*="[quantity]"]');
-                // Nếu dòng chi tiết đã có công thức riêng, để bộ tính công thức tự động tính, không ghi đè số cứng
-                if (qIn && qIn.dataset.formula && qIn.dataset.formula.trim().startsWith('=')) {
-                    return;
-                }
-
-                const selIn = pRow.querySelector('.order-payment-code-select');
-                const codeVal = (selIn ? (selIn.tomselect ? selIn.tomselect.getValue() : selIn.value) : '').toUpperCase();
-                const nVal = (nameIn ? nameIn.value : '').toUpperCase();
-
-                const isLic1 = codeVal === 'LIC1' || nVal.includes('LIC1') || nVal.includes('SỬA TẤM');
-                const isMl48 = codeVal === 'ML48' || nVal.includes('ML48') || nVal.includes('DÁN CHỈ THẲNG');
-                const isMl49 = codeVal === 'ML49' || nVal.includes('ML49') || nVal.includes('DÁN CHỈ VÁT');
-
-                if (isLic1) {
-                    if (qIn && parseFloat(qIn.value) !== reworkPlates) {
-                        qIn.value = reworkPlates;
-                        if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
+    document.querySelectorAll('.order-supply-row').forEach(supplyRow => {
+        const sType = supplyRow.dataset.supplyType || supplyRow.querySelector('input[name*="[supply_type]"]')?.value || defaultSupplyType;
+        if (sType === 'min_late') {
+            hasMinLateSupply = true;
+            supplyRow.querySelectorAll('table tbody tr.order-item-row:not(.hidden)').forEach(row => {
+                const qInput = row.querySelector('input[name*="[quantity]"]');
+                const heightInput = row.querySelector('input[name*="[size][height]"]') || row.querySelector('input[name*="[height]"]');
+                const widthInput = row.querySelector('input[name*="[size][width]"]') || row.querySelector('input[name*="[width]"]');
+                if (qInput && !qInput.disabled) {
+                    const qty = parseFloat(qInput.value) || 0;
+                    totalItems++;
+                    totalSheets += qty;
+                    const h = parseFloat(heightInput ? heightInput.value : 0) || 0;
+                    const w = parseFloat(widthInput ? widthInput.value : 0) || 0;
+                    if (h > 0 && w > 0) {
+                        totalArea += (h * w * qty) / 1000000;
                     }
-                } else if (isMl48) {
-                    if (qIn && parseFloat(qIn.value) !== ml48Q) {
-                        qIn.value = ml48Q;
-                        if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
-                    }
-                } else if (isMl49) {
-                    if (qIn && parseFloat(qIn.value) !== ml49Q) {
-                        qIn.value = ml49Q;
-                        if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
+                    if (window.isReworkOrder) {
+                        if (qty > 0) reworkPlates += qty;
+                        const sInput = row.querySelector('input[name*="[straight_paste_length]"]');
+                        const bInput = row.querySelector('input[name*="[beveled_length]"]');
+                        if (sInput && !sInput.disabled) {
+                            reworkStraight += parseFloat(sInput.getAttribute('data-exact-value') || sInput.value) || 0;
+                        }
+                        if (bInput && !bInput.disabled) {
+                            reworkBeveled += parseFloat(bInput.getAttribute('data-exact-value') || bInput.value) || 0;
+                        }
                     }
                 }
             });
-        }
+        } else {
+            hasPricedSupply = true;
+            supplyRow.querySelectorAll('tr.order-item-row:not(.hidden)').forEach(row => {
+                const isLabor = row.dataset.isLabor === '1' ||
+                    row.classList.contains('bg-amber-50/60') ||
+                    row.querySelector('.labor-badge') != null ||
+                    (row.querySelector('input[name*="[product_name]"]')?.value?.trim() === 'Công giả dày') ||
+                    (row.querySelector('input[name*="[is_labor]"]')?.value === '1');
 
-        // Calculate items quantity and area from supplies.items
-        const rows = document.querySelectorAll('.order-item-row');
-        rows.forEach(row => {
-            const qtyInput = row.querySelector('input[name*="quantity"]');
-            const heightInput = row.querySelector('input[name*="[size][height]"]') || row.querySelector('input[name*="[height]"]');
-            const widthInput = row.querySelector('input[name*="[size][width]"]') || row.querySelector('input[name*="[width]"]');
-            if (qtyInput && !qtyInput.disabled) {
-                const qty = parseFloat(qtyInput.value) || 0;
-                totalItems++;
-                totalSheets += qty;
-                const h = parseFloat(heightInput ? heightInput.value : 0) || 0;
-                const w = parseFloat(widthInput ? widthInput.value : 0) || 0;
-                if (h > 0 && w > 0) {
-                    totalArea += (h * w * qty) / 1000000;
-                }
-            }
-        });
-        
-        // Calculate total amount from payment details (nếu không phải đơn bảo hành)
-        if (!window.isWarrantyOrder) {
-            const detailRows = document.querySelectorAll('.payment-detail-row');
-            detailRows.forEach(row => {
-                const totalInput = row.querySelector('input[name*="total"]');
-                if (totalInput && !totalInput.disabled) {
-                    const rawTotal = typeof window.parseInputValue === 'function' ? window.parseInputValue(totalInput) : (parseFloat(totalInput.value ? totalInput.value.replace(/\./g, '') : 0) || 0);
-                    totalAmount += parseFloat(rawTotal) || 0;
+                const qtyInput = row.querySelector('input[name*="quantity"]');
+                const priceInput = row.querySelector('input[name*="total_price"]');
+                const heightInput = row.querySelector('input[name*="[height]"]');
+                const widthInput = row.querySelector('input[name*="[width]"]');
+                if (qtyInput && !qtyInput.disabled) {
+                    const quantity = typeof window.parseInputValue === 'function' ? window.parseInputValue(qtyInput) : (parseFloat(qtyInput.value) || 0);
+                    const totalPrice = typeof window.parseInputValue === 'function' ? window.parseInputValue(priceInput) : (parseFloat(priceInput ? priceInput.value.replace(/\./g, '') : 0) || 0);
+                    const height = typeof window.parseInputValue === 'function' ? window.parseInputValue(heightInput) : (parseFloat(heightInput ? heightInput.value : 0) || 0);
+                    const width = typeof window.parseInputValue === 'function' ? window.parseInputValue(widthInput) : (parseFloat(widthInput ? widthInput.value : 0) || 0);
+
+                    if (!window.isReworkOrder && !window.isWarrantyOrder) {
+                        suppliesAmount += totalPrice;
+                    }
+
+                    if (isLabor) return;
+
+                    totalItems++;
+                    totalSheets += quantity;
+                    if (height > 0 && width > 0) {
+                        totalArea += (height * width * quantity) / 1000000;
+                    }
                 }
             });
         }
-    } else {
-        let suppliesAmount = 0;
-        const rows = document.querySelectorAll('.order-item-row');
-        rows.forEach(row => {
-            const isLabor = row.dataset.isLabor === '1' ||
-                row.classList.contains('bg-amber-50/60') ||
-                row.querySelector('.labor-badge') != null ||
-                (row.querySelector('input[name*="[product_name]"]')?.value?.trim() === 'Công giả dày') ||
-                (row.querySelector('input[name*="[is_labor]"]')?.value === '1');
+    });
 
-            const qtyInput = row.querySelector('input[name*="quantity"]');
-            const priceInput = row.querySelector('input[name*="total_price"]');
-            const heightInput = row.querySelector('input[name*="[height]"]');
-            const widthInput = row.querySelector('input[name*="[width]"]');
-            if (qtyInput && !qtyInput.disabled) {
-                const quantity = typeof window.parseInputValue === 'function' ? window.parseInputValue(qtyInput) : (parseFloat(qtyInput.value) || 0);
-                const totalPrice = typeof window.parseInputValue === 'function' ? window.parseInputValue(priceInput) : (parseFloat(priceInput ? priceInput.value.replace(/\./g, '') : 0) || 0);
-                const height = typeof window.parseInputValue === 'function' ? window.parseInputValue(heightInput) : (parseFloat(heightInput ? heightInput.value : 0) || 0);
-                const width = typeof window.parseInputValue === 'function' ? window.parseInputValue(widthInput) : (parseFloat(widthInput ? widthInput.value : 0) || 0);
+    // Tự động đồng bộ 3 dòng dịch vụ sửa tấm (LIC1, ML48, ML49) nếu là đơn sửa tấm có dòng gia công
+    if (window.isReworkOrder && hasMinLateSupply) {
+        const ml48Q = Math.round(reworkStraight * 1.05 * 100) / 100;
+        const ml49Q = Math.round(reworkBeveled * 1.05 * 100) / 100;
 
-                // Tiền công vẫn được cộng vào tổng tiền đơn hàng!
-                if (!window.isReworkOrder && !window.isWarrantyOrder) {
-                    suppliesAmount += totalPrice;
+        const pSection = document.getElementById('payment-details-section');
+        if (pSection && pSection.style.display === 'none') {
+            pSection.style.display = '';
+        }
+
+        const pRows = document.querySelectorAll('#payment-details-container tr.payment-detail-row');
+        pRows.forEach(pRow => {
+            const nameIn = pRow.querySelector('textarea[name*="[name]"]');
+            const qIn = pRow.querySelector('input[name*="[quantity]"]');
+            if (qIn && qIn.dataset.formula && qIn.dataset.formula.trim().startsWith('=')) {
+                return;
+            }
+
+            const selIn = pRow.querySelector('.order-payment-code-select');
+            const codeVal = (selIn ? (selIn.tomselect ? selIn.tomselect.getValue() : selIn.value) : '').toUpperCase();
+            const nVal = (nameIn ? nameIn.value : '').toUpperCase();
+
+            const isLic1 = codeVal === 'LIC1' || nVal.includes('LIC1') || nVal.includes('SỬA TẤM');
+            const isMl48 = codeVal === 'ML48' || nVal.includes('ML48') || nVal.includes('DÁN CHỈ THẲNG');
+            const isMl49 = codeVal === 'ML49' || nVal.includes('ML49') || nVal.includes('DÁN CHỈ VÁT');
+
+            if (isLic1) {
+                if (qIn && parseFloat(qIn.value) !== reworkPlates) {
+                    qIn.value = reworkPlates;
+                    if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
                 }
-
-                // BỎ RA: Không cộng số tấm, số sản phẩm, diện tích m2 của công giả dày vào tổng sản lượng của đơn!
-                if (isLabor) {
-                    return;
+            } else if (isMl48) {
+                if (qIn && parseFloat(qIn.value) !== ml48Q) {
+                    qIn.value = ml48Q;
+                    if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
                 }
-
-                totalItems++;
-                totalSheets += quantity;
-                if (height > 0 && width > 0) {
-                    totalArea += (height * width * quantity) / 1000000;
+            } else if (isMl49) {
+                if (qIn && parseFloat(qIn.value) !== ml49Q) {
+                    qIn.value = ml49Q;
+                    if (typeof calculatePaymentDetailRowTotal === 'function') calculatePaymentDetailRowTotal(pRow);
                 }
             }
         });
-
-        // Also add total amount from payment details (for acrylic/glass orders, nếu không phải đơn bảo hành)
-        let paymentDetailsAmount = 0;
-        if (!window.isWarrantyOrder) {
-            const detailRows = document.querySelectorAll('.payment-detail-row');
-            detailRows.forEach(row => {
-                const totalInput = row.querySelector('input[name*="total"]');
-                if (totalInput && !totalInput.disabled) {
-                    const rawTotal = typeof window.parseInputValue === 'function' ? window.parseInputValue(totalInput) : (parseFloat(totalInput.value ? totalInput.value.replace(/\./g, '') : 0) || 0);
-                    paymentDetailsAmount += parseFloat(rawTotal) || 0;
-                }
-            });
-        }
-        totalAmount = suppliesAmount + paymentDetailsAmount;
     }
+
+    if (!window.isWarrantyOrder) {
+        const detailRows = document.querySelectorAll('.payment-detail-row');
+        detailRows.forEach(row => {
+            const totalInput = row.querySelector('input[name*="total"]');
+            if (totalInput && !totalInput.disabled) {
+                const rawTotal = typeof window.parseInputValue === 'function' ? window.parseInputValue(totalInput) : (parseFloat(totalInput.value ? totalInput.value.replace(/\./g, '') : 0) || 0);
+                paymentDetailsAmount += parseFloat(rawTotal) || 0;
+            }
+        });
+    }
+    totalAmount = suppliesAmount + paymentDetailsAmount;
     
     if (window.isWarrantyOrder) {
         totalAmount = 0;
@@ -1452,28 +1429,15 @@ function _doUpdateOrderSummary() {
     const vatPercent = vatPercentEl ? (parseFloat(vatPercentEl.value) || 0) : 0;
     const additionalDiscountPercent = additionalDiscountPercentEl ? (parseFloat(additionalDiscountPercentEl.value) || 0) : 0;
 
-    // Chiết khấu chỉ áp dụng cho mấy dòng phía trên (Danh sách Vật tư & Sản phẩm), KHÔNG chiết khấu cho Vật tư bổ sung
+    // Chiết khấu chỉ áp dụng cho mấy dòng phía trên (Danh sách Vật tư & Sản phẩm), KHÔNG chiết khấu cho Vật tư bổ sung (trừ đơn gia công thuần túy)
     let suppliesOnlyAmount = 0;
     let paymentDetailsOnlyAmount = 0;
     if (!window.isWarrantyOrder) {
-        if (orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') {
+        if (!hasPricedSupply && (hasMinLateSupply || orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic')) {
             suppliesOnlyAmount = roundedTotalAmount;
         } else {
-            document.querySelectorAll('.order-item-row').forEach(row => {
-                const priceInput = row.querySelector('input[name*="total_price"]');
-                const qtyInput = row.querySelector('input[name*="quantity"]');
-                if (qtyInput && !qtyInput.disabled && priceInput) {
-                    const rawPrice = priceInput.value ? priceInput.value.replace(/\./g, '') : 0;
-                    suppliesOnlyAmount += parseFloat(rawPrice) || 0;
-                }
-            });
-            document.querySelectorAll('.payment-detail-row').forEach(row => {
-                const totalInput = row.querySelector('input[name*="total"]');
-                if (totalInput && !totalInput.disabled) {
-                    const rawTotal = totalInput.value ? totalInput.value.replace(/\./g, '') : 0;
-                    paymentDetailsOnlyAmount += parseFloat(rawTotal) || 0;
-                }
-            });
+            suppliesOnlyAmount = suppliesAmount;
+            paymentDetailsOnlyAmount = paymentDetailsAmount;
         }
     }
 
@@ -3630,6 +3594,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const supply = {
                 id: supplyRow.getAttribute('data-supply-id') || null,
+                supply_type: supplyRow.dataset.supplyType || supplyRow.querySelector('input[name*="[supply_type]"]')?.value || (window._defaultMixedSupplyType || 'acrylic'),
                 order_supply_code: supplyRow.querySelector('[name*="[order_supply_code]"]')?.value || '',
                 supply_name: supplyRow.querySelector('[name*="[supply_name]"]')?.value || '',
                 quantity: parseFloat(supplyQtyInp?.value) || 0,

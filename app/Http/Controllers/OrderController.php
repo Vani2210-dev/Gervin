@@ -672,7 +672,7 @@ class OrderController extends Controller
 
     public function getExportData(Order $acrylicOrder)
     {
-        $acrylicOrder->loadMissing(['customer', 'supplies.items.codes', 'supplies.minLateItems.codes']);
+        $acrylicOrder->loadMissing(['customer', 'supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes']);
         $fullCustomerDisplay = $acrylicOrder->full_customer_display;
         $customerShortName = $acrylicOrder->customer_short_display;
 
@@ -743,8 +743,8 @@ class OrderController extends Controller
             'accountant_approved_at' => $acrylicOrder->accountant_approved_at ? $acrylicOrder->accountant_approved_at->format('H:i d/m/Y') : null,
             'supplies' => $acrylicOrder->supplies->map(function ($supply) use ($acrylicOrder) {
                 $items = [];
-                $orderTypeLower = strtolower($acrylicOrder->type ?? '');
-                if (in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic'])) {
+                $supplyType = $supply->resolveSupplyType($acrylicOrder->type);
+                if ($supplyType === 'min_late') {
                     $items = $supply->minLateItems->map(function ($item) {
                         $sizes = $item->size ?? [];
                         if (is_string($sizes)) {
@@ -785,7 +785,7 @@ class OrderController extends Controller
                             'notes' => $item->notes,
                         ];
                     });
-                } elseif ($orderTypeLower === 'glass') {
+                } elseif ($supplyType === 'glass') {
                     $items = $supply->glassItems->map(function ($item) {
                         return [
                             'product_code' => $item->product_code,
@@ -843,6 +843,7 @@ class OrderController extends Controller
                     });
                 }
                 return [
+                    'supply_type' => $supplyType,
                     'order_supply_code' => $supply->order_supply_code,
                     'supply_name' => $supply->supply_name,
                     'quantity' => $supply->quantity,
@@ -862,18 +863,18 @@ class OrderController extends Controller
                 ];
             }) : [],
             'dc_stock_matches' => call_user_func(function () use ($acrylicOrder) {
-                $orderTypeLower = strtolower($acrylicOrder->type ?? '');
-                if (!in_array($orderTypeLower, ['acrylic', 'min_late', 'flywood', 'plywood', 'lic'])) {
-                    return [];
-                }
                 $dcStockMatches = [];
                 $seenStockIds = [];
                 foreach ($acrylicOrder->supplies as $supply) {
+                    $supplyType = $supply->resolveSupplyType($acrylicOrder->type);
+                    if ($supplyType === 'glass') {
+                        continue;
+                    }
                     $code = trim($supply->order_supply_code ?? '');
                     $name = trim($supply->supply_name ?? '');
 
                     // Chiều vân: 0 hoặc 2
-                    $itemsColl = in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic'])
+                    $itemsColl = ($supplyType === 'min_late')
                         ? $supply->minLateItems
                         : $supply->items;
 
@@ -1968,11 +1969,12 @@ class OrderController extends Controller
             $cncCount = 0;
             $completedTotalCount = 0;
 
-            if ($order->type === 'glass') {
+            $supplyType = $supply->resolveSupplyType($order->type);
+            if ($supplyType === 'glass') {
                 $items = $supply->glassItems;
                 $totalCount = $items->sum('wing_quantity') ?: $items->sum('quantity');
                 $cncCount = $totalCount;
-            } elseif (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+            } elseif ($supplyType === 'min_late') {
                 $items = $supply->minLateItems;
                 $totalCount = $items->sum('quantity');
                 $cncCount = $items->where('cnc', 1)->sum('quantity');
@@ -3278,9 +3280,13 @@ class OrderController extends Controller
         $pieceIndexByPrefix = [];
 
         foreach ($order->supplies as $sIdx => $supply) {
-            $items = $isGlass
+            $supplyType = $supply->resolveSupplyType($order->type);
+            $sIsGlass = ($supplyType === 'glass');
+            $sIsMinLateGroup = ($supplyType === 'min_late');
+
+            $items = $sIsGlass
                 ? $supply->glassItems
-                : ($isMinLateGroup ? $supply->minLateItems : $supply->items);
+                : ($sIsMinLateGroup ? $supply->minLateItems : $supply->items);
 
             $supplyCodePart = trim((string)($supply->order_supply_code ?? ''));
             $supplyName = trim((string)($supply->supply_name ?? ''));
@@ -3304,7 +3310,7 @@ class OrderController extends Controller
                     continue;
                 }
 
-                if ($isMinLateGroup) {
+                if ($sIsMinLateGroup) {
                     $sizes = is_array($item->size) ? $item->size : (json_decode((string)$item->size, true) ?? []);
                     $hVal = $sizes['height'] ?? null;
                     $wVal = $sizes['width'] ?? null;
@@ -3315,7 +3321,7 @@ class OrderController extends Controller
                     $edgeL2 = strtoupper(trim((string)($eg['height_2'] ?? '')));
                     $edgeW1 = strtoupper(trim((string)($eg['width_1'] ?? '')));
                     $edgeW2 = strtoupper(trim((string)($eg['width_2'] ?? '')));
-                } elseif ($isGlass) {
+                } elseif ($sIsGlass) {
                     $hVal = $item->height ?? null;
                     $wVal = $item->width ?? null;
                     $qty = max(1, intval($item->wing_quantity ?? $item->quantity ?? 1));

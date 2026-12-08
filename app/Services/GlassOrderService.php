@@ -9,15 +9,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use App\Services\Concerns\HandlesMixedSupplies;
 
 class GlassOrderService
 {
+    use HandlesMixedSupplies;
     /**
      * Get validation rules for storing a Glass order.
      */
     public function getStoreRules(): array
     {
-        return [
+        return array_merge([
             'customer_id'     => 'nullable|exists:customers,id',
             'market_group_id' => 'nullable|integer',
             'customer_name'   => 'required|string|max:255',
@@ -62,7 +64,7 @@ class GlassOrderService
             'payment_details.*.price_only'             => 'nullable',
             'payment_details.*.total'                  => 'nullable',
             'payment_details.*.formula'                => 'nullable',
-        ];
+        ], $this->mixedSupplyValidationRules());
     }
 
     /**
@@ -136,7 +138,7 @@ class GlassOrderService
             $additionalDiscountAmount = 0;
             $totalAmount = 0;
         } else {
-            $suppliesTotal = $this->calculateSuppliesTotal($request->supplies ?? [], $isRework);
+            $suppliesTotal = $this->calculateMixedSuppliesTotal($request->supplies ?? [], $isRework, $order->type);
             $paymentDetailsTotal = $this->calculatePaymentDetailsTotal($request->payment_details ?? []);
             $subTotal = $suppliesTotal + $paymentDetailsTotal;
 
@@ -233,19 +235,11 @@ class GlassOrderService
 
         $order->update($updateData);
 
-        // Clean up old supplies and items (explicitly delete codes first to avoid duplicate key on unique constraint)
-        $existingSupplyIds = $order->supplies()->pluck('id')->toArray();
-        if (!empty($existingSupplyIds)) {
-            $existingItemIds = GlassOrderItem::whereIn('order_supply_id', $existingSupplyIds)->pluck('id')->toArray();
-            if (!empty($existingItemIds)) {
-                \App\Models\GlassOrderItemCode::whereIn('glass_order_item_id', $existingItemIds)->delete();
-            }
-            GlassOrderItem::whereIn('order_supply_id', $existingSupplyIds)->delete();
-        }
-        $order->supplies()->delete();
+        // Clean up old supplies and items across all supply types
+        $this->cleanupMixedOrderSupplies($order);
 
         // Recreate supplies and items
-        $this->saveSuppliesAndItems($order, $request->supplies ?? []);
+        $this->saveMixedSuppliesAndItems($order, $request->supplies ?? []);
 
         // Recreate payment details (nếu không phải đơn bảo hành)
         $order->paymentDetails()->delete();

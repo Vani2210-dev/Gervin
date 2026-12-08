@@ -10,6 +10,7 @@ class OrderSupply extends Model
 
     protected $fillable = [
         'order_id',
+        'supply_type',
         'order_supply_code',
         'supply_name',
         'quantity',
@@ -56,5 +57,78 @@ class OrderSupply extends Model
     public function glassItems()
     {
         return $this->hasMany(GlassOrderItem::class, 'order_supply_id');
+    }
+
+    /**
+     * Normalize an explicit supply_type value ('acrylic', 'glass', 'min_late').
+     */
+    public static function normalizeSupplyType(?string $type): ?string
+    {
+        $lower = strtolower(trim((string) $type));
+        if ($lower === '') {
+            return null;
+        }
+        if ($lower === 'glass') {
+            return 'glass';
+        }
+        if (in_array($lower, ['min_late', 'flywood', 'plywood', 'gia_cong', 'lic'], true)) {
+            return 'min_late';
+        }
+        if ($lower === 'acrylic') {
+            return 'acrylic';
+        }
+        return null;
+    }
+
+    /**
+     * Resolve effective supply form type ('acrylic', 'glass', 'min_late')
+     * with backward-compatible fallback to child relations and parent order type.
+     */
+    public function resolveSupplyType(?string $orderType = null): string
+    {
+        if (!empty($this->supply_type)) {
+            $explicit = strtolower(trim((string) $this->supply_type));
+            if ($explicit === 'glass') {
+                return 'glass';
+            }
+            if (in_array($explicit, ['min_late', 'flywood', 'plywood'], true)) {
+                return 'min_late';
+            }
+            if ($explicit === 'acrylic') {
+                return 'acrylic';
+            }
+        }
+
+        if ($this->relationLoaded('minLateItems') && $this->minLateItems->isNotEmpty()) {
+            return 'min_late';
+        }
+        if ($this->relationLoaded('glassItems') && $this->glassItems->isNotEmpty()) {
+            return 'glass';
+        }
+        if ($this->relationLoaded('items') && $this->items->isNotEmpty()) {
+            return 'acrylic';
+        }
+
+        $fallbackType = strtolower(trim((string) ($orderType ?? ($this->relationLoaded('order') ? $this->order?->type : null) ?? 'acrylic')));
+        if ($fallbackType === 'glass') {
+            return 'glass';
+        }
+        if (in_array($fallbackType, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+            return 'min_late';
+        }
+
+        return 'acrylic';
+    }
+
+    /**
+     * Get the child items collection matching this supply's resolved form type.
+     */
+    public function resolveItems(?string $orderType = null)
+    {
+        return match ($this->resolveSupplyType($orderType)) {
+            'glass'    => $this->glassItems,
+            'min_late' => $this->minLateItems,
+            default    => $this->items,
+        };
     }
 }

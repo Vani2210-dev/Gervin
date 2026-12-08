@@ -20,13 +20,17 @@
     .hide-arrow option {
         text-align: center;
     }
-    /* === COMPACT TABLE: 75% font scale === */
-    #min-late-supplies-container .order-supply-row table {
+    /* === COMPACT TABLE: 75% font scale (Min Late) === */
+    #min-late-supplies-container .order-supply-row table,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table {
         font-size: 75% !important;
     }
     #min-late-supplies-container .order-supply-row table input,
     #min-late-supplies-container .order-supply-row table select,
-    #min-late-supplies-container .order-supply-row table textarea {
+    #min-late-supplies-container .order-supply-row table textarea,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table input,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table select,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table textarea {
         font-size: 75% !important;
         height: 24px !important;
         min-height: 24px !important;
@@ -35,34 +39,56 @@
         line-height: 1.2 !important;
     }
     #min-late-supplies-container .order-supply-row table th,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table th,
     table[data-order-resize-group="min_late_payment"] th {
         padding: 8px 4px !important;
     }
     #min-late-supplies-container .order-supply-row table td,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td,
     table[data-order-resize-group="min_late_payment"] td {
         padding: 3px 4px !important;
     }
     /* Override td widths to ~65% of original */
     #min-late-supplies-container .order-supply-row table td[style*="width: 45px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:45px"] { width: 30px !important; min-width: 30px !important; max-width: 30px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:45px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 45px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:45px"] { width: 30px !important; min-width: 30px !important; max-width: 30px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 160px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:160px"] { width: 110px !important; min-width: 110px !important; max-width: 110px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:160px"] { width: 110px !important; min-width: 110px !important; max-width: 110px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 200px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:200px"] { width: 130px !important; min-width: 130px !important; max-width: 130px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:200px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 200px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:200px"] { width: 130px !important; min-width: 130px !important; max-width: 130px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 70px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:70px"] { width: 50px !important; min-width: 50px !important; max-width: 50px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:70px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 70px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:70px"] { width: 50px !important; min-width: 50px !important; max-width: 50px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 100px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:100px"] { width: 65px !important; min-width: 65px !important; max-width: 65px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:100px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 100px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:100px"] { width: 65px !important; min-width: 65px !important; max-width: 65px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 105px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:105px"] { width: 70px !important; min-width: 70px !important; max-width: 70px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:105px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 105px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:105px"] { width: 70px !important; min-width: 70px !important; max-width: 70px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 110px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:110px"] { width: 75px !important; min-width: 75px !important; max-width: 75px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:110px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 110px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:110px"] { width: 75px !important; min-width: 75px !important; max-width: 75px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="width: 80px"],
-    #min-late-supplies-container .order-supply-row table td[style*="width:80px"] { width: 55px !important; min-width: 55px !important; max-width: 55px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="width:80px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width: 80px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="width:80px"] { width: 55px !important; min-width: 55px !important; max-width: 55px !important; }
     #min-late-supplies-container .order-supply-row table td[style*="min-width: 140px"],
-    #min-late-supplies-container .order-supply-row table td[style*="min-width:140px"] { min-width: 90px !important; }
+    #min-late-supplies-container .order-supply-row table td[style*="min-width:140px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="min-width: 140px"],
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td[style*="min-width:140px"] { min-width: 90px !important; }
     #min-late-supplies-container .order-supply-row table th.order-action-col,
-    #min-late-supplies-container .order-supply-row table td.order-action-col {
+    #min-late-supplies-container .order-supply-row table td.order-action-col,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table th.order-action-col,
+    #order-supplies-container .order-supply-row[data-supply-type="min_late"] table td.order-action-col {
         width: 140px !important;
         min-width: 140px !important;
         max-width: 140px !important;
@@ -135,6 +161,7 @@
         z-index: 5 !important;
     }
 </style>
+@if(empty($assetsOnly))
 <div class="order-supplies-popup bg-white border border-neutral-200 rounded-xl p-6 shadow-sm relative pt-8" data-order-supplies-zoom-panel data-order-supplies-storage-key="min_late" data-order-supplies-zoom="100" data-order-supplies-visible-rows="5">
     <div class="absolute -top-3.5 left-6 bg-white px-3 flex items-center gap-2 z-10">
         <iconify-icon icon="lucide:package-open" class="text-xl text-primary-500"></iconify-icon>
@@ -547,6 +574,7 @@
 </div>
 
 @include('orders._payment_details')
+@endif
 
 
 <script>
@@ -573,21 +601,26 @@ function updateOldSize(element) {
 }
 
 function addMinLateOrderSupply() {
-    const container = document.getElementById('min-late-supplies-container');
+    const container = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('min-late-supplies-container');
+    if (!container) return;
+    const currentIdx = window.nextMixedSupplyIndex ? window.nextMixedSupplyIndex() : minLateSupplyIndex;
     const newSupply = document.createElement('div');
     newSupply.className = 'order-supply-row bg-neutral-50/50 border border-primary-600 rounded-xl p-5 mb-2 relative shadow-sm';
+    newSupply.dataset.supplyType = 'min_late';
     newSupply.innerHTML = `
-        <div class="flex items-center justify-between gap-4 border-b border-neutral-200 pb-3 mb-4">
-            <div class="flex items-center gap-3">
+        <input type="hidden" name="supplies[${currentIdx}][supply_type]" value="min_late">
+        <div class="flex items-center justify-between gap-4 border-b border-neutral-200 pb-3 mb-4 flex-wrap">
+            <div class="flex items-center gap-3 flex-wrap">
                 <div class="p-1.5 bg-primary-50 rounded-lg text-primary-500 flex items-center justify-center">
                     <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
                 </div>
-                <input type="text" name="supplies[${minLateSupplyIndex}][order_supply_code]" class="order-supply-code-input form-control form-control-sm rounded-lg w-40 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Mã vật tư">
-                <input type="text" name="supplies[${minLateSupplyIndex}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)">
-                <input type="text" name="supplies[${minLateSupplyIndex}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
-                <input type="hidden" name="supplies[${minLateSupplyIndex}][formula]" class="supply-formula-input" value="">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">Gia công</span>
+                <input type="text" name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-input form-control form-control-sm rounded-lg w-40 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Mã vật tư">
+                <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)">
+                <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
+                <input type="hidden" name="supplies[${currentIdx}][formula]" class="supply-formula-input" value="">
                 <div class="supply-inventory-action-wrap items-center gap-2" style="${(typeof window.isNhapKhoSelected === 'function' && window.isNhapKhoSelected()) ? 'display: flex;' : 'display: none;'}">
-                    <select name="supplies[${minLateSupplyIndex}][inventory_action]" class="supply-inventory-action-select form-select form-select-sm rounded-lg text-xs font-bold border transition-colors bg-emerald-50 text-emerald-700 border-emerald-300" onchange="updateSupplyInventoryActionStyle(this)">
+                    <select name="supplies[${currentIdx}][inventory_action]" class="supply-inventory-action-select form-select form-select-sm rounded-lg text-xs font-bold border transition-colors bg-emerald-50 text-emerald-700 border-emerald-300" onchange="updateSupplyInventoryActionStyle(this)">
                         <option value="add" selected>+ Thêm kho</option>
                         <option value="subtract">- Trừ kho</option>
                     </select>
@@ -661,7 +694,7 @@ function addMinLateOrderSupply() {
                         <td class="border border-neutral-200"></td>
                         <td class="order-action-col border border-neutral-200" style="width: 140px; min-width: 140px; position: sticky; right: 0; z-index: 3; background-color: #f1f5f9;"></td>
                 </thead>
-                <tbody class="supply-items-container" data-supply-index="${minLateSupplyIndex}">
+                <tbody class="supply-items-container" data-supply-index="${currentIdx}">
                 </tbody>
             </table>
             </div>
@@ -696,9 +729,12 @@ function addMinLateOrderSupply() {
         applyOrderSuppliesZoom(panel, panel.dataset.orderSuppliesZoom || 100);
     }
 
-    minLateSupplyIndex++;
+    minLateSupplyIndex = currentIdx + 1;
     if (typeof window.initOrderSuppliesHeightResize === 'function') {
         window.initOrderSuppliesHeightResize();
+    }
+    if (typeof updateMinLateRowIndexes === 'function') {
+        updateMinLateRowIndexes();
     }
 }
 
@@ -898,6 +934,10 @@ function removeMinLateOrderItem(button) {
 }
 
 function updateMinLateRowIndexes() {
+    if (typeof window.updateAllSupplyIndexes === 'function') {
+        window.updateAllSupplyIndexes();
+        return;
+    }
     const orderCode = document.getElementById('order-code-input')?.value || '';
     const pieceIndexBySupply = {};
     let globalItemIndex = 1;
@@ -1317,11 +1357,11 @@ function initMinLateBevelField(row) {
 
 // Initial setup for Min Late-specific rows if DOM loaded
 document.addEventListener('DOMContentLoaded', function() {
-    const container = document.getElementById('min-late-supplies-container');
-    if (container && container.querySelectorAll('.order-supply-row').length === 0) {
+    const container = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('min-late-supplies-container');
+    if (container && container.querySelectorAll('.order-supply-row').length === 0 && (window._defaultMixedSupplyType || 'min_late') === 'min_late') {
         addMinLateOrderSupply();
     }
-    document.querySelectorAll('.order-item-row').forEach(row => {
+    document.querySelectorAll('.order-supply-row[data-supply-type="min_late"] .order-item-row').forEach(row => {
         bindMinLateRowEvents(row);
         calculateMinLateRowStats(row);
         initMinLateBevelField(row);
@@ -1642,7 +1682,7 @@ function initPaymentQuantitySuggestions(input) {
 // Initial setup for Min Late-specific rows and payment details
 document.addEventListener('DOMContentLoaded', function() {
 
-    document.querySelectorAll('.order-item-row').forEach(row => {
+    document.querySelectorAll('.order-supply-row[data-supply-type="min_late"] .order-item-row').forEach(row => {
         bindMinLateRowEvents(row);
         calculateMinLateRowStats(row);
     });
@@ -1671,7 +1711,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (minLateModal) document.body.appendChild(minLateModal);
 });
 </script>
+@if(empty($assetsOnly))
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+@endif
 <script>
 let _minLateExcelSupplyGroups = [];
 let _minLateExcelServices = [];
@@ -2096,7 +2138,7 @@ function confirmMinLateExcelImport() {
     const hasServices = Array.isArray(_minLateExcelServices) && _minLateExcelServices.length > 0;
     if (!hasGroups && !hasServices) return;
 
-    const suppliesContainer = document.getElementById('min-late-supplies-container');
+    const suppliesContainer = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('min-late-supplies-container');
     if (hasGroups && !suppliesContainer) return;
 
     (_minLateExcelSupplyGroups || []).forEach(group => {

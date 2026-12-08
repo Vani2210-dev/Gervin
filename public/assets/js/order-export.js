@@ -146,9 +146,9 @@ async function exportToExcel(customData = null, returnBlob = false) {
             let r = startRow;
             const debt = orderData.customer_debt_info;
             const rowsData = [
-                { text: "Công nợ cũ:", val: debt.old_debt, color: null },
-                { text: "Đã thanh toán:", val: debt.this_order_paid, color: 'FF16A34A' },
-                { text: "Tổng công nợ:", val: debt.total_combined_debt, color: 'FFDC2626' }
+                { text: "Công nợ:", val: debt.old_debt, color: null },
+                { text: "Đã TT:", val: debt.this_order_paid, color: 'FF16A34A' },
+                { text: "Tổng:", val: debt.total_combined_debt, color: 'FFDC2626' }
             ];
             rowsData.forEach((item, index) => {
                 const row = worksheet.getRow(r);
@@ -178,212 +178,6 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 r++;
             });
-            return r;
-        };
-
-        let firstSignatureRow = 999999;
-
-        const appendSignaturesAndTerms = (sheet, startRow, maxCol) => {
-            let r = startRow;
-            if (r < firstSignatureRow) {
-                firstSignatureRow = r;
-            }
-
-            // 1. Spacing row
-            sheet.getRow(r).height = 10;
-            r++;
-
-            // 2. Amber Note (Lưu ý nhận hàng)
-            const noteRow = sheet.getRow(r);
-            noteRow.height = 36;
-            sheet.mergeCells(r, 1, r, maxCol);
-            const noteCell = noteRow.getCell(1);
-            noteCell.value = 'Lưu ý nhận hàng: Khách hàng vui lòng kiểm tra và xác nhận đã nhận đầy đủ số lượng, tình trạng bên ngoài không bị trầy xước hư hỏng trước khi nhận hàng. Sau thời điểm giao xong hàng bên bán không chịu trách nhiệm về thiếu sót hoặc hư hỏng ngoại quan.';
-            noteCell.font = { name: 'Times New Roman', size: 10, italic: true, color: { argb: 'FF78350F' } };
-            noteCell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-            noteCell.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFFEF3C7' } // Light amber
-            };
-            for (let c = 1; c <= maxCol; c++) {
-                const cell = noteRow.getCell(c);
-                cell.border = {
-                    top: { style: 'thin', color: { argb: 'FFFDE68A' } },
-                    bottom: { style: 'thin', color: { argb: 'FFFDE68A' } },
-                    left: c === 1 ? { style: 'thin', color: { argb: 'FFFDE68A' } } : undefined,
-                    right: c === maxCol ? { style: 'thin', color: { argb: 'FFFDE68A' } } : undefined
-                };
-            }
-            r++;
-
-            // Spacing
-            sheet.getRow(r).height = 8;
-            r++;
-
-            // 3. Signature & Electronic Approval Boxes (3 columns)
-            let b1Start = 1, b1End = Math.floor(maxCol / 3);
-            let b2Start = b1End + 1, b2End = b1End + Math.floor(maxCol / 3);
-            let b3Start = b2End + 1, b3End = maxCol;
-
-            const boxTop = r;
-            const boxBottom = r + 3;
-
-            sheet.getRow(boxTop).height = 22;
-            sheet.getRow(boxTop + 1).height = 20;
-            sheet.getRow(boxTop + 2).height = 20;
-            sheet.getRow(boxTop + 3).height = 20;
-
-            const boxes = [
-                {
-                    startCol: b1Start,
-                    endCol: b1End,
-                    title: 'BÊN MUA HÀNG',
-                    status: 'Đã nhận đủ số lượng & nguyên vẹn',
-                    statusFont: { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF64748B' } },
-                    detail: '',
-                    detailFont: { name: 'Times New Roman', size: 10 },
-                    footer: '(Ký, ghi rõ họ tên)',
-                    footerFont: { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF94A3B8' } }
-                },
-                {
-                    startCol: b2Start,
-                    endCol: b2End,
-                    title: 'KỸ THUẬT DUYỆT',
-                    status: orderData.technical_approved_by ? 'ĐÃ DUYỆT SX' : '(Chờ duyệt)',
-                    statusFont: orderData.technical_approved_by
-                        ? { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF1D4ED8' } }
-                        : { name: 'Times New Roman', size: 10, italic: true, color: { argb: 'FF94A3B8' } },
-                    detail: orderData.technical_approved_by
-                        ? `${orderData.technical_approver_name || 'Kỹ thuật'} ${orderData.technical_approved_at ? '(' + orderData.technical_approved_at + ')' : ''}`
-                        : '',
-                    detailFont: { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF1F2937' } },
-                    footer: 'Xác nhận duyệt hệ thống',
-                    footerFont: { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF94A3B8' } }
-                },
-                {
-                    startCol: b3Start,
-                    endCol: b3End,
-                    title: 'KẾ TOÁN DUYỆT',
-                    status: orderData.accountant_approved_by ? 'KẾ TOÁN ĐÃ DUYỆT' : '(Chờ duyệt)',
-                    statusFont: orderData.accountant_approved_by
-                        ? { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF059669' } }
-                        : { name: 'Times New Roman', size: 10, italic: true, color: { argb: 'FF94A3B8' } },
-                    detail: orderData.accountant_approved_by
-                        ? `${orderData.accountant_approver_name || 'Kế toán'} ${orderData.accountant_approved_at ? '(' + orderData.accountant_approved_at + ')' : ''}`
-                        : '',
-                    detailFont: { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF1F2937' } },
-                    footer: 'Xác nhận duyệt hệ thống',
-                    footerFont: { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF94A3B8' } }
-                }
-            ];
-
-            boxes.forEach(box => {
-                sheet.mergeCells(boxTop, box.startCol, boxTop, box.endCol);
-                sheet.mergeCells(boxTop + 1, box.startCol, boxTop + 1, box.endCol);
-                sheet.mergeCells(boxTop + 2, box.startCol, boxTop + 2, box.endCol);
-                sheet.mergeCells(boxTop + 3, box.startCol, boxTop + 3, box.endCol);
-
-                const cTitle = sheet.getCell(boxTop, box.startCol);
-                cTitle.value = box.title;
-                cTitle.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF0F172A' } };
-                cTitle.alignment = { horizontal: 'center', vertical: 'middle' };
-
-                const cStatus = sheet.getCell(boxTop + 1, box.startCol);
-                cStatus.value = box.status;
-                cStatus.font = box.statusFont;
-                cStatus.alignment = { horizontal: 'center', vertical: 'middle' };
-
-                const cDetail = sheet.getCell(boxTop + 2, box.startCol);
-                cDetail.value = box.detail;
-                cDetail.font = box.detailFont;
-                cDetail.alignment = { horizontal: 'center', vertical: 'middle' };
-
-                const cFooter = sheet.getCell(boxTop + 3, box.startCol);
-                cFooter.value = box.footer;
-                cFooter.font = box.footerFont;
-                cFooter.alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let rowIdx = boxTop; rowIdx <= boxBottom; rowIdx++) {
-                    for (let colIdx = box.startCol; colIdx <= box.endCol; colIdx++) {
-                        const cell = sheet.getCell(rowIdx, colIdx);
-                        cell.fill = {
-                            type: 'pattern',
-                            pattern: 'solid',
-                            fgColor: { argb: 'FFF8FAFC' }
-                        };
-                        const borderObj = {};
-                        if (rowIdx === boxTop) borderObj.top = { style: 'thin', color: { argb: 'FFCBD5E1' } };
-                        if (rowIdx === boxBottom) borderObj.bottom = { style: 'thin', color: { argb: 'FFCBD5E1' } };
-                        if (colIdx === box.startCol) borderObj.left = { style: 'thin', color: { argb: 'FFCBD5E1' } };
-                        if (colIdx === box.endCol) borderObj.right = { style: 'thin', color: { argb: 'FFCBD5E1' } };
-                        cell.border = borderObj;
-                    }
-                }
-            });
-
-            r = boxBottom + 1;
-
-            // Spacing
-            sheet.getRow(r).height = 10;
-            r++;
-
-            // 4. Terms & Conditions (5 clauses)
-            const terms = [
-                '1. Đơn giá trên chưa bao gồm VAT. Đúng sai kích thước sản xuất ±1 mm.',
-                '2. Ứng trước 50% tiền đơn hàng gia công, thanh toán 50% còn lại trước khi lấy hàng tại kho.',
-                '3. Khi mua tấm Quý khách vui lòng thanh toán 100% tiền hàng trước khi xuất kho bên bán.',
-                '4. Thanh toán tiền mặt hoặc chuyển khoản theo thông tin ngân hàng của Công ty Gỗ Gervin.',
-                '5. Bảo hành cong vênh, bong tróc 12 tháng, bảo trì vĩnh viễn (không bảo hành ngập nước và mối mọt).'
-            ];
-
-            terms.forEach((term, idx) => {
-                const termRow = sheet.getRow(r);
-                termRow.height = 18;
-                sheet.mergeCells(r, 1, r, maxCol);
-                const termCell = termRow.getCell(1);
-                termCell.value = term;
-                termCell.font = { name: 'Times New Roman', size: 10, color: { argb: 'FF374151' } };
-                termCell.alignment = { horizontal: 'left', vertical: 'middle' };
-                if (idx === 0) {
-                    for (let c = 1; c <= maxCol; c++) {
-                        termRow.getCell(c).border = {
-                            top: { style: 'thin', color: { argb: 'FFE2E8F0' } }
-                        };
-                    }
-                }
-                r++;
-            });
-
-            // 5. Footer Line
-            sheet.getRow(r).height = 8;
-            r++;
-
-            const footerRow = sheet.getRow(r);
-            footerRow.height = 20;
-            const midCol = Math.floor(maxCol / 2);
-            sheet.mergeCells(r, 1, r, midCol);
-            sheet.mergeCells(r, midCol + 1, r, maxCol);
-
-            const fLeft = footerRow.getCell(1);
-            fLeft.value = 'Xưởng Nội Thất Gervin';
-            fLeft.font = { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF9CA3AF' } };
-            fLeft.alignment = { horizontal: 'left', vertical: 'middle' };
-
-            const now = new Date();
-            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-            const fRight = footerRow.getCell(midCol + 1);
-            fRight.value = `Phiếu xuất lúc: ${timeStr}`;
-            fRight.font = { name: 'Times New Roman', size: 9, italic: true, color: { argb: 'FF9CA3AF' } };
-            fRight.alignment = { horizontal: 'right', vertical: 'middle' };
-
-            for (let c = 1; c <= maxCol; c++) {
-                footerRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FFE2E8F0' } }
-                };
-            }
-            r++;
-
             return r;
         };
 
@@ -456,15 +250,550 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
         }
 
-        const orderType = (orderData.type || '').toLowerCase();
-        const isAcrylic = orderType === 'acrylic';
-        const isGlass = orderType === 'glass';
-        const isMinLateOrFlywood = ['min_late', 'flywood', 'plywood', 'lic'].includes(orderType);
-        const isService = orderType === 'service';
-
         let currentRow = 12;
 
-        if (isAcrylic) {
+        const normalizeExportSupplyType = (rawType) => {
+            const t = (rawType || '').toString().trim();
+            if (!t) return null;
+            const tl = t.toLowerCase();
+            if (['min_late', 'flywood', 'lic'].includes(tl)) return 'min_late';
+            if (['glass', 'acrylic', 'service'].includes(tl)) return tl;
+            return 'acrylic';
+        };
+        const defaultOrderExportType = normalizeExportSupplyType(orderData.type) || 'acrylic';
+        const resolveExportSupplyType = (supply) => normalizeExportSupplyType(supply && supply.supply_type) || defaultOrderExportType;
+
+        const allSuppliesList = Array.isArray(orderData.supplies) ? orderData.supplies : [];
+        const acrylicSuppliesList = allSuppliesList.filter(s => resolveExportSupplyType(s) === 'acrylic');
+        const glassSuppliesList = allSuppliesList.filter(s => resolveExportSupplyType(s) === 'glass');
+        const minLateSuppliesList = allSuppliesList.filter(s => resolveExportSupplyType(s) === 'min_late');
+        const isMixedOrderExport = [
+            acrylicSuppliesList.length > 0,
+            glassSuppliesList.length > 0,
+            minLateSuppliesList.length > 0
+        ].filter(Boolean).length > 1;
+
+        const primaryExportType = (
+            (defaultOrderExportType === 'acrylic' && acrylicSuppliesList.length > 0) ||
+            (defaultOrderExportType === 'glass' && glassSuppliesList.length > 0) ||
+            (defaultOrderExportType === 'min_late' && minLateSuppliesList.length > 0)
+        )
+            ? defaultOrderExportType
+            : (acrylicSuppliesList.length > 0 ? 'acrylic' : (glassSuppliesList.length > 0 ? 'glass' : (minLateSuppliesList.length > 0 ? 'min_late' : defaultOrderExportType)));
+
+        const ensureColMinWidths = (widths) => {
+            widths.forEach((w, idx) => {
+                const colObj = worksheet.getColumn(idx + 1);
+                if (!colObj.width || colObj.width < w) {
+                    colObj.width = w;
+                }
+            });
+        };
+
+        const appendMixedBanner = (title, colCount) => {
+            worksheet.getRow(currentRow).height = 12;
+            currentRow++;
+            const bannerRow = worksheet.getRow(currentRow);
+            bannerRow.height = 22;
+            worksheet.mergeCells(currentRow, 1, currentRow, colCount);
+            const cell = bannerRow.getCell(1);
+            cell.value = title;
+            cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF1E3A8A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+            cell.alignment = { horizontal: 'left', vertical: 'middle' };
+            for (let c = 1; c <= colCount; c++) {
+                bannerRow.getCell(c).border = thinBorder;
+            }
+            currentRow++;
+        };
+
+        const renderAcrylicRowsAndTotals = (targetSupplies) => {
+            targetSupplies.forEach((supply) => {
+                const supplyRow = worksheet.getRow(currentRow);
+                supplyRow.height = 22;
+                supplyRow.getCell(1).value = '';
+                supplyRow.getCell(3).value = supply.supply_name;
+                let sumQty = 0;
+                let sumArea = 0;
+                let sumMolding = 0;
+                let sumPrice = 0;
+                (supply.items || []).forEach(item => {
+                    const isLabor = isLaborItem(item);
+                    if (!isLabor) {
+                        sumQty += parseFloat(item.quantity) || 0;
+                        sumArea += parseFloat(item.wing_area) || 0;
+                    }
+                    sumMolding += parseFloat(item.molding_length) || 0;
+                    sumPrice += parseFloat(item.total_price) || 0;
+                });
+
+                const sQtyVal = parseFloat(sumQty.toFixed(2));
+                supplyRow.getCell(6).value = sQtyVal;
+                supplyRow.getCell(6).numFmt = Number.isInteger(sQtyVal) ? '#,##0' : '#,##0.00';
+                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                supplyRow.getCell(9).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
+                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                supplyRow.getCell(10).value = sumMolding > 0 ? parseFloat(sumMolding.toFixed(2)) : '—';
+                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                supplyRow.getCell(12).value = Math.round(sumPrice / 1000) * 1000;
+                supplyRow.getCell(12).numFmt = '#,##0';
+                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                for (let c = 1; c <= 13; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
+                currentRow++;
+
+                (supply.items || []).forEach((item, itemIdx) => {
+                    const itemRow = worksheet.getRow(currentRow);
+                    itemRow.height = 20;
+                    const isLabor = isLaborItem(item);
+
+                    itemRow.getCell(1).value = itemIdx + 1;
+                    itemRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(2).value = item.product_code || '';
+                    itemRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(3).value = item.product_name || '';
+                    itemRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    const hVal = parseFloat(item.height) || 0;
+                    itemRow.getCell(4).value = hVal > 0 ? parseFloat(hVal.toFixed(2)) : '—';
+                    itemRow.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    const wVal = parseFloat(item.width) || 0;
+                    itemRow.getCell(5).value = wVal > 0 ? parseFloat(wVal.toFixed(2)) : '—';
+                    itemRow.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    const iQtyVal = parseFloat((parseFloat(item.quantity) || 1).toFixed(2));
+                    itemRow.getCell(6).value = iQtyVal;
+                    itemRow.getCell(6).numFmt = Number.isInteger(iQtyVal) ? '#,##0' : '#,##0.00';
+                    itemRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    let edgeBevel = item.edge_bevel || 'Vát 0';
+                    itemRow.getCell(7).value = (edgeBevel === 'Vát 0' || edgeBevel === '0') ? '—' : edgeBevel;
+                    itemRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    itemRow.getCell(8).value = isLabor ? '—' : formatGrainText(item.grain_direction);
+                    itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    const wAreaVal = parseFloat(item.wing_area) || 0;
+                    itemRow.getCell(9).value = wAreaVal > 0 ? parseFloat(wAreaVal.toFixed(2)) : '—';
+                    itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    const moldVal = parseFloat(item.molding_length) || 0;
+                    itemRow.getCell(10).value = moldVal > 0 ? parseFloat(moldVal.toFixed(2)) : '—';
+                    itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    itemRow.getCell(11).value = parseFloat(item.unit_price) || 0;
+                    itemRow.getCell(11).numFmt = '#,##0';
+                    itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    itemRow.getCell(12).value = parseFloat(item.total_price) || 0;
+                    itemRow.getCell(12).numFmt = '#,##0';
+                    itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    itemRow.getCell(13).value = item.notes || '';
+                    itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    for (let c = 1; c <= 13; c++) {
+                        const cell = itemRow.getCell(c);
+                        cell.font = { name: 'Times New Roman', size: 11 };
+                        cell.border = thinBorder;
+                    }
+                    currentRow++;
+                });
+            });
+
+            let totalQty = 0, totalArea = 0, totalMolding = 0, totalPrice = 0;
+            targetSupplies.forEach(supply => {
+                (supply.items || []).forEach(item => {
+                    if (!isLaborItem(item)) {
+                        totalQty += parseFloat(item.quantity) || 0;
+                        totalArea += parseFloat(item.wing_area) || 0;
+                    }
+                    totalMolding += parseFloat(item.molding_length) || 0;
+                    totalPrice += parseFloat(item.total_price) || 0;
+                });
+            });
+            totalPrice = Math.round(totalPrice / 1000) * 1000;
+
+            const suppliesTotalRow = worksheet.getRow(currentRow);
+            suppliesTotalRow.height = 22;
+            suppliesTotalRow.getCell(3).value = "TỔNG CỘNG (LIC / ACRYLIC)";
+            suppliesTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+            const tQtyVal = parseFloat(totalQty.toFixed(2));
+            suppliesTotalRow.getCell(6).value = tQtyVal;
+            suppliesTotalRow.getCell(6).numFmt = Number.isInteger(tQtyVal) ? '#,##0' : '#,##0.00';
+            suppliesTotalRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+            suppliesTotalRow.getCell(9).value = totalArea > 0 ? parseFloat(totalArea.toFixed(2)) : '—';
+            suppliesTotalRow.getCell(9).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+            suppliesTotalRow.getCell(10).value = totalMolding > 0 ? parseFloat(totalMolding.toFixed(2)) : '—';
+            suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+            suppliesTotalRow.getCell(12).value = totalPrice;
+            suppliesTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(12).numFmt = '#,##0';
+            suppliesTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+            for (let c = 1; c <= 13; c++) {
+                suppliesTotalRow.getCell(c).border = thinBorder;
+            }
+            currentRow++;
+        };
+
+        const renderGlassRowsAndTotals = (targetSupplies, printSectionTotal = true) => {
+            targetSupplies.forEach((supply) => {
+                const supplyRow = worksheet.getRow(currentRow);
+                supplyRow.height = 22;
+                supplyRow.getCell(1).value = '';
+                supplyRow.getCell(2).value = supply.supply_name;
+                let sumQty = 0, sumArea = 0, sumPrice = 0;
+                (supply.items || []).forEach(item => {
+                    if (!isLaborItem(item)) {
+                        sumQty += parseInt(item.wing_quantity) || 0;
+                        sumArea += parseFloat(item.area_m2) || 0;
+                    }
+                    sumPrice += parseFloat(item.total_price) || 0;
+                });
+
+                supplyRow.getCell(10).value = sumQty;
+                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(11).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
+                supplyRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(13).value = Math.round(sumPrice / 1000) * 1000;
+                supplyRow.getCell(13).numFmt = '#,##0';
+                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                for (let c = 1; c <= 14; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
+                currentRow++;
+
+                (supply.items || []).forEach((item, itemIdx) => {
+                    const itemRow = worksheet.getRow(currentRow);
+                    itemRow.height = 20;
+                    itemRow.getCell(1).value = itemIdx + 1;
+                    itemRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(2).value = item.product_name || '';
+                    itemRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(3).value = item.product_code || '';
+                    itemRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(4).value = item.wing_opening_direction || '—';
+                    itemRow.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(5).value = item.aluminum_color || '—';
+                    itemRow.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(6).value = item.glass_color || '—';
+                    itemRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+                    let heightVal = parseFloat(item.height) || 0;
+                    itemRow.getCell(7).value = parseFloat(heightVal.toFixed(2));
+                    itemRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+                    let widthVal = parseFloat(item.width) || 0;
+                    itemRow.getCell(8).value = parseFloat(widthVal.toFixed(2));
+                    itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(9).value = item.unit || 'cánh';
+                    itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(10).value = parseInt(item.wing_quantity) || 0;
+                    itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                    let areaVal = parseFloat(item.area_m2) || 0;
+                    itemRow.getCell(11).value = parseFloat(areaVal.toFixed(2));
+                    itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(12).value = parseFloat(item.unit_price) || 0;
+                    itemRow.getCell(12).numFmt = '#,##0';
+                    itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(13).value = parseFloat(item.total_price) || 0;
+                    itemRow.getCell(13).numFmt = '#,##0';
+                    itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+                    itemRow.getCell(14).value = item.notes || '';
+                    itemRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
+                    for (let c = 1; c <= 14; c++) {
+                        const cell = itemRow.getCell(c);
+                        cell.font = { name: 'Times New Roman', size: 11 };
+                        cell.border = thinBorder;
+                    }
+                    currentRow++;
+                });
+            });
+
+            if (printSectionTotal) {
+                let totalQty = 0, totalArea = 0, totalPrice = 0;
+                targetSupplies.forEach(supply => {
+                    (supply.items || []).forEach(item => {
+                        totalPrice += parseFloat(item.total_price) || 0;
+                        if (!isLaborItem(item)) {
+                            totalQty += parseInt(item.wing_quantity) || 0;
+                            totalArea += parseFloat(item.area_m2) || 0;
+                        }
+                    });
+                });
+                const suppliesTotalRow = worksheet.getRow(currentRow);
+                suppliesTotalRow.height = 22;
+                suppliesTotalRow.getCell(2).value = "TỔNG CỘNG (KÍNH)";
+                suppliesTotalRow.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+                suppliesTotalRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                suppliesTotalRow.getCell(10).value = totalQty;
+                suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
+                suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                suppliesTotalRow.getCell(11).value = totalArea > 0 ? parseFloat(totalArea.toFixed(2)) : '—';
+                suppliesTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
+                suppliesTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                suppliesTotalRow.getCell(13).value = Math.round(totalPrice / 1000) * 1000;
+                suppliesTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
+                suppliesTotalRow.getCell(13).numFmt = '#,##0';
+                suppliesTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+                for (let c = 1; c <= 14; c++) {
+                    suppliesTotalRow.getCell(c).border = thinBorder;
+                }
+                currentRow++;
+            }
+        };
+
+        const renderMinLateRowsAndTotals = (targetSupplies) => {
+            const maxCol = 21;
+            targetSupplies.forEach((supply) => {
+                const supplyRow = worksheet.getRow(currentRow);
+                supplyRow.height = 22;
+                supplyRow.getCell(1).value = '';
+                supplyRow.getCell(3).value = supply.supply_name;
+
+                let sumQty = 0, sumStraightPaste = 0, sumBeveledPaste = 0, sumRong2535 = 0,
+                    sumRong4059 = 0, sumRong1739 = 0, sumVatMoi = 0, sumBeveledHandle = 0, sumCNC = 0;
+
+                (supply.items || []).forEach(item => {
+                    if (!isLaborItem(item)) sumQty += parseInt(item.quantity) || 0;
+                    sumStraightPaste += parseFloat(item.straight_paste_length) || 0;
+                    sumBeveledPaste += parseFloat(item.beveled_length) || 0;
+                    sumRong2535 += parseFloat(item.ban_rong_25_35) || 0;
+                    sumRong4059 += parseFloat(item.ban_rong_40_59) || 0;
+                    sumRong1739 += parseFloat(item.ban_rong_17_39) || 0;
+                    sumVatMoi += parseFloat(item.vat_moi_length) || 0;
+                    sumBeveledHandle += parseFloat(item.beveled_handle) || 0;
+                    sumCNC += parseInt(item.cnc) || 0;
+                });
+
+                supplyRow.getCell(6).value = sumQty;
+                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(12).value = parseFloat(sumStraightPaste.toFixed(2));
+                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(13).value = parseFloat(sumBeveledPaste.toFixed(2));
+                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(14).value = parseFloat(sumRong2535.toFixed(2));
+                supplyRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(15).value = parseFloat(sumRong4059.toFixed(2));
+                supplyRow.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(16).value = parseFloat(sumRong1739.toFixed(2));
+                supplyRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(19).value = parseFloat(sumVatMoi.toFixed(2));
+                supplyRow.getCell(19).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(20).value = parseFloat(sumBeveledHandle.toFixed(2));
+                supplyRow.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
+                supplyRow.getCell(21).value = sumCNC;
+                supplyRow.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
+                for (let c = 1; c <= maxCol; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
+                currentRow++;
+
+                (supply.items || []).forEach((item, itemIdx) => {
+                    const itemRow = worksheet.getRow(currentRow);
+                    itemRow.height = 20;
+                    itemRow.getCell(1).value = itemIdx + 1;
+                    itemRow.getCell(2).value = item.product_code || '';
+                    itemRow.getCell(3).value = item.name || item.product_name || '';
+                    itemRow.getCell(4).value = parseFloat((parseFloat(item.height) || 0).toFixed(2));
+                    itemRow.getCell(5).value = parseFloat((parseFloat(item.width) || 0).toFixed(2));
+                    itemRow.getCell(6).value = parseInt(item.quantity) || 1;
+                    const bevelVal = item.bevel ? item.bevel.toString().trim() : '';
+                    itemRow.getCell(7).value = (bevelVal && bevelVal !== '0') ? (/^vát/i.test(bevelVal) ? bevelVal : 'Vát ' + bevelVal) : '—';
+                    const gluing = item.edge_gluing || {};
+                    itemRow.getCell(8).value = gluing.height_1 || '';
+                    itemRow.getCell(9).value = gluing.height_2 || '';
+                    itemRow.getCell(10).value = gluing.width_1 || '';
+                    itemRow.getCell(11).value = gluing.width_2 || '';
+                    itemRow.getCell(12).value = parseFloat((parseFloat(item.straight_paste_length) || 0).toFixed(2));
+                    itemRow.getCell(13).value = parseFloat((parseFloat(item.beveled_length) || 0).toFixed(2));
+                    itemRow.getCell(14).value = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
+                    itemRow.getCell(15).value = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
+                    itemRow.getCell(16).value = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
+                    itemRow.getCell(17).value = item.notes || '';
+                    itemRow.getCell(18).value = item.direction || 0;
+                    itemRow.getCell(19).value = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
+                    itemRow.getCell(20).value = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
+                    itemRow.getCell(21).value = parseInt(item.cnc) || 0;
+                    for (let c = 1; c <= maxCol; c++) {
+                        const cell = itemRow.getCell(c);
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        cell.font = { name: 'Times New Roman', size: 11 };
+                        cell.border = thinBorder;
+                    }
+                    currentRow++;
+                });
+            });
+
+            let sumQty = 0, sumStraight = 0, sumBeveled = 0, sumR2535 = 0, sumR4059 = 0, sumR1739 = 0, sumVatMoi = 0, sumBH = 0, sumCNC = 0;
+            targetSupplies.forEach(supply => {
+                (supply.items || []).forEach(item => {
+                    if (!isLaborItem(item)) sumQty += parseInt(item.quantity) || 0;
+                    sumStraight += parseFloat(item.straight_paste_length) || 0;
+                    sumBeveled += parseFloat(item.beveled_length) || 0;
+                    sumR2535 += parseFloat(item.ban_rong_25_35) || 0;
+                    sumR4059 += parseFloat(item.ban_rong_40_59) || 0;
+                    sumR1739 += parseFloat(item.ban_rong_17_39) || 0;
+                    sumVatMoi += parseFloat(item.vat_moi_length) || 0;
+                    sumBH += parseFloat(item.beveled_handle) || 0;
+                    sumCNC += parseInt(item.cnc) || 0;
+                });
+            });
+
+            const minLateTotalRow = worksheet.getRow(currentRow);
+            minLateTotalRow.height = 22;
+            minLateTotalRow.getCell(3).value = "TỔNG CỘNG (GIA CÔNG):";
+            minLateTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
+            minLateTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+            minLateTotalRow.getCell(6).value = sumQty;
+            minLateTotalRow.getCell(12).value = parseFloat(sumStraight.toFixed(2));
+            minLateTotalRow.getCell(13).value = parseFloat(sumBeveled.toFixed(2));
+            minLateTotalRow.getCell(14).value = parseFloat(sumR2535.toFixed(2));
+            minLateTotalRow.getCell(15).value = parseFloat(sumR4059.toFixed(2));
+            minLateTotalRow.getCell(16).value = parseFloat(sumR1739.toFixed(2));
+            minLateTotalRow.getCell(19).value = parseFloat(sumVatMoi.toFixed(2));
+            minLateTotalRow.getCell(20).value = parseFloat(sumBH.toFixed(2));
+            minLateTotalRow.getCell(21).value = sumCNC;
+            for (let c = 1; c <= maxCol; c++) {
+                if ([6, 12, 13, 14, 15, 16, 19, 20, 21].includes(c)) {
+                    minLateTotalRow.getCell(c).font = { name: 'Times New Roman', size: 11, bold: true };
+                    minLateTotalRow.getCell(c).alignment = { horizontal: 'center', vertical: 'middle' };
+                }
+                minLateTotalRow.getCell(c).border = {
+                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
+                    bottom: { style: 'double', color: { argb: 'FF1F2937' } }
+                };
+            }
+            currentRow++;
+        };
+
+        const appendExtraMixedSupplySections = (excludeType) => {
+            if (excludeType !== 'acrylic' && acrylicSuppliesList.length > 0) {
+                ensureColMinWidths([5.375, 18.125, 38.75, 7.25, 5.75, 5.875, 10.5, 12.375, 11.75, 11.75, 13.75, 13.375, 16]);
+                appendMixedBanner('PHẦN VẬT TƯ LIC (ACRYLIC)', 13);
+                const r1 = currentRow, r2 = currentRow + 1;
+                worksheet.getRow(r1).height = 24;
+                worksheet.getRow(r2).height = 24;
+                worksheet.mergeCells(r1, 1, r2, 1); worksheet.getCell(r1, 1).value = 'Stt';
+                worksheet.mergeCells(r1, 2, r2, 2); worksheet.getCell(r1, 2).value = 'Mã hàng';
+                worksheet.mergeCells(r1, 3, r2, 3); worksheet.getCell(r1, 3).value = 'Tên hàng hóa, dịch vụ';
+                worksheet.mergeCells(r1, 4, r1, 5); worksheet.getCell(r1, 4).value = 'Kích thước (mm)';
+                worksheet.getCell(r2, 4).value = 'Cao (chiều vân gỗ)';
+                worksheet.getCell(r2, 5).value = 'Rộng';
+                worksheet.mergeCells(r1, 6, r2, 6); worksheet.getCell(r1, 6).value = 'Số lượng';
+                worksheet.mergeCells(r1, 7, r2, 7); worksheet.getCell(r1, 7).value = 'Cạnh vát';
+                worksheet.mergeCells(r1, 8, r2, 8); worksheet.getCell(r1, 8).value = 'Chiều vân';
+                worksheet.mergeCells(r1, 9, r2, 9); worksheet.getCell(r1, 9).value = 'Cánh (m2)';
+                worksheet.mergeCells(r1, 10, r2, 10); worksheet.getCell(r1, 10).value = 'Thanh phào (m)';
+                worksheet.mergeCells(r1, 11, r2, 11); worksheet.getCell(r1, 11).value = 'Đơn giá';
+                worksheet.mergeCells(r1, 12, r2, 12); worksheet.getCell(r1, 12).value = 'Thành tiền';
+                worksheet.mergeCells(r1, 13, r2, 13); worksheet.getCell(r1, 13).value = 'GHI CHÚ';
+                for (let r = r1; r <= r2; r++) {
+                    for (let c = 1; c <= 13; c++) {
+                        const cell = worksheet.getCell(r, c);
+                        cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                        cell.fill = headerFill;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        cell.border = thinBorder;
+                    }
+                }
+                currentRow += 2;
+                renderAcrylicRowsAndTotals(acrylicSuppliesList);
+            }
+
+            if (excludeType !== 'glass' && glassSuppliesList.length > 0) {
+                ensureColMinWidths([5.5, 22, 16, 14, 13, 13, 10, 10, 9, 10, 11, 13, 14, 18]);
+                appendMixedBanner('PHẦN VẬT TƯ KÍNH (HỆ NHÔM KÍNH)', 14);
+                const r1 = currentRow, r2 = currentRow + 1;
+                worksheet.getRow(r1).height = 24;
+                worksheet.getRow(r2).height = 24;
+                worksheet.mergeCells(r1, 1, r2, 1); worksheet.getCell(r1, 1).value = 'STT';
+                worksheet.mergeCells(r1, 2, r2, 2); worksheet.getCell(r1, 2).value = 'TÊN SẢN PHẨM';
+                worksheet.mergeCells(r1, 3, r2, 3); worksheet.getCell(r1, 3).value = 'MÃ SP';
+                worksheet.mergeCells(r1, 4, r2, 4); worksheet.getCell(r1, 4).value = 'CHIỀU MỞ CÁNH';
+                worksheet.mergeCells(r1, 5, r2, 5); worksheet.getCell(r1, 5).value = 'MÀU NHÔM';
+                worksheet.mergeCells(r1, 6, r2, 6); worksheet.getCell(r1, 6).value = 'MÀU KÍNH';
+                worksheet.mergeCells(r1, 7, r1, 8); worksheet.getCell(r1, 7).value = 'KÍCH THƯỚC CÁNH';
+                worksheet.getCell(r2, 7).value = 'Dài (mm)';
+                worksheet.getCell(r2, 8).value = 'Rộng (mm)';
+                worksheet.mergeCells(r1, 9, r2, 9); worksheet.getCell(r1, 9).value = 'ĐƠN VỊ';
+                worksheet.mergeCells(r1, 10, r2, 10); worksheet.getCell(r1, 10).value = 'SỐ LƯỢNG CÁNH';
+                worksheet.mergeCells(r1, 11, r2, 11); worksheet.getCell(r1, 11).value = 'KHỐI LƯỢNG (m2)';
+                worksheet.mergeCells(r1, 12, r2, 12); worksheet.getCell(r1, 12).value = 'ĐƠN GIÁ';
+                worksheet.mergeCells(r1, 13, r2, 13); worksheet.getCell(r1, 13).value = 'THÀNH TIỀN';
+                worksheet.mergeCells(r1, 14, r2, 14); worksheet.getCell(r1, 14).value = 'Ghi chú';
+                for (let r = r1; r <= r2; r++) {
+                    for (let c = 1; c <= 14; c++) {
+                        const cell = worksheet.getCell(r, c);
+                        cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                        cell.fill = headerFill;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        cell.border = thinBorder;
+                    }
+                }
+                currentRow += 2;
+                renderGlassRowsAndTotals(glassSuppliesList, true);
+            }
+
+            if (excludeType !== 'min_late' && minLateSuppliesList.length > 0) {
+                ensureColMinWidths([6.375, 11.25, 47.375, 6.75, 13, 7.875, 11.25, 7.375, 13, 13, 13, 13, 13, 13, 13, 13, 18, 11, 11, 12, 8]);
+                appendMixedBanner('PHẦN VẬT TƯ GIA CÔNG (MELAMINE / LAMINATE / FLYWOOD)', 21);
+                const r1 = currentRow, r2 = currentRow + 1;
+                worksheet.getRow(r1).height = 24;
+                worksheet.getRow(r2).height = 24;
+                worksheet.mergeCells(r1, 1, r2, 1); worksheet.getCell(r1, 1).value = 'Stt';
+                worksheet.mergeCells(r1, 2, r2, 2); worksheet.getCell(r1, 2).value = 'Mã hàng';
+                worksheet.mergeCells(r1, 3, r2, 3); worksheet.getCell(r1, 3).value = 'Tên hàng hóa, dịch vụ';
+                worksheet.mergeCells(r1, 4, r1, 5); worksheet.getCell(r1, 4).value = 'Kích thước (mm)';
+                worksheet.getCell(r2, 4).value = 'Cao (chiều vân gỗ)';
+                worksheet.getCell(r2, 5).value = 'Rộng';
+                worksheet.mergeCells(r1, 6, r2, 6); worksheet.getCell(r1, 6).value = 'Số lượng';
+                worksheet.mergeCells(r1, 7, r2, 7); worksheet.getCell(r1, 7).value = 'Cạnh vát';
+                worksheet.mergeCells(r1, 8, r1, 11); worksheet.getCell(r1, 8).value = 'Dán cạnh';
+                worksheet.getCell(r2, 8).value = 'Cao';
+                worksheet.getCell(r2, 9).value = 'Cao';
+                worksheet.getCell(r2, 10).value = 'Rộng';
+                worksheet.getCell(r2, 11).value = 'Rộng';
+                worksheet.mergeCells(r1, 12, r2, 12); worksheet.getCell(r1, 12).value = 'Số mét dán thẳng';
+                worksheet.mergeCells(r1, 13, r2, 13); worksheet.getCell(r1, 13).value = 'Số mét dán vát';
+                worksheet.mergeCells(r1, 14, r2, 14); worksheet.getCell(r1, 14).value = 'Số mét dán bản rộng 25-35mm';
+                worksheet.mergeCells(r1, 15, r2, 15); worksheet.getCell(r1, 15).value = 'Số mét dán ván chiều rộng 40-59mm';
+                worksheet.mergeCells(r1, 16, r2, 16); worksheet.getCell(r1, 16).value = 'Số mét dán bản rộng 17-39mm';
+                worksheet.mergeCells(r1, 17, r2, 17); worksheet.getCell(r1, 17).value = 'Ghi chú';
+                worksheet.getCell(r2, 18).value = 'Chiều vân';
+                worksheet.getCell(r2, 19).value = 'Vát mòi';
+                worksheet.getCell(r2, 20).value = 'Tay nắm vát';
+                worksheet.getCell(r2, 21).value = 'CNC';
+                for (let r = r1; r <= r2; r++) {
+                    for (let c = 1; c <= 21; c++) {
+                        const cell = worksheet.getCell(r, c);
+                        cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                        cell.fill = headerFill;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        cell.border = thinBorder;
+                    }
+                }
+                currentRow += 2;
+                renderMinLateRowsAndTotals(minLateSuppliesList);
+            }
+        };
+
+        if (primaryExportType === 'acrylic') {
             // Column dimensions
             const colWidths = [
                 { col: 'A', width: 5.375 },
@@ -570,7 +899,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             currentRow = 14;
 
             // Loop supplies — supply header row shows supply_name only (no roman numeral in col 1)
-            orderData.supplies.forEach((supply, supplyIdx) => {
+            acrylicSuppliesList.forEach((supply, supplyIdx) => {
                 const supplyRow = worksheet.getRow(currentRow);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
@@ -680,7 +1009,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             let totalAreaAcrylic = 0;
             let totalMoldingAcrylic = 0;
             let totalPriceAcrylic = 0;
-            orderData.supplies.forEach(supply => {
+            acrylicSuppliesList.forEach(supply => {
                 supply.items.forEach(item => {
                     const isLabor = isLaborItem(item);
                     if (!isLabor) {
@@ -724,6 +1053,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 suppliesTotalRow.getCell(c).border = thinBorder;
             }
             currentRow++;
+
+            appendExtraMixedSupplySections('acrylic');
 
             // Payment Details Block
             if (orderData.payment_details && orderData.payment_details.length > 0) {
@@ -900,7 +1231,6 @@ async function exportToExcel(customData = null, returnBlob = false) {
             currentRow++;
 
             currentRow = appendDebtSummary(currentRow, 13, 11, 12, null);
-            currentRow = appendSignaturesAndTerms(worksheet, currentRow, 13);
 
             // ─── Sheet 2: BAZIS-PM (only for acrylic orders) ───
             const ws2 = workbook.addWorksheet('BAZIS-PM');
@@ -986,11 +1316,11 @@ async function exportToExcel(customData = null, returnBlob = false) {
             });
             enRow.height = 20;
 
-            // Data rows: one row per item across all supplies
+            // Data rows: one row per item across all acrylic supplies
             let bazisRow = 3;
             const customerLabel = `${orderData.order_code} - ${orderData.customer_name || ''}`;
 
-            orderData.supplies.forEach(supply => {
+            acrylicSuppliesList.forEach(supply => {
                 supply.items.forEach(item => {
                     if (isLaborItem(item)) return; // Bỏ qua công giả dày, không tính vào xả tem cắt CNC
                     const row = ws2.getRow(bazisRow);
@@ -1049,7 +1379,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 });
             });
 
-        } else if (isGlass) {
+        } else if (primaryExportType === 'glass') {
             // Column dimensions
             const colWidths = [
                 { col: 'A', width: 6.5 },
@@ -1161,7 +1491,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             currentRow++;
 
             // Loop supplies — no roman numeral in col 1
-            orderData.supplies.forEach((supply, supplyIdx) => {
+            glassSuppliesList.forEach((supply, supplyIdx) => {
                 const supplyRow = worksheet.getRow(currentRow);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
@@ -1260,7 +1590,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             let totalQtyGlass = 0;
             let totalAreaGlass = 0;
             let totalPriceGlass = 0;
-            orderData.supplies.forEach(supply => {
+            glassSuppliesList.forEach(supply => {
                 supply.items.forEach(item => {
                     totalPriceGlass += parseFloat(item.total_price) || 0;
                     const isLabor = isLaborItem(item);
@@ -1301,6 +1631,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     suppliesTotalRow.getCell(c).border = thinBorder;
                 }
                 currentRow++;
+
+                appendExtraMixedSupplySections('glass');
 
                 // Payment Details Block
                 worksheet.getRow(currentRow).height = 12;
@@ -1388,6 +1720,28 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 currentRow++;
             } else {
+                if (isMixedOrderExport) {
+                    const suppliesTotalRow = worksheet.getRow(currentRow);
+                    suppliesTotalRow.height = 22;
+                    suppliesTotalRow.getCell(2).value = "TỔNG CỘNG (KÍNH)";
+                    suppliesTotalRow.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+                    suppliesTotalRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                    suppliesTotalRow.getCell(10).value = totalQtyGlass;
+                    suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
+                    suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                    suppliesTotalRow.getCell(11).value = totalAreaGlass > 0 ? parseFloat(totalAreaGlass.toFixed(2)) : '—';
+                    suppliesTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
+                    suppliesTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                    suppliesTotalRow.getCell(13).value = Math.round(totalPriceGlass / 1000) * 1000;
+                    suppliesTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
+                    suppliesTotalRow.getCell(13).numFmt = '#,##0';
+                    suppliesTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+                    for (let c = 1; c <= 14; c++) {
+                        suppliesTotalRow.getCell(c).border = thinBorder;
+                    }
+                    currentRow++;
+                    appendExtraMixedSupplySections('glass');
+                }
                 // Grand total row directly
                 const totalRow = worksheet.getRow(currentRow);
                 totalRow.height = 22;
@@ -1516,7 +1870,6 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
 
             currentRow = appendDebtSummary(currentRow, 14, 11, 13, 12);
-            currentRow = appendSignaturesAndTerms(worksheet, currentRow, 14);
 
             // ─── GENERATE SECOND SHEET "ĐẶT KÍNH" ───
             const worksheet2 = workbook.addWorksheet('Đặt kính', {
@@ -1643,7 +1996,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             let currentRow2 = 14;
 
             // Loop supplies
-            orderData.supplies.forEach((supply, supplyIdx) => {
+            glassSuppliesList.forEach((supply, supplyIdx) => {
                 const isAccessory = supply.supply_name === 'Phụ kiện';
                 if (isAccessory) return; // Skip accessories sheet since it is glass order sheet
 
@@ -1749,7 +2102,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             let sumQty2 = 0;
             let sumArea2 = 0;
-            orderData.supplies.forEach(supply => {
+            glassSuppliesList.forEach(supply => {
                 if (supply.supply_name === 'Phụ kiện') return;
                 supply.items.forEach(item => {
                     if (isLaborItem(item)) return;
@@ -1784,7 +2137,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
             currentRow2++;
 
-        } else if (isMinLateOrFlywood || (orderData.supplies && orderData.supplies.length > 0 && !isService)) {
+        } else if (primaryExportType === 'min_late') {
             // Column dimensions
             const colWidths = [
                 { col: 'A', width: 6.375 },
@@ -1818,7 +2171,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             worksheet.mergeCells('C5:O5');
             const minLateTitle = (orderData.is_nhap_kho || (orderData.order_code && /[._-]?NK$/i.test(orderData.order_code)))
                 ? 'PHIẾU NHẬP KHO'
-                : (orderData.relation_type === 'rework' ? 'ĐƠN HÀNG SỬA TẤM' : 'BÁO GIÁ KIÊM ĐƠN ĐẶT HÀNG');
+                : 'LỆNH SẢN XUẤT';
             setCell(5, 3, minLateTitle, true, 'center', 16);
 
             worksheet.getRow(6).height = 18;
@@ -1905,7 +2258,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             currentRow = 13;
 
             // Loop supplies — no 'A'/roman numeral in col 1, no separate VẬT TƯ row
-            orderData.supplies.forEach((supply, supplyIdx) => {
+            minLateSuppliesList.forEach((supply, supplyIdx) => {
                 const supplyRow = worksheet.getRow(currentRow);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
@@ -2028,7 +2381,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             let sumBeveledHandleMinLate = 0;
             let sumCNCMinLate = 0;
 
-            orderData.supplies.forEach(supply => {
+            minLateSuppliesList.forEach(supply => {
                 supply.items.forEach(item => {
                     const isLabor = isLaborItem(item);
                     if (!isLabor) {
@@ -2105,6 +2458,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 };
             }
             currentRow++;
+
+            appendExtraMixedSupplySections('min_late');
 
             // Separator
             worksheet.getRow(currentRow).height = 12;
@@ -2391,255 +2746,11 @@ async function exportToExcel(customData = null, returnBlob = false) {
             } // Close the `if (orderData.payment_details && orderData.payment_details.length > 0)` block
 
             currentRow = appendDebtSummary(currentRow, 17, 16, 17, null);
-            currentRow = appendSignaturesAndTerms(worksheet, currentRow, 17);
-        } else {
-            // ─── SERVICE & SUPPLIES ORDER (OR GENERIC ORDER WITH PAYMENT DETAILS) ───
-            const colWidths = [
-                { col: 'A', width: 6 },     // STT
-                { col: 'B', width: 14 },    // Mã hàng
-                { col: 'C', width: 38 },    // Tên hàng hóa, dịch vụ
-                { col: 'D', width: 10 },    // ĐVT
-                { col: 'E', width: 18 },    // Quy cách (dài x rộng)
-                { col: 'F', width: 10 },    // Số lượng
-                { col: 'G', width: 15 },    // Đơn giá
-                { col: 'H', width: 18 }     // Thành tiền
-            ];
-            colWidths.forEach(w => { worksheet.getColumn(w.col).width = w.width; });
-            const maxCol = 8;
-
-            // Metadata rows (using C:F merge)
-            worksheet.getRow(5).height = 25;
-            worksheet.mergeCells('C5:F5');
-            const serviceTitle = (orderData.is_nhap_kho || (orderData.order_code && /[._-]?NK$/i.test(orderData.order_code)))
-                ? 'PHIẾU NHẬP KHO'
-                : 'BÁO GIÁ DỊCH VỤ & VẬT TƯ';
-            setCell(5, 3, serviceTitle, true, 'center', 16);
-
-            worksheet.getRow(6).height = 18;
-            worksheet.mergeCells('C6:F6');
-            setCell(6, 3, dateStr, false, 'center', 11, true);
-            setCell(6, 7, 'Ngày giờ chốt đơn:', true, 'right', 10);
-            worksheet.getCell('H6').value = chotDonStr;
-            worksheet.getCell('H6').font = { name: 'Times New Roman', size: 10 };
-
-            worksheet.getRow(7).height = 18;
-            worksheet.mergeCells('C7:F7');
-            setCell(7, 3, `Số phiếu: ${orderData.order_code}`, true, 'center', 11);
-            setCell(7, 7, 'Số ngày giao:', true, 'right', 10);
-            worksheet.getCell('H7').value = parseInt(orderData.delivery_days) || '—';
-            worksheet.getCell('H7').font = { name: 'Times New Roman', size: 10 };
-
-            worksheet.getRow(8).height = 18;
-            worksheet.mergeCells('C8:F8');
-            setCell(8, 3, `Khách hàng: ${orderData.customer_name || ''}`, true, 'left', 11);
-            setCell(8, 7, 'Hạn giao hàng:', true, 'right', 10);
-            worksheet.getCell('H8').value = deadlineStr;
-            worksheet.getCell('H8').font = { name: 'Times New Roman', size: 10 };
-
-            worksheet.getRow(9).height = 18;
-            worksheet.mergeCells('C9:F9');
-            setCell(9, 3, `Địa chỉ: ${orderData.address || ''}`, false, 'left', 10);
-            setCell(9, 7, 'Điện thoại:', true, 'right', 10);
-            worksheet.getCell('H9').value = orderData.phone || '—';
-            worksheet.getCell('H9').font = { name: 'Times New Roman', size: 10, bold: true };
-            worksheet.getCell('H9').alignment = { horizontal: 'left', vertical: 'middle' };
-
-            worksheet.getRow(10).height = 18;
-            worksheet.mergeCells('C10:H10');
-            setCell(10, 3, `Chính sách KH: ${orderData.customer_policy || ''}`, false, 'left', 10);
-
-            worksheet.getRow(11).height = 20;
-            worksheet.mergeCells('C11:H11');
-            setCell(11, 3, 'Công ty TNHH Gỗ GERVIN xin cảm ơn quý khách hàng đã tin dùng sản phẩm của chúng tôi và xin được báo giá như sau:', false, 'left', 10, true);
-
-            // Table Header (Row 12)
-            worksheet.getRow(12).height = 26;
-            const sHeaders = [
-                { col: 1, val: 'STT' },
-                { col: 2, val: 'Mã hàng' },
-                { col: 3, val: 'Tên hàng hóa, dịch vụ' },
-                { col: 4, val: 'ĐVT' },
-                { col: 5, val: 'Quy cách' },
-                { col: 6, val: 'Số lượng' },
-                { col: 7, val: 'Đơn giá' },
-                { col: 8, val: 'Thành tiền' }
-            ];
-            sHeaders.forEach(h => {
-                const c = worksheet.getCell(12, h.col);
-                c.value = h.val;
-                c.font = { name: 'Times New Roman', size: 11, bold: true };
-                c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-                c.fill = headerFill;
-                c.border = thinBorder;
-            });
-            currentRow = 13;
-
-            let sSumTotal = 0;
-            let sSumQty = 0;
-            const pDetails = orderData.payment_details || [];
-            pDetails.forEach((item, idx) => {
-                const row = worksheet.getRow(currentRow);
-                row.height = 24;
-                const qty = parseFloat(item.quantity) || 0;
-                const price = parseFloat(item.price) || 0;
-                const total = parseFloat(item.total) || (qty * price);
-                sSumQty += qty;
-                sSumTotal += total;
-
-                let dimStr = '—';
-                if (item.length || item.width) {
-                    const lStr = item.length ? Number(item.length).toLocaleString('vi-VN') : '—';
-                    const wStr = item.width ? Number(item.width).toLocaleString('vi-VN') : '—';
-                    dimStr = `${lStr} x ${wStr}`;
-                }
-
-                setCell(currentRow, 1, idx + 1, false, 'center', 11);
-                setCell(currentRow, 2, item.product_code || item.item_code || '—', false, 'center', 11);
-                setCell(currentRow, 3, item.name || '', false, 'left', 11);
-                setCell(currentRow, 4, item.unit || '—', false, 'center', 11);
-                setCell(currentRow, 5, dimStr, false, 'center', 11);
-                
-                const qtyCell = setCell(currentRow, 6, qty, false, 'center', 11);
-                qtyCell.numFmt = '#,##0.##';
-
-                const priceCell = setCell(currentRow, 7, Math.round(price), false, 'right', 11);
-                priceCell.numFmt = '#,##0';
-
-                const totalCell = setCell(currentRow, 8, Math.round(total), false, 'right', 11);
-                totalCell.numFmt = '#,##0';
-
-                for (let c = 1; c <= maxCol; c++) {
-                    row.getCell(c).border = thinBorder;
-                }
-                currentRow++;
-            });
-
-            // Summary Subtotal Row
-            const sumRow = worksheet.getRow(currentRow);
-            sumRow.height = 22;
-            worksheet.mergeCells(currentRow, 1, currentRow, 5);
-            sumRow.getCell(1).value = 'TỔNG CỘNG:';
-            sumRow.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
-            sumRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-
-            sumRow.getCell(6).value = sSumQty;
-            sumRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
-            sumRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-            sumRow.getCell(6).numFmt = '#,##0.##';
-
-            sumRow.getCell(7).value = '';
-            sumRow.getCell(8).value = Math.round(sSumTotal);
-            sumRow.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF16A34A' } };
-            sumRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-            sumRow.getCell(8).numFmt = '#,##0';
-
-            for (let c = 1; c <= maxCol; c++) {
-                sumRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'double', color: { argb: 'FF1F2937' } }
-                };
-            }
-            currentRow++;
-
-            // Discount
-            if (parseFloat(orderData.discount_percent || 0) > 0 || parseFloat(orderData.discount_amount || 0) > 0) {
-                const discountRow = worksheet.getRow(currentRow);
-                discountRow.height = 22;
-                worksheet.mergeCells(currentRow, 1, currentRow, 7);
-                discountRow.getCell(1).value = `Chiết khấu (${parseFloat(orderData.discount_percent || 0)}%):`;
-                discountRow.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
-                discountRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                discountRow.getCell(8).value = -Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
-                discountRow.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                discountRow.getCell(8).numFmt = '#,##0';
-                discountRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    discountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            }
-
-            // VAT
-            if (parseFloat(orderData.vat_percent || 0) > 0 || parseFloat(orderData.vat_amount || 0) > 0) {
-                const vatRow = worksheet.getRow(currentRow);
-                vatRow.height = 22;
-                worksheet.mergeCells(currentRow, 1, currentRow, 7);
-                vatRow.getCell(1).value = `VAT (${parseFloat(orderData.vat_percent || 0)}%):`;
-                vatRow.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                vatRow.getCell(8).value = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
-                vatRow.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(8).numFmt = '#,##0';
-                vatRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    vatRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            }
-
-            // Additional Discount
-            if (parseFloat(orderData.additional_discount_percent || 0) > 0 || parseFloat(orderData.additional_discount_amount || 0) > 0) {
-                const addDiscountRow = worksheet.getRow(currentRow);
-                addDiscountRow.height = 22;
-                worksheet.mergeCells(currentRow, 1, currentRow, 7);
-                addDiscountRow.getCell(1).value = `Chiết khấu thêm (${parseFloat(orderData.additional_discount_percent || 0)}%):`;
-                addDiscountRow.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
-                addDiscountRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                addDiscountRow.getCell(8).value = -Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
-                addDiscountRow.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                addDiscountRow.getCell(8).numFmt = '#,##0';
-                addDiscountRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    addDiscountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            }
-
-            // TỔNG THANH TOÁN
-            const remainRow = worksheet.getRow(currentRow);
-            remainRow.height = 22;
-            worksheet.mergeCells(currentRow, 1, currentRow, 7);
-            remainRow.getCell(1).value = "TỔNG THANH TOÁN:";
-            remainRow.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
-            remainRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-
-            remainRow.getCell(8).value = Math.round(parseFloat(orderData.total_amount) / 1000) * 1000;
-            remainRow.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-            remainRow.getCell(8).numFmt = '#,##0';
-            remainRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-
-            for (let c = 1; c <= maxCol; c++) {
-                remainRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: orderData.customer_debt_info ? { style: 'thin', color: { argb: 'FF9CA3AF' } } : { style: 'double', color: { argb: 'FF1F2937' } }
-                };
-            }
-            currentRow++;
-
-            currentRow = appendDebtSummary(currentRow, 8, 7, 8, null);
-            currentRow = appendSignaturesAndTerms(worksheet, currentRow, 8);
         }
 
         // Auto fit row heights by clearing custom heights, and ensure wrap text is enabled on all cells
         worksheet.eachRow((row) => {
-            if (row.number > 12 && row.number < firstSignatureRow) {
-                row.height = null;
-            }
+            row.height = null;
             row.eachCell({ includeEmpty: true }, (cell) => {
                 if (!cell.alignment) {
                     cell.alignment = {};
@@ -2651,30 +2762,22 @@ async function exportToExcel(customData = null, returnBlob = false) {
             });
         });
 
-        worksheet.getRow(1).height = 20;
-        worksheet.getRow(2).height = 20;
-        worksheet.getRow(3).height = 20;
-        worksheet.getRow(4).height = 20;
-
         // Specific manual auto-fit for merged customer row
         const custText = 'Khách hàng: ' + (orderData.customer_name || '');
         let custRowNumber = 8;
         let custMergedWidth = 96.5;
 
-        if (isGlass) {
+        if (primaryExportType === 'glass') {
             custRowNumber = 9;
             custMergedWidth = 133.6;
-        } else if (isMinLateOrFlywood) {
+        } else if (primaryExportType === 'min_late') {
             custRowNumber = 8;
             custMergedWidth = 176.3;
-        } else if (isService) {
-            custRowNumber = 8;
-            custMergedWidth = 90;
         }
 
         const custRowHeight = estimateRowHeight(custText, custMergedWidth);
         worksheet.getRow(custRowNumber).height = Math.max(18, custRowHeight);
-        if (isGlass) {
+        if (primaryExportType === 'glass') {
             const worksheet2 = workbook.getWorksheet('Đặt kính');
             if (worksheet2) {
                 worksheet2.getRow(9).height = Math.max(18, custRowHeight);
@@ -2686,20 +2789,17 @@ async function exportToExcel(customData = null, returnBlob = false) {
         let addressRowNumber = 9;
         let addressMergedWidth = 96.5;
 
-        if (isGlass) {
+        if (primaryExportType === 'glass') {
             addressRowNumber = 10;
             addressMergedWidth = 133.6;
-        } else if (isMinLateOrFlywood) {
+        } else if (primaryExportType === 'min_late') {
             addressRowNumber = 9;
             addressMergedWidth = 176.3;
-        } else if (isService) {
-            addressRowNumber = 9;
-            addressMergedWidth = 90;
         }
 
         const addressRowHeight = estimateRowHeight(addressText, addressMergedWidth);
         worksheet.getRow(addressRowNumber).height = addressRowHeight;
-        if (isGlass) {
+        if (primaryExportType === 'glass') {
             const worksheet2 = workbook.getWorksheet('Đặt kính');
             if (worksheet2) {
                 worksheet2.getRow(10).height = addressRowHeight;

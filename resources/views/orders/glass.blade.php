@@ -11,12 +11,15 @@
         flex-shrink: 0 !important;
     }
 
-    /* === COMPACT TABLE: 75% font scale === */
-    #glass-supplies-container .order-supply-row table {
+    /* === COMPACT TABLE: 75% font scale (Glass) === */
+    #glass-supplies-container .order-supply-row table,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table {
         font-size: 75% !important;
     }
     #glass-supplies-container .order-supply-row table input,
-    #glass-supplies-container .order-supply-row table select {
+    #glass-supplies-container .order-supply-row table select,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table input,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table select {
         font-size: 75% !important;
         height: 24px !important;
         min-height: 24px !important;
@@ -24,7 +27,8 @@
         padding-bottom: 2px !important;
         line-height: 1.2 !important;
     }
-    #glass-supplies-container .order-supply-row table textarea {
+    #glass-supplies-container .order-supply-row table textarea,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table textarea {
         font-size: 75% !important;
         height: auto !important;
         min-height: 60px !important;
@@ -32,33 +36,55 @@
         padding-bottom: 4px !important;
         line-height: 1.2 !important;
     }
-    #glass-supplies-container .order-supply-row table th {
+    #glass-supplies-container .order-supply-row table th,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table th {
         padding: 8px 4px !important;
     }
-    #glass-supplies-container .order-supply-row table td {
+    #glass-supplies-container .order-supply-row table td,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td {
         padding: 3px 4px !important;
     }
     /* Override td widths to ~65% of original */
     #glass-supplies-container .order-supply-row table td[style*="width: 45px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:45px"] { width: 30px !important; min-width: 30px !important; max-width: 30px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:45px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 45px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:45px"] { width: 30px !important; min-width: 30px !important; max-width: 30px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 160px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:160px"] { width: 110px !important; min-width: 110px !important; max-width: 110px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:160px"] { width: 110px !important; min-width: 110px !important; max-width: 110px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 200px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:200px"] { width: 130px !important; min-width: 130px !important; max-width: 130px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:200px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 200px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:200px"] { width: 130px !important; min-width: 130px !important; max-width: 130px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 110px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:110px"] { width: 80px !important; min-width: 80px !important; max-width: 80px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:110px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 110px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:110px"] { width: 80px !important; min-width: 80px !important; max-width: 80px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 100px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:100px"] { width: 70px !important; min-width: 70px !important; max-width: 70px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:100px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 100px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:100px"] { width: 70px !important; min-width: 70px !important; max-width: 70px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 120px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:120px"] { width: 90px !important; min-width: 90px !important; max-width: 90px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:120px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 120px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:120px"] { width: 90px !important; min-width: 90px !important; max-width: 90px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 70px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:70px"] { width: 50px !important; min-width: 50px !important; max-width: 50px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:70px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 70px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:70px"] { width: 50px !important; min-width: 50px !important; max-width: 50px !important; }
     #glass-supplies-container .order-supply-row table td[style*="width: 80px"],
-    #glass-supplies-container .order-supply-row table td[style*="width:80px"] { width: 60px !important; min-width: 60px !important; max-width: 60px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="width:80px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width: 80px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="width:80px"] { width: 60px !important; min-width: 60px !important; max-width: 60px !important; }
     #glass-supplies-container .order-supply-row table td[style*="min-width: 160px"],
-    #glass-supplies-container .order-supply-row table td[style*="min-width:160px"] { min-width: 120px !important; }
+    #glass-supplies-container .order-supply-row table td[style*="min-width:160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="min-width: 160px"],
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td[style*="min-width:160px"] { min-width: 120px !important; }
     #glass-supplies-container .order-supply-row table th.order-action-col,
-    #glass-supplies-container .order-supply-row table td.order-action-col {
+    #glass-supplies-container .order-supply-row table td.order-action-col,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table th.order-action-col,
+    #order-supplies-container .order-supply-row[data-supply-type="glass"] table td.order-action-col {
         width: 140px !important;
         min-width: 140px !important;
         max-width: 140px !important;
@@ -252,6 +278,7 @@
         resize: none !important;
     }
 </style>
+@if(empty($assetsOnly))
 <div class="order-supplies-popup bg-white border border-neutral-200 rounded-xl p-6 shadow-sm relative pt-8" data-order-supplies-zoom-panel data-order-supplies-storage-key="glass" data-order-supplies-zoom="100" data-order-supplies-visible-rows="5">
     <div class="absolute -top-3.5 left-6 bg-white px-3 flex items-center gap-2 z-10">
         <iconify-icon icon="lucide:package-open" class="text-xl text-primary-500"></iconify-icon>
@@ -631,6 +658,7 @@
 </div>
 
 @include('orders._payment_details')
+@endif
 
 
 <script>
@@ -657,9 +685,12 @@ function updateOldSize(element) {
 }
 
 function addGlassOrderSupply(isAccessory = false) {
-    const container = document.getElementById('glass-supplies-container');
+    const container = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('glass-supplies-container');
+    if (!container) return;
+    const currentIdx = window.nextMixedSupplyIndex ? window.nextMixedSupplyIndex() : glassSupplyIndex;
     const newSupply = document.createElement('div');
     newSupply.className = 'order-supply-row bg-neutral-50/50 border border-primary-600 rounded-xl p-5 mb-2 relative shadow-sm';
+    newSupply.dataset.supplyType = 'glass';
     if (isAccessory) {
         newSupply.dataset.isAccessory = '1';
     }
@@ -668,28 +699,30 @@ function addGlassOrderSupply(isAccessory = false) {
     if (isAccessory) {
         headerHtml = `
             <span class="badge bg-neutral-200 text-neutral-800 font-bold px-3 py-1.5 rounded-lg text-xs uppercase tracking-wider">Phụ kiện</span>
-            <input type="hidden" name="supplies[${glassSupplyIndex}][order_supply_code]" value="">
-            <input type="hidden" name="supplies[${glassSupplyIndex}][supply_name]" value="Phụ kiện">
-            <input type="text" name="supplies[${glassSupplyIndex}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
-            <input type="hidden" name="supplies[${glassSupplyIndex}][formula]" class="supply-formula-input" value="">
+            <input type="hidden" name="supplies[${currentIdx}][order_supply_code]" value="">
+            <input type="hidden" name="supplies[${currentIdx}][supply_name]" value="Phụ kiện">
+            <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
+            <input type="hidden" name="supplies[${currentIdx}][formula]" class="supply-formula-input" value="">
         `;
     } else {
         headerHtml = `
-            <select name="supplies[${glassSupplyIndex}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
+            <select name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
                 <option value="">-- Mã vật tư --</option>
                 ${(window.glassPricesData || []).filter(p => p.code).map(p => `<option value="${p.code}">${p.code}</option>`).join('')}
             </select>
-            <input type="text" name="supplies[${glassSupplyIndex}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)">
-            <input type="text" name="supplies[${glassSupplyIndex}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
+            <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Kính cường lực...)">
+            <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
         `;
     }
 
     newSupply.innerHTML = `
-        <div class="flex items-center justify-between gap-4 border-b border-neutral-200 pb-3 mb-4">
-            <div class="flex items-center gap-3">
+        <input type="hidden" name="supplies[${currentIdx}][supply_type]" value="glass">
+        <div class="flex items-center justify-between gap-4 border-b border-neutral-200 pb-3 mb-4 flex-wrap">
+            <div class="flex items-center gap-3 flex-wrap">
                 <div class="p-1.5 bg-primary-50 rounded-lg text-primary-500 flex items-center justify-center">
                     <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
                 </div>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 uppercase">Kính</span>
                 ${headerHtml}
             </div>
             <div class="flex items-center gap-2">
@@ -747,7 +780,7 @@ function addGlassOrderSupply(isAccessory = false) {
                         <td class="order-action-col border border-neutral-200" style="width: 140px; min-width: 140px; position: sticky; right: 0; z-index: 3; background-color: #f1f5f9;"></td>
                     </tr>
                 </thead>
-                <tbody class="supply-items-container" data-supply-index="${glassSupplyIndex}">
+                <tbody class="supply-items-container" data-supply-index="${currentIdx}">
                 </tbody>
             </table>
             </div>
@@ -796,9 +829,12 @@ function addGlassOrderSupply(isAccessory = false) {
         applyOrderSuppliesZoom(panel, panel.dataset.orderSuppliesZoom || 100);
     }
 
-    glassSupplyIndex++;
+    glassSupplyIndex = currentIdx + 1;
     if (typeof window.initOrderSuppliesHeightResize === 'function') {
         window.initOrderSuppliesHeightResize();
+    }
+    if (typeof updateGlassRowIndexes === 'function') {
+        updateGlassRowIndexes();
     }
 }
 
@@ -1026,6 +1062,10 @@ function removeGlassOrderItem(button) {
 }
 
 function updateGlassRowIndexes() {
+    if (typeof window.updateAllSupplyIndexes === 'function') {
+        window.updateAllSupplyIndexes();
+        return;
+    }
     const orderCode = document.getElementById('order-code-input')?.value || '';
     const pieceIndexBySupply = {};
     let globalItemIndex = 1;
@@ -1414,12 +1454,12 @@ function calculateGlassTotalPrice(row, sourceEvent) {
 
 // Initial setup for Glass-specific rows if DOM loaded
 document.addEventListener('DOMContentLoaded', function() {
-    const container = document.getElementById('glass-supplies-container');
-    if (container && container.querySelectorAll('.order-supply-row').length === 0) {
+    const container = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('glass-supplies-container');
+    if (container && container.querySelectorAll('.order-supply-row').length === 0 && (window._defaultMixedSupplyType || 'glass') === 'glass') {
         addGlassOrderSupply();
     }
 
-    document.querySelectorAll('#glass-supplies-container .order-item-row').forEach(row => {
+    document.querySelectorAll('.order-supply-row[data-supply-type="glass"] .order-item-row').forEach(row => {
         bindGlassRowEvents(row);
         calculateGlassTotalPrice(row);
         
@@ -1432,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', function() {
     updateGlassRowIndexes();
 
     if (typeof TomSelect !== 'undefined') {
-        document.querySelectorAll('.tom-select-supply-code').forEach(function(element) {
+        document.querySelectorAll('.order-supply-row[data-supply-type="glass"] .tom-select-supply-code').forEach(function(element) {
             if (element.tomselect) return;
             const ts = new TomSelect(element, {
                 create: true,
@@ -1447,7 +1487,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         // Khởi tạo TomSelect cho Mã SP của các dòng phụ kiện hiện có
-        document.querySelectorAll('.tom-select-accessory-product').forEach(function(element) {
+        document.querySelectorAll('.order-supply-row[data-supply-type="glass"] .tom-select-accessory-product').forEach(function(element) {
             if (element.tomselect) return;
             const ts = new TomSelect(element, {
                 create: false,
@@ -1628,7 +1668,9 @@ function initWingDirection(container) {
 }
 </style>
 
+@if(empty($assetsOnly))
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+@endif
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const backdrop = document.getElementById('glass-excel-import-backdrop');
@@ -1874,7 +1916,7 @@ function closeGlassExcelImport() {
 function confirmGlassExcelImport() {
     if ((!_glassExcelSupplyGroups || _glassExcelSupplyGroups.length === 0) && (!_glassExcelAccessories || _glassExcelAccessories.length === 0)) return;
 
-    const suppliesContainer = document.getElementById('glass-supplies-container');
+    const suppliesContainer = window.getMixedSuppliesContainer ? window.getMixedSuppliesContainer() : document.getElementById('glass-supplies-container');
     if (!suppliesContainer) return;
 
     // 1. Nhập các nhóm vật tư cánh kính

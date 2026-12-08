@@ -57,11 +57,7 @@
 
         $allOrderPlateProductIds = [];
         foreach ($acrylicOrder->supplies as $s) {
-            $itemsList = match($acrylicOrder->type) {
-                'min_late', 'Flywood', 'lic' => $s->minLateItems,
-                'glass' => $s->glassItems,
-                default => $s->items,
-            };
+            $itemsList = $s->resolveItems($acrylicOrder->type);
             foreach ($itemsList as $it) {
                 foreach ($it->codes as $cd) {
                     if (!empty($cd->product_id)) {
@@ -566,14 +562,17 @@
                     </div>
 
                     <div class="p-6">
-                        @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic']))
+                        @php
+                            $showSupplyType = $supply->resolveSupplyType($acrylicOrder->type);
+                        @endphp
+                        @if($showSupplyType === 'min_late')
                             {{-- Min Late items - horizontal stage columns --}}
                             @include('orders._plate_progress_table', [
                                 'items' => $supply->minLateItems,
                                 'codeLabel' => 'Mã tấm',
                                 'packageItemsMap' => $packageItemsMap
                             ])
-                        @elseif($acrylicOrder->type === 'glass')
+                        @elseif($showSupplyType === 'glass')
                             @php
                                 $isAccessory = ($supply->supply_name === 'Phụ kiện');
                             @endphp
@@ -702,11 +701,7 @@
                         <span class="text-neutral-500">Tổng số sản phẩm:</span>
                         <span class="font-semibold text-neutral-800" id="summary-total-items">
                             {{ $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        if (in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']))
-            return $s->minLateItems;
-        if ($acrylicOrder->type === 'glass')
-            return $s->glassItems;
-        return $s->items;
+        return $s->resolveItems($acrylicOrder->type);
     })->sum(fn($i) => $i->quantity ?? $i->wing_quantity ?? 0) }}
                         </span>
                     </div>
@@ -1265,9 +1260,14 @@
                     Tích chọn những tấm bị lỗi từ đơn gốc để sản xuất lại.
                 </div>
 
-                <div class="overflow-y-auto overflow-x-auto border border-neutral-200 rounded-lg" style="max-height: calc(95vh - 220px);">
-                    @php $displayStt = 1; @endphp
-                    @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']))
+                <div class="overflow-y-auto overflow-x-auto border border-neutral-200 rounded-lg space-y-4" style="max-height: calc(95vh - 220px);">
+                    @php
+                        $displayStt = 1;
+                        $hasReworkMinLate = $acrylicOrder->supplies->contains(fn($s) => $s->resolveSupplyType($acrylicOrder->type) === 'min_late' && $s->minLateItems->contains(fn($it) => $it->product_name !== 'Công giả dày'));
+                        $hasReworkGlass = $acrylicOrder->supplies->contains(fn($s) => $s->resolveSupplyType($acrylicOrder->type) === 'glass' && $s->glassItems->count() > 0);
+                        $hasReworkAcrylic = $acrylicOrder->supplies->contains(fn($s) => $s->resolveSupplyType($acrylicOrder->type) === 'acrylic' && $s->items->contains(fn($it) => $it->product_name !== 'Công giả dày'));
+                    @endphp
+                    @if($hasReworkMinLate)
                         {{-- Bảng cho đơn Melamine/Laminate/Flywood --}}
                         <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1400px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
@@ -1297,6 +1297,7 @@
                             </thead>
                             <tbody>
                                 @foreach($acrylicOrder->supplies as $supply)
+                                    @continue($supply->resolveSupplyType($acrylicOrder->type) !== 'min_late')
                                     @php
                                         $filteredItems = $supply->minLateItems->filter(function($item) {
                                             return $item->product_name !== 'Công giả dày';
@@ -1378,7 +1379,8 @@
                                 @endforeach
                             </tbody>
                         </table>
-                    @elseif($acrylicOrder->type === 'glass')
+                    @endif
+                    @if($hasReworkGlass)
                         {{-- Bảng cho đơn Kính --}}
                         <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
@@ -1402,6 +1404,7 @@
                             </thead>
                             <tbody>
                                 @foreach($acrylicOrder->supplies as $supply)
+                                    @continue($supply->resolveSupplyType($acrylicOrder->type) !== 'glass')
                                     @php
                                         $filteredItems = $supply->glassItems;
                                     @endphp
@@ -1455,7 +1458,8 @@
                                 @endforeach
                             </tbody>
                         </table>
-                    @else
+                    @endif
+                    @if($hasReworkAcrylic)
                         {{-- Bảng cho đơn Acrylic (mặc định) --}}
                         <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
@@ -1480,6 +1484,7 @@
                             </thead>
                             <tbody>
                                 @foreach($acrylicOrder->supplies as $supply)
+                                    @continue($supply->resolveSupplyType($acrylicOrder->type) !== 'acrylic')
                                     @php
                                         $filteredItems = $supply->items->filter(function($item) {
                                             return $item->product_name !== 'Công giả dày';

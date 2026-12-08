@@ -288,13 +288,7 @@
             @php $stt = 1; @endphp
             @foreach($order->supplies as $supply)
                 @php
-                    if (in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic'])) {
-                        $items = $supply->minLateItems;
-                    } elseif ($order->type === 'glass') {
-                        $items = $supply->glassItems;
-                    } else {
-                        $items = $supply->items;
-                    }
+                    $items = $supply->resolveItems($order->type);
                 @endphp
                 @foreach($items as $item)
                     @php
