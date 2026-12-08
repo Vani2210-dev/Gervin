@@ -519,7 +519,7 @@
                                 <div class="label-material">{{ $lbl['material_name'] }}</div>
                             </div>
 
-                            <div class="label-qr-box" title="{{ $lbl['plate_code'] }}">
+                            <div class="label-qr-box" title="{{ $lbl['qr_value'] ?? $lbl['plate_code'] }}">
                                 {!! $lbl['qr_svg'] !!}
                             </div>
                         </div>

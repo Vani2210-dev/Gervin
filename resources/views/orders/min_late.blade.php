@@ -1695,36 +1695,113 @@ function handleMinLateExcelFile(file) {
         try {
             const data = new Uint8Array(e.target.result);
             const workbook = XLSX.read(data, { type: 'array' });
-            const sheetName = workbook.SheetNames[0];
+            const preferredSheet = workbook.SheetNames.find(n => {
+                const s = (n || '').trim().toLowerCase();
+                return s === 'gia cong' || s === 'baogia' || s.includes('gia cong');
+            });
+            const sheetName = preferredSheet || workbook.SheetNames[0];
             const ws = workbook.Sheets[sheetName];
-            const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+            const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
 
             if (!rawRows || rawRows.length === 0) {
                 showMinLateExcelModal([], []);
                 return;
             }
 
-            const clean = v => (v === null || v === undefined) ? '' : String(v).trim();
-            const num = v => { let c = clean(v); if (c === '') return ''; let n = parseFloat(c.replace(/,/g, '')); return isNaN(n) ? '' : n; };
-            const cleanEdge = v => { let s = clean(v).toUpperCase(); return s === 'V' ? 'V' : (s === 'T' ? 'T' : ''); };
+            const clean = v => (v === null || v === undefined) ? '' : String(v).normalize('NFC').trim();
+            const normText = v => clean(v).toLowerCase().replace(/\s+/g, ' ');
+            const num = v => {
+                if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+                let c = clean(v);
+                if (c === '' || c === '-' || c === '–') return '';
+                c = c.replace(/\*/g, '').trim();
+                if (c === '' || c === '-') return '';
+                let n = parseFloat(c.replace(/,/g, ''));
+                return isNaN(n) ? '' : n;
+            };
+            const cleanEdge = v => {
+                let s = clean(v).toUpperCase().replace(/\s+/g, ' ');
+                if (s === 'V' || s === 'T' || s === 'DS' || s === 'VAT MOI' || s === 'VAT TNA' || s === 'XEM BAN VE CT') return s;
+                if (s === 'VÁT MÒI' || s === 'VATMOI') return 'VAT MOI';
+                if (s === 'XEM BẢN VẼ CT') return 'XEM BAN VE CT';
+                return '';
+            };
+            const cleanNotes = v => {
+                const s = clean(v);
+                if (!s || s === '0' || s === '-' || s === '*') return '';
+                return s;
+            };
 
-            let hIdx = { straight: 12, vat: 13, ban25: 14, ban40: 15, ban17: 16, notes: 17, vatMoi: -1, beveledHandle: -1, cnc: -1 };
-            // Try to find header row to dynamically map columns
-            for(let i = 0; i < 5 && i < rawRows.length; i++) {
-                const rStr = rawRows[i].map(c => clean(c).toLowerCase()).join(' ');
-                if(rStr.includes('thẳng') || rStr.includes('vát')) {
-                    rawRows[i].forEach((c, idx) => {
-                        const cell = clean(c).toLowerCase();
+            let headerRowIdx = -1;
+            let dataStartIdx = 0;
+            let hIdx = {
+                stt: 1, name: 3, height: 4, width: 5, qty: 6,
+                bevel: 7, edgeStart: 8,
+                straight: 12, vat: 13, ban25: 14, ban40: 15, ban17: 16,
+                notes: 17, vatMoi: -1, beveledHandle: -1, cnc: -1
+            };
+
+            // Scan first 40 rows to find header row and map columns dynamically (supports 1-row and 2-row merged headers)
+            for (let i = 0; i < 40 && i < rawRows.length; i++) {
+                const rStr = (rawRows[i] || []).map(normText).join(' ');
+                if (
+                    rStr.includes('kích thước') ||
+                    (rStr.includes('tên hàng hóa') && (rStr.includes('số lượng') || rStr.includes('dán cạnh'))) ||
+                    (rStr.includes('dán thẳng') && rStr.includes('dán vát'))
+                ) {
+                    headerRowIdx = i;
+                    const row1 = rawRows[i] || [];
+                    const row2 = rawRows[i + 1] || [];
+                    const r2Str = row2.map(normText).join(' ');
+                    const hasSubHeader = r2Str.includes('cao') || r2Str.includes('rộng') || r2Str.includes('chiều vân');
+                    dataStartIdx = hasSubHeader ? i + 2 : i + 1;
+
+                    let danCanhStart = -1;
+                    let bevelCol = -1;
+                    const maxCols = Math.max(row1.length, row2.length);
+                    for (let idx = 0; idx < maxCols; idx++) {
+                        const c1 = normText(row1[idx]);
+                        const c2 = hasSubHeader ? normText(row2[idx]) : '';
+                        const cell = c1 || c2;
+
+                        if (c1 === 'stt') hIdx.stt = idx;
+                        else if (c1.includes('tên hàng hóa') || c1.includes('vật tư / tên')) hIdx.name = idx;
+                        else if (c1 === 'số lượng' || c1 === 'sl') hIdx.qty = idx;
+                        else if (c1.includes('dán cạnh')) {
+                            if (danCanhStart === -1) danCanhStart = idx;
+                        } else if ((c1 === 'cạnh vát' || c1 === 'vát' || c1.startsWith('vát ')) && !c1.includes('dán vát') && !c1.includes('tay nắm')) {
+                            if (bevelCol === -1) bevelCol = idx;
+                        }
+
+                        if (c2.includes('cao') && !c1.includes('dán cạnh') && danCanhStart === -1 && idx < 8) {
+                            hIdx.height = idx;
+                            if (hasSubHeader && normText(row2[idx + 1]).includes('rộng')) {
+                                hIdx.width = idx + 1;
+                            }
+                        } else if (c1 === 'cao' && idx < 8) {
+                            hIdx.height = idx;
+                        } else if (c1 === 'rộng' && idx < 8) {
+                            hIdx.width = idx;
+                        }
+
                         if (cell.includes('thẳng')) hIdx.straight = idx;
                         else if (cell.includes('vát mòi')) hIdx.vatMoi = idx;
-                        else if (cell.includes('vát')) hIdx.vat = idx;
+                        else if ((cell.includes('dán vát') || cell.includes('số mét') && cell.includes('vát')) && !cell.includes('vát mòi')) hIdx.vat = idx;
                         else if (cell.includes('25-35') || cell.includes('25 - 35')) hIdx.ban25 = idx;
                         else if (cell.includes('40-59') || cell.includes('40 - 59')) hIdx.ban40 = idx;
                         else if (cell.includes('17-39') || cell.includes('17 - 39')) hIdx.ban17 = idx;
                         else if (cell.includes('tay nắm âm')) hIdx.beveledHandle = idx;
                         else if (cell.includes('cnc')) hIdx.cnc = idx;
-                        else if (cell.includes('ghi chú')) hIdx.notes = idx;
-                    });
+                        else if (cell.includes('ghi chú') || cell.includes('chú thích')) hIdx.notes = idx;
+                    }
+
+                    if (danCanhStart !== -1) {
+                        hIdx.edgeStart = danCanhStart;
+                        hIdx.bevel = (bevelCol !== -1 && bevelCol < danCanhStart) ? bevelCol : -1;
+                    } else if (bevelCol !== -1) {
+                        hIdx.bevel = bevelCol;
+                        hIdx.edgeStart = bevelCol + 1;
+                    }
                     break;
                 }
             }
@@ -1733,15 +1810,19 @@ function handleMinLateExcelFile(file) {
             let currentGroup = null;
             let services = [];
             let parsingServices = false;
+            let finishedServices = false;
             let sNameIdx = -1, sUnitIdx = -1, sQtyIdx = -1, sPriceIdx = -1, sPriceOnlyIdx = -1, sTotalPriceIdx = -1;
 
-            rawRows.forEach((row, idx) => {
+            for (let idx = dataStartIdx; idx < rawRows.length; idx++) {
+                const row = rawRows[idx] || [];
+                if (finishedServices) break;
+
                 if (!parsingServices) {
-                    const rowStr = row.map(c => clean(c).toLowerCase().replace(/\s+/g, ' ')).join(' ');
+                    const rowStr = row.map(normText).join(' ');
                     if (rowStr.includes('tính giá bán sản phẩm, dịch vụ')) {
                         parsingServices = true;
                         row.forEach((cell, i) => {
-                            const txt = clean(cell).toLowerCase().replace(/\s+/g, ' ');
+                            const txt = normText(cell);
                             if (txt.includes('tính giá bán') || txt.includes('sản phẩm') || txt.includes('dịch vụ') || txt.includes('nội dung')) sNameIdx = i;
                             else if (txt === 'đơn vị') sUnitIdx = i;
                             else if (txt === 'số lượng') sQtyIdx = i;
@@ -1749,109 +1830,120 @@ function handleMinLateExcelFile(file) {
                             else if (txt === 'đơn giá chỉ') sPriceOnlyIdx = i;
                             else if (txt === 'thành tiền' || txt === 'tổng tiền') sTotalPriceIdx = i;
                         });
-                        if (sNameIdx === -1) sNameIdx = 2; // Default fallback to column C
-                        return;
+                        if (sNameIdx === -1) sNameIdx = hIdx.name !== -1 ? hIdx.name : 3;
+                        continue;
                     }
                 }
 
                 if (parsingServices) {
-                    const rowStr = row.map(c => clean(c).toLowerCase()).join(' ');
-                    
+                    const rowStr = row.map(normText).join(' ');
+
                     // End of services table
                     if (rowStr.includes('tổng tiền') || rowStr.includes('tổng cộng') || rowStr.includes('công nợ') || rowStr.includes('đã ck') || rowStr.includes('còn lại')) {
                         parsingServices = false;
-                        return;
+                        finishedServices = true;
+                        continue;
                     }
 
-                    const name = sNameIdx !== -1 ? clean(row[sNameIdx]) : clean(row[2]);
-
+                    const name = clean(row[sNameIdx !== -1 ? sNameIdx : 3]);
                     if (name && name.length > 2) {
                         const unit = sUnitIdx !== -1 ? clean(row[sUnitIdx]) : '';
-                        const qtyStr = sQtyIdx !== -1 ? clean(row[sQtyIdx]) : '';
-                        const priceStr = sPriceIdx !== -1 ? clean(row[sPriceIdx]) : '';
-                        
-                        const stt = clean(row[1]);
-                        const isSttNum = /^\d+$/.test(stt);
-                        
-                        if (isSttNum || num(qtyStr) > 0) {
-                            services.push({ 
-                                name: name, 
-                                unit: unit, 
-                                qty: num(qtyStr) || 1, 
-                                price: num(priceStr) || 0, 
-                                priceOnly: sPriceOnlyIdx !== -1 ? num(row[sPriceOnlyIdx]) : 0,
-                                totalPrice: sTotalPriceIdx !== -1 ? num(row[sTotalPriceIdx]) : ''
+                        const rawQty = sQtyIdx !== -1 ? num(row[sQtyIdx]) : '';
+                        const rawPrice = sPriceIdx !== -1 ? num(row[sPriceIdx]) : '';
+                        const rawPriceOnly = sPriceOnlyIdx !== -1 ? num(row[sPriceOnlyIdx]) : 0;
+                        const rawTotal = sTotalPriceIdx !== -1 ? num(row[sTotalPriceIdx]) : '';
+
+                        const qtyNum = rawQty !== '' ? rawQty : ((rawPrice > 0 || (rawTotal !== '' && rawTotal > 0)) ? 1 : 0);
+
+                        if (qtyNum > 0 || (rawTotal !== '' && rawTotal > 0)) {
+                            services.push({
+                                name: name,
+                                unit: unit,
+                                qty: qtyNum,
+                                price: rawPrice !== '' ? rawPrice : 0,
+                                priceOnly: rawPriceOnly !== '' ? rawPriceOnly : 0,
+                                totalPrice: rawTotal !== '' ? Math.round(rawTotal) : ''
                             });
                         }
                     }
-                    return;
+                    continue;
                 }
 
-                const col0 = clean(row[0]);
-                const stt = clean(row[1]);
-                if (col0 !== 'CT' && col0 !== '0' && col0 !== '1') return;
+                const col0 = clean(row[0]).toUpperCase();
+                if (col0 === 'GC') continue;
 
-                // Identify if this is a group header (e.g. STT is A, B, C, I, II)
-                const isGroupHeader = /^[A-ZIVX]+$/.test(stt) && !/^\d+$/.test(stt);
+                const stt = clean(row[hIdx.stt]);
+                const colName = clean(row[hIdx.name]);
+                const hVal = num(row[hIdx.height]);
+                const wVal = num(row[hIdx.width]);
+                const hasDims = (hVal !== '' && hVal > 0) && (wVal !== '' && wVal > 0);
 
-                if (isGroupHeader || (!stt && clean(row[3]) && !clean(row[4]))) {
-                    const groupName = clean(row[3]);
-                    if (groupName && groupName.toUpperCase() !== 'VẬT TƯ') {
+                if (!hasDims) {
+                    const upperName = colName.toUpperCase();
+                    if (
+                        colName &&
+                        upperName !== 'VẬT TƯ' &&
+                        !upperName.startsWith('TỔNG') &&
+                        !upperName.includes('CAO (CHIỀU VÂN') &&
+                        (headerRowIdx !== -1 || col0 === 'CT' || col0 === '0' || col0 === '1')
+                    ) {
                         currentGroup = {
-                            supply_name: groupName,
+                            supply_name: colName,
                             items: []
                         };
                         groups.push(currentGroup);
                     }
-                } else if (/^\d+$/.test(stt)) {
-                    if (!currentGroup) {
-                        currentGroup = { supply_name: 'Vật tư', items: [] };
-                        groups.push(currentGroup);
-                    }
-
-                    const height = clean(row[4]);
-                    const width = clean(row[5]);
-                    const qty = parseInt(clean(row[6])) || 1;
-                    const beveled = clean(row[7]);
-                    
-                    const edge_h1 = cleanEdge(row[8]);
-                    const edge_h2 = cleanEdge(row[9]);
-                    const edge_w1 = cleanEdge(row[10]);
-                    const edge_w2 = cleanEdge(row[11]);
-                    
-                    const straight = num(row[hIdx.straight]);
-                    const vat = num(row[hIdx.vat]);
-                    const ban25 = num(row[hIdx.ban25]);
-                    const ban40 = num(row[hIdx.ban40]);
-                    const ban17 = num(row[hIdx.ban17]);
-                    
-                    const vatMoi = hIdx.vatMoi !== -1 ? num(row[hIdx.vatMoi]) : '';
-                    const beveledHandle = hIdx.beveledHandle !== -1 ? num(row[hIdx.beveledHandle]) : '';
-                    const cnc = hIdx.cnc !== -1 ? num(row[hIdx.cnc]) : '';
-                    
-                    const notes = hIdx.notes !== -1 ? clean(row[hIdx.notes]) : clean(row[17]);
-                    
-                    currentGroup.items.push({
-                        height: height,
-                        width: width,
-                        quantity: qty,
-                        beveled: beveled,
-                        edge_h1: edge_h1,
-                        edge_h2: edge_h2,
-                        edge_w1: edge_w1,
-                        edge_w2: edge_w2,
-                        straight: straight,
-                        vat: vat,
-                        vatMoi: vatMoi,
-                        ban25: ban25,
-                        ban40: ban40,
-                        ban17: ban17,
-                        beveledHandle: beveledHandle,
-                        cnc: cnc,
-                        notes: notes
-                    });
+                    continue;
                 }
-            });
+
+                if (headerRowIdx === -1 && col0 !== 'CT' && col0 !== '0' && col0 !== '1' && col0 !== '') continue;
+
+                if (!currentGroup) {
+                    currentGroup = { supply_name: 'Vật tư', items: [] };
+                    groups.push(currentGroup);
+                }
+
+                const rawQty = num(row[hIdx.qty]);
+                const qty = (rawQty !== '' && rawQty > 0) ? parseInt(rawQty, 10) : 1;
+                const beveled = hIdx.bevel !== -1 ? cleanNotes(row[hIdx.bevel]) : '';
+
+                const edge_h1 = cleanEdge(row[hIdx.edgeStart]);
+                const edge_h2 = cleanEdge(row[hIdx.edgeStart + 1]);
+                const edge_w1 = cleanEdge(row[hIdx.edgeStart + 2]);
+                const edge_w2 = cleanEdge(row[hIdx.edgeStart + 3]);
+
+                const straight = hIdx.straight !== -1 ? num(row[hIdx.straight]) : '';
+                const vat = hIdx.vat !== -1 ? num(row[hIdx.vat]) : '';
+                const ban25 = hIdx.ban25 !== -1 ? num(row[hIdx.ban25]) : '';
+                const ban40 = hIdx.ban40 !== -1 ? num(row[hIdx.ban40]) : '';
+                const ban17 = hIdx.ban17 !== -1 ? num(row[hIdx.ban17]) : '';
+
+                const vatMoi = hIdx.vatMoi !== -1 ? num(row[hIdx.vatMoi]) : '';
+                const beveledHandle = hIdx.beveledHandle !== -1 ? num(row[hIdx.beveledHandle]) : '';
+                const cnc = hIdx.cnc !== -1 ? num(row[hIdx.cnc]) : '';
+
+                const notes = hIdx.notes !== -1 ? cleanNotes(row[hIdx.notes]) : '';
+
+                currentGroup.items.push({
+                    height: hVal,
+                    width: wVal,
+                    quantity: qty,
+                    beveled: beveled,
+                    edge_h1: edge_h1,
+                    edge_h2: edge_h2,
+                    edge_w1: edge_w1,
+                    edge_w2: edge_w2,
+                    straight: straight,
+                    vat: vat,
+                    vatMoi: vatMoi,
+                    ban25: ban25,
+                    ban40: ban40,
+                    ban17: ban17,
+                    beveledHandle: beveledHandle,
+                    cnc: cnc,
+                    notes: notes
+                });
+            }
 
             _minLateExcelSupplyGroups = groups.filter(g => g.items.length > 0);
             _minLateExcelServices = services;
@@ -1931,9 +2023,9 @@ function showMinLateExcelModal(groups, services = []) {
                     <td style="padding:6px 10px;text-align:center;color:#374151;">${escHtml(item.edge_w2) || '-'}</td>
                     <td style="padding:6px 10px;text-align:center;color:#374151;">${item.straight > 0 ? item.straight : '-'}</td>
                     <td style="padding:6px 10px;text-align:center;color:#374151;">${item.vat > 0 ? item.vat : '-'}</td>
-                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban_rong_25_35 > 0 ? item.ban_rong_25_35 : '-'}</td>
-                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban_rong_40_59 > 0 ? item.ban_rong_40_59 : '-'}</td>
-                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban_rong_17_39 > 0 ? item.ban_rong_17_39 : '-'}</td>
+                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban25 > 0 ? item.ban25 : '-'}</td>
+                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban40 > 0 ? item.ban40 : '-'}</td>
+                    <td style="padding:6px 10px;text-align:center;color:#374151;">${item.ban17 > 0 ? item.ban17 : '-'}</td>
                     <td style="padding:6px 10px;color:#6b7280;font-style:italic;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(item.notes)}">${escHtml(item.notes)}</td>
                 </tr>
             `;
@@ -1996,15 +2088,18 @@ function closeMinLateExcelImport() {
     document.getElementById('min-late-excel-import-modal').style.display = 'none';
     document.body.style.overflow = '';
     _minLateExcelSupplyGroups = [];
+    _minLateExcelServices = [];
 }
 
 function confirmMinLateExcelImport() {
-    if (!_minLateExcelSupplyGroups || _minLateExcelSupplyGroups.length === 0) return;
+    const hasGroups = Array.isArray(_minLateExcelSupplyGroups) && _minLateExcelSupplyGroups.length > 0;
+    const hasServices = Array.isArray(_minLateExcelServices) && _minLateExcelServices.length > 0;
+    if (!hasGroups && !hasServices) return;
 
     const suppliesContainer = document.getElementById('min-late-supplies-container');
-    if (!suppliesContainer) return;
+    if (hasGroups && !suppliesContainer) return;
 
-    _minLateExcelSupplyGroups.forEach(group => {
+    (_minLateExcelSupplyGroups || []).forEach(group => {
         addMinLateOrderSupply();
         const newSupplyRow = suppliesContainer.querySelector('.order-supply-row:last-child');
         if (!newSupplyRow) return;
@@ -2062,15 +2157,16 @@ function confirmMinLateExcelImport() {
                 setVal('select[name*="[edge_gluing][width_2]"]', item.edge_w2);
                 setVal('input[name*="[notes]"]', item.notes);
 
-                // OVERRIDE auto-calculated values with explicit calculated values from Excel (if provided)
-                setVal('input[name*="[straight_paste_length]"]', item.straight);
-                setVal('input[name*="[beveled_length]"]', item.vat);
-                setVal('input[name*="[vat_moi_length]"]', item.vatMoi);
-                setVal('input[name*="[ban_rong_25_35]"]', item.ban25);
-                setVal('input[name*="[ban_rong_40_59]"]', item.ban40);
-                setVal('input[name*="[ban_rong_17_39]"]', item.ban17);
-                setVal('input[name*="[beveled_handle]"]', item.beveledHandle);
-                setVal('input[name*="[cnc]"]', item.cnc);
+                // OVERRIDE auto-calculated values with explicit calculated values from Excel (if provided > 0)
+                const posNum = v => (v !== '' && v !== null && v !== undefined && Number(v) > 0) ? v : '';
+                setVal('input[name*="[straight_paste_length]"]', posNum(item.straight));
+                setVal('input[name*="[beveled_length]"]', posNum(item.vat));
+                setVal('input[name*="[vat_moi_length]"]', posNum(item.vatMoi));
+                setVal('input[name*="[ban_rong_25_35]"]', posNum(item.ban25));
+                setVal('input[name*="[ban_rong_40_59]"]', posNum(item.ban40));
+                setVal('input[name*="[ban_rong_17_39]"]', posNum(item.ban17));
+                setVal('input[name*="[beveled_handle]"]', posNum(item.beveledHandle));
+                setVal('input[name*="[cnc]"]', posNum(item.cnc));
 
                 if(typeof bindMinLateRowEvents === 'function') bindMinLateRowEvents(newRow);
                 if(typeof initMinLateBevelField === 'function') initMinLateBevelField(newRow);

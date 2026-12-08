@@ -3351,6 +3351,14 @@ class OrderController extends Controller
                 }
 
                 $ctText = $itemNotes !== '' ? $itemNotes : (trim((string)($item->vertical_grain_cnc ?? '')) ?: '.');
+                $qrValue = $ctText !== '' ? $ctText : '.';
+                $qrSvg = QrCode::format('svg')
+                    ->size(150)
+                    ->margin(0)
+                    ->encoding('UTF-8')
+                    ->errorCorrection('M')
+                    ->generate($qrValue);
+                $qrSvg = str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $qrSvg);
 
                 $startIndex = $pieceIndexByPrefix[$prefix] ?? 1;
                 $existingCodes = $item->relationLoaded('codes')
@@ -3359,15 +3367,10 @@ class OrderController extends Controller
 
                 for ($i = 0; $i < $qty; $i++) {
                     $plateCode = $existingCodes->get($i) ?: ($prefix . '.' . ($startIndex + $i));
-                    $qrSvg = QrCode::format('svg')
-                        ->size(150)
-                        ->margin(0)
-                        ->errorCorrection('M')
-                        ->generate($plateCode);
-                    $qrSvg = str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $qrSvg);
 
                     $labels[] = [
                         'plate_code'    => $plateCode,
+                        'qr_value'      => $qrValue,
                         'dh'            => $dhText,
                         'sp'            => $spText ?: ($itemName !== '' ? $itemName : $order->order_code),
                         'ct'            => $ctText,
