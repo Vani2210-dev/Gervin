@@ -505,7 +505,7 @@
                     </div>
                     <div class="p-6">
                         <div class="overflow-x-auto rounded-lg border border-neutral-200">
-                            <table class="table bordered-table sm-table mb-0 w-full" style="table-layout: fixed; width: 100%;">
+                            <table class="table bordered-table sm-table mb-0 w-full no-mobile-cards" style="table-layout: fixed; width: 100%;">
                                 <thead>
                                     <tr class="bg-neutral-50 text-center text-xs font-bold text-neutral-600 uppercase">
                                         <th class="w-12 text-center" style="width: 45px;">STT</th>
@@ -580,7 +580,7 @@
                             @if($isAccessory)
                                 {{-- Bảng chi tiết Phụ kiện --}}
                                 <div class="overflow-x-auto border border-neutral-200 rounded-xl">
-                                    <table class="table bordered-table sm-table mb-0 w-full text-xs">
+                                    <table class="table bordered-table sm-table mb-0 w-full text-xs no-mobile-cards">
                                         <thead>
                                             <tr>
                                                 <th scope="col" class="w-12 text-center">STT</th>
@@ -649,7 +649,7 @@
                             $hasPriceOnly = in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
                         @endphp
                         <div class="overflow-x-auto">
-                            <table class="table bordered-table sm-table mb-0 min-w-[800px]">
+                            <table class="table bordered-table sm-table mb-0 min-w-[800px] no-mobile-cards">
                                 <thead>
                                     <tr class="bg-neutral-50 text-center">
                                         <th scope="col" class="w-10 text-center">STT</th>
@@ -1269,7 +1269,7 @@
                     @php $displayStt = 1; @endphp
                     @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'flywood', 'lic']))
                         {{-- Bảng cho đơn Melamine/Laminate/Flywood --}}
-                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1400px]">
+                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1400px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
                                 <tr>
                                     <th scope="col" class="w-10 text-center py-2 px-3">
@@ -1380,7 +1380,7 @@
                         </table>
                     @elseif($acrylicOrder->type === 'glass')
                         {{-- Bảng cho đơn Kính --}}
-                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px]">
+                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
                                 <tr>
                                     <th scope="col" class="w-10 text-center py-2 px-3">
@@ -1457,7 +1457,7 @@
                         </table>
                     @else
                         {{-- Bảng cho đơn Acrylic (mặc định) --}}
-                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px]">
+                        <table class="table bordered-table sm-table mb-0 w-full text-xs min-w-[1300px] no-mobile-cards">
                             <thead class="bg-neutral-50 sticky top-0 z-10">
                                 <tr>
                                     <th scope="col" class="w-10 text-center py-2 px-3">

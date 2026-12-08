@@ -6,7 +6,7 @@
 @endphp
 
 <div class="overflow-x-auto border border-neutral-200 rounded-xl shadow-xs">
-    <table class="table bordered-table sm-table mb-0 w-full min-w-[1480px] text-xs">
+    <table class="table bordered-table sm-table mb-0 w-full min-w-[1480px] text-xs no-mobile-cards">
         <thead>
             <tr class="bg-neutral-100 text-neutral-700">
                 <th scope="col" class="w-[52px] min-w-[52px] max-w-[52px] text-center sticky left-0 z-20 bg-neutral-100 shadow-[1px_0_0_0_#e5e7eb]">
