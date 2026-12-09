@@ -474,7 +474,7 @@ class RevenueReportController extends Controller
         if ($viewMode === 'month' || $viewMode === 'range') $activeFilterCount++;
         if ($segment !== 'all') $activeFilterCount++;
         if (!empty($filterUserId)) $activeFilterCount++;
-        foreach (['search', 'filter_customer_id', 'filter_market_group_id', 'filter_is_special', 'filter_status', 'order_type', 'filter_relation_type', 'filter_approval', 'filter_order_code', 'filter_supply_code', 'filter_min_amount', 'filter_max_amount'] as $fk) {
+        foreach (['search', 'filter_customer_id', 'filter_market_group_id', 'filter_status', 'order_type', 'filter_relation_type', 'filter_approval', 'filter_order_code', 'filter_supply_code', 'filter_min_amount', 'filter_max_amount'] as $fk) {
             if (($reportFilters[$fk] ?? '') !== '') {
                 $activeFilterCount++;
             }
@@ -1519,7 +1519,6 @@ class RevenueReportController extends Controller
             'search'                 => trim((string) $request->input('search', '')),
             'filter_customer_id'     => trim((string) $request->input('filter_customer_id', '')),
             'filter_market_group_id' => trim((string) $request->input('filter_market_group_id', '')),
-            'filter_is_special'      => trim((string) $request->input('filter_is_special', '')),
             'filter_status'          => trim((string) $request->input('filter_status', '')),
             'order_type'             => trim((string) $request->input('order_type', $request->input('filter_type', ''))),
             'filter_relation_type'   => trim((string) $request->input('filter_relation_type', '')),
@@ -1535,8 +1534,7 @@ class RevenueReportController extends Controller
     {
         return $filters['search'] !== ''
             || $filters['filter_customer_id'] !== ''
-            || $filters['filter_market_group_id'] !== ''
-            || $filters['filter_is_special'] !== '';
+            || $filters['filter_market_group_id'] !== '';
     }
 
     private function hasActiveOrderFilters(array $filters): bool
@@ -1566,13 +1564,6 @@ class RevenueReportController extends Controller
         }
         if ($filters['filter_market_group_id'] !== '') {
             $customerQuery->where('market_group_id', $filters['filter_market_group_id']);
-        }
-        if ($filters['filter_is_special'] === '1') {
-            $customerQuery->where('is_special', true);
-        } elseif ($filters['filter_is_special'] === '0') {
-            $customerQuery->where(function ($q) {
-                $q->where('is_special', false)->orWhereNull('is_special');
-            });
         }
     }
 

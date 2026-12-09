@@ -69,11 +69,14 @@
                 {{-- Bộ lọc Ngày / Tháng linh hoạt --}}
                 <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :showAll="false" :showYear="false" />
 
-                {{-- Nút Lọc chuẩn theme template --}}
+                {{-- Nút Lọc chuẩn giống trang Đơn hàng --}}
                 <button type="button" onclick="openModal('revenue-filter-modal')"
-                    class="btn bg-light-600 text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2">
+                    class="btn bg-light-600 text-sm btn-sm px-2.5 py-2 rounded-lg flex items-center gap-2 {{ $activeFilterCount > 0 ? 'border border-primary-300 text-primary-700 font-semibold' : '' }}">
                     <iconify-icon icon="solar:filter-outline" class="icon text-xl line-height-1"></iconify-icon>
-                    Lọc
+                    <span>Lọc</span>
+                    @if($activeFilterCount > 0)
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-primary-600 text-white">{{ $activeFilterCount }}</span>
+                    @endif
                 </button>
 
                 {{-- Nút Xóa lọc --}}
@@ -357,14 +360,7 @@
                                 <td class="text-center">—</td>
                                 <td class="pl-2 font-black uppercase">TỔNG CỘNG</td>
                                 <td class="text-center">{{ count($licBlock['rows']) }}</td>
-                                <td class="text-right">
-                                    <div>{{ $licBlock['totals']['lic_main'] > 0 ? number_format($licBlock['totals']['lic_main'], 0, ',', '.') : '-' }}</div>
-                                    @if(($licBlock['totals']['lic_main_special'] ?? 0) > 0)
-                                        <div class="text-[9.5px] font-bold text-purple-800 whitespace-nowrap">
-                                            Trừ ĐB: {{ number_format($licBlock['totals']['lic_main_excl_special'], 0, ',', '.') }}
-                                        </div>
-                                    @endif
-                                </td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_main'] > 0 ? number_format($licBlock['totals']['lic_main'], 0, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['sheets'] > 0 ? number_format($licBlock['totals']['sheets'], 2, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['area'] > 0 ? number_format($licBlock['totals']['area'], 3, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['lic_flywood'] > 0 ? number_format($licBlock['totals']['lic_flywood'], 0, ',', '.') : '-' }}</td>
@@ -382,16 +378,11 @@
                                     <td class="text-center">{{ $r['order_date'] }}</td>
                                     <td class="text-center font-bold">{{ $r['customer_code'] }}</td>
                                     <td class="text-left">
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            @if($r['customer_id'])
-                                                <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
-                                            @else
-                                                <span class="font-semibold">{{ $r['customer_name'] }}</span>
-                                            @endif
-                                            @if(!empty($r['is_special']))
-                                                <span class="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded bg-purple-100 text-purple-800 border border-purple-300">Đặc biệt</span>
-                                            @endif
-                                        </div>
+                                        @if($r['customer_id'])
+                                            <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
+                                        @else
+                                            <span class="font-semibold">{{ $r['customer_name'] }}</span>
+                                        @endif
                                         @if(!empty($r['project_name']) && $r['project_name'] !== $r['customer_name'])
                                             <div class="text-[10px] text-neutral-500">{{ $r['project_name'] }}</div>
                                         @endif
@@ -839,8 +830,9 @@
         </div>
         <form method="GET" action="{{ route('reports.revenue.export') }}" target="_blank" onsubmit="return validateExportForm(event)">
             @if($filterUserId)<input type="hidden" name="user_id" value="{{ $filterUserId }}">@endif
-            @if($search)<input type="hidden" name="search" value="{{ $search }}">@endif
-            @if($orderTypeFilter)<input type="hidden" name="order_type" value="{{ $orderTypeFilter }}">@endif
+            @foreach($reportFilters as $fk => $fv)
+                @if($fv !== '')<input type="hidden" name="{{ $fk }}" value="{{ $fv }}">@endif
+            @endforeach
 
             <div class="p-6 space-y-4">
                 <div class="space-y-3">
@@ -955,180 +947,265 @@
         </form>
     </x-modal>
 
-    {{-- Modal Bộ Lọc Báo Cáo Doanh Thu --}}
-    <x-modal name="revenue-filter-modal" maxWidth="lg">
-        <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
-            <h5 class="font-bold text-base text-neutral-900 flex items-center gap-2">
-                <iconify-icon icon="solar:filter-bold-duotone" class="text-primary-600 text-xl"></iconify-icon>
-                <span>Bộ lọc Báo cáo Doanh thu</span>
-            </h5>
+    {{-- Modal Bộ Lọc Báo Cáo Doanh Thu Chi Tiết (Chuẩn giống Lọc đơn hàng) --}}
+    <x-modal name="revenue-filter-modal" maxWidth="2xl">
+        <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/70">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 border border-primary-200 flex items-center justify-center">
+                    <iconify-icon icon="solar:filter-bold-duotone" class="text-lg"></iconify-icon>
+                </span>
+                <div>
+                    <h5 class="font-bold text-base text-neutral-800 m-0">Bộ lọc Báo cáo Doanh thu chi tiết</h5>
+                    <p class="text-[11px] text-neutral-500 m-0">Kết hợp nhiều tiêu chí theo thời gian, khách hàng, loại đơn &amp; giá trị</p>
+                </div>
+            </div>
             <button type="button" onclick="closeModal('revenue-filter-modal')"
                 class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">&times;</button>
         </div>
         <form method="GET" action="{{ route('reports.revenue') }}" id="revenue-filter-form" onsubmit="return validateFilterForm(event)">
             <input type="hidden" name="tab" id="modal_filter_tab" value="{{ $activeTab }}">
-            <div class="p-6 space-y-4">
+            <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
 
-                {{-- 1. Chế độ xem: Theo từng ngày, Khoảng ngày HOẶC Tổng của tháng --}}
-                <div>
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-2">
-                        Chế độ xem báo cáo <span class="text-danger-500">*</span>
-                    </label>
+                {{-- 1. Chế độ xem & Thời gian báo cáo --}}
+                <div class="space-y-3">
+                    <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                        <iconify-icon icon="lucide:calendar-range" class="text-sm"></iconify-icon>
+                        <span>1. Thời gian báo cáo</span>
+                    </div>
                     <div class="grid grid-cols-3 gap-3">
-                        <label class="filter-mode-card border-2 rounded-xl p-3 cursor-pointer flex flex-col items-center text-center gap-1.5 transition-all {{ $viewMode === 'day' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
+                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'day' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
                             onclick="selectFilterViewMode('day')">
                             <input type="radio" name="view_mode" value="day" class="hidden" {{ $viewMode === 'day' ? 'checked' : '' }} id="filter_mode_day">
-                            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-date-bold-duotone" class="text-lg"></iconify-icon>
+                            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                                <iconify-icon icon="solar:calendar-date-bold-duotone" class="text-base"></iconify-icon>
                             </div>
-                            <div>
-                                <div class="text-xs font-bold text-neutral-900 leading-tight">Theo từng ngày</div>
-                                <div class="text-[10px] text-neutral-500 mt-0.5">Xem số liệu 1 ngày</div>
-                            </div>
+                            <div class="text-xs font-bold text-neutral-900 leading-tight">Theo từng ngày</div>
                         </label>
 
-                        <label class="filter-mode-card border-2 rounded-xl p-3 cursor-pointer flex flex-col items-center text-center gap-1.5 transition-all {{ $viewMode === 'range' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
+                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'range' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
                             onclick="selectFilterViewMode('range')">
                             <input type="radio" name="view_mode" value="range" class="hidden" {{ $viewMode === 'range' ? 'checked' : '' }} id="filter_mode_range">
-                            <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-minimalistic-bold-duotone" class="text-lg"></iconify-icon>
+                            <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                <iconify-icon icon="solar:calendar-minimalistic-bold-duotone" class="text-base"></iconify-icon>
                             </div>
-                            <div>
-                                <div class="text-xs font-bold text-neutral-900 leading-tight">Khoảng ngày</div>
-                                <div class="text-[10px] text-neutral-500 mt-0.5">Trong cùng 1 tháng</div>
-                            </div>
+                            <div class="text-xs font-bold text-neutral-900 leading-tight">Khoảng ngày</div>
                         </label>
 
-                        <label class="filter-mode-card border-2 rounded-xl p-3 cursor-pointer flex flex-col items-center text-center gap-1.5 transition-all {{ $viewMode === 'month' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
+                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'month' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
                             onclick="selectFilterViewMode('month')">
                             <input type="radio" name="view_mode" value="month" class="hidden" {{ $viewMode === 'month' ? 'checked' : '' }} id="filter_mode_month">
-                            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-bold-duotone" class="text-lg"></iconify-icon>
+                            <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                <iconify-icon icon="solar:calendar-bold-duotone" class="text-base"></iconify-icon>
+                            </div>
+                            <div class="text-xs font-bold text-neutral-900 leading-tight">Tổng của tháng</div>
+                        </label>
+                    </div>
+
+                    <div id="filter-date-container" class="{{ $viewMode === 'day' ? 'block' : 'hidden' }}">
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Ngày xem báo cáo</label>
+                        <input type="date" name="date" id="modal_filter_date" value="{{ $selectedDate }}" max="{{ $todayDate }}"
+                            class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
+                    </div>
+
+                    <div id="filter-range-container" class="{{ $viewMode === 'range' ? 'block' : 'hidden' }}">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Từ ngày</label>
+                                <input type="date" name="from_date" id="modal_filter_from_date"
+                                    value="{{ $defaultExportFromDate }}" max="{{ $todayDate }}"
+                                    onchange="handleFilterFromDateChange()"
+                                    class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
                             </div>
                             <div>
-                                <div class="text-xs font-bold text-neutral-900 leading-tight">Tổng của tháng</div>
-                                <div class="text-[10px] text-neutral-500 mt-0.5">Tổng hợp cả tháng</div>
+                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đến ngày</label>
+                                <input type="date" name="to_date" id="modal_filter_to_date"
+                                    value="{{ $defaultExportToDate }}" max="{{ $todayDate }}"
+                                    onchange="handleFilterToDateChange()"
+                                    class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
                             </div>
-                        </label>
-                    </div>
-                </div>
-
-                {{-- 2. Khối Chọn Thời Gian Theo Chế Độ --}}
-                <div id="filter-date-container" class="{{ $viewMode === 'day' ? 'block' : 'hidden' }}">
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                        Ngày xem báo cáo
-                    </label>
-                    <div class="relative">
-                        <input type="date" name="date" id="modal_filter_date" value="{{ $selectedDate }}" max="{{ $todayDate }}"
-                            class="form-control rounded-xl text-sm font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                    </div>
-                </div>
-
-                <div id="filter-range-container" class="{{ $viewMode === 'range' ? 'block' : 'hidden' }}">
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                        Khoảng ngày trong tháng xem báo cáo
-                    </label>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Từ ngày:</label>
-                            <input type="date" name="from_date" id="modal_filter_from_date" 
-                                value="{{ $defaultExportFromDate }}" 
-                                max="{{ $todayDate }}"
-                                onchange="handleFilterFromDateChange()"
-                                class="form-control rounded-xl text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
                         </div>
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Đến ngày:</label>
-                            <input type="date" name="to_date" id="modal_filter_to_date" 
-                                value="{{ $defaultExportToDate }}" 
-                                max="{{ $todayDate }}"
-                                onchange="handleFilterToDateChange()"
-                                class="form-control rounded-xl text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
+                    </div>
+
+                    <div id="filter-month-container" class="{{ $viewMode === 'month' ? 'block' : 'hidden' }}">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tháng</label>
+                                <select name="month" id="modal_filter_month" class="form-select rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
+                                    @for($m = 1; $m <= 12; $m++)
+                                        <option value="{{ $m }}" {{ $month == $m ? 'selected' : '' }}>Tháng {{ $m }}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Năm</label>
+                                <select name="year" id="modal_filter_year" class="form-select rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
+                                    @for($y = now()->year - 2; $y <= now()->year + 1; $y++)
+                                        <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>Năm {{ $y }}</option>
+                                    @endfor
+                                </select>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div id="filter-month-container" class="{{ $viewMode === 'month' ? 'block' : 'hidden' }}">
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                        Tháng & Năm xem báo cáo
-                    </label>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <select name="month" id="modal_filter_month" class="form-select rounded-xl text-sm font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                                @for($m = 1; $m <= 12; $m++)
-                                    <option value="{{ $m }}" {{ $month == $m ? 'selected' : '' }}>Tháng {{ $m }}</option>
-                                @endfor
+                {{-- 2. Khách hàng & Phân loại đơn hàng (Chuẩn giống Lọc đơn hàng) --}}
+                <div class="space-y-3">
+                    <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                        <iconify-icon icon="lucide:users" class="text-sm"></iconify-icon>
+                        <span>2. Khách hàng &amp; Phân loại đơn hàng</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        <div class="md:col-span-2">
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Khách hàng</label>
+                            <select name="filter_customer_id" id="modal_filter_customer_id" class="rounded-lg w-full text-xs">
+                                <option value="">-- Tất cả khách hàng --</option>
+                                @foreach($filterCustomers as $fc)
+                                    <option value="{{ $fc->id }}" {{ ($reportFilters['filter_customer_id'] ?? '') == $fc->id ? 'selected' : '' }}>
+                                        {{ $fc->customer_code }} - {{ $fc->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
-                            <select name="year" id="modal_filter_year" class="form-select rounded-xl text-sm font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                                @for($y = now()->year - 2; $y <= now()->year + 1; $y++)
-                                    <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>Năm {{ $y }}</option>
-                                @endfor
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhóm thị trường</label>
+                            <select name="filter_market_group_id" class="form-select rounded-lg text-xs">
+                                <option value="">-- Tất cả nhóm --</option>
+                                @foreach($marketGroups ?? [] as $mg)
+                                    <option value="{{ $mg->id }}" {{ ($reportFilters['filter_market_group_id'] ?? '') == $mg->id ? 'selected' : '' }}>
+                                        {{ $mg->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
+
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Trạng thái đơn</label>
+                            <select name="filter_status" class="form-select rounded-lg text-xs">
+                                <option value="">-- Tất cả --</option>
+                                <option value="pending" {{ ($reportFilters['filter_status'] ?? '') === 'pending' ? 'selected' : '' }}>Chờ xử lý</option>
+                                <option value="edit_requested" {{ ($reportFilters['filter_status'] ?? '') === 'edit_requested' ? 'selected' : '' }}>Yêu cầu sửa đơn</option>
+                                <option value="transferred" {{ ($reportFilters['filter_status'] ?? '') === 'transferred' ? 'selected' : '' }}>Chuyển sản xuất</option>
+                                <option value="in_production" {{ ($reportFilters['filter_status'] ?? '') === 'in_production' ? 'selected' : '' }}>Đang sản xuất</option>
+                                <option value="completed" {{ ($reportFilters['filter_status'] ?? '') === 'completed' ? 'selected' : '' }}>Hoàn thành</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Loại đơn</label>
+                            <select name="order_type" id="modal_filter_order_type" class="form-select rounded-lg text-xs">
+                                <option value="">-- Tất cả --</option>
+                                <option value="acrylic" {{ $orderTypeFilter === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
+                                <option value="glass" {{ $orderTypeFilter === 'glass' ? 'selected' : '' }}>Kính</option>
+                                <option value="min_late" {{ $orderTypeFilter === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                                <option value="rework" {{ $orderTypeFilter === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                                <option value="Flywood" {{ $orderTypeFilter === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                                <option value="lic" {{ $orderTypeFilter === 'lic' ? 'selected' : '' }}>Gia công lic</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nguồn / Tính chất đơn</label>
+                            <select name="filter_relation_type" class="form-select rounded-lg text-xs">
+                                <option value="">-- Tất cả --</option>
+                                <option value="main" {{ ($reportFilters['filter_relation_type'] ?? '') === 'main' ? 'selected' : '' }}>Đơn chính (gốc)</option>
+                                <option value="additional" {{ ($reportFilters['filter_relation_type'] ?? '') === 'additional' ? 'selected' : '' }}>Đơn bổ sung</option>
+                                <option value="rework" {{ ($reportFilters['filter_relation_type'] ?? '') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                                <option value="warranty" {{ ($reportFilters['filter_relation_type'] ?? '') === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
+                            </select>
+                        </div>
+
+                        @if(auth()->user()->hasRole('Admin') && !empty($staffUsers) && $staffUsers->isNotEmpty())
+                            <div class="md:col-span-3">
+                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhân viên phụ trách</label>
+                                <select name="user_id" id="modal_filter_user_id" class="form-select rounded-lg text-xs w-full">
+                                    <option value="">-- Tất cả nhân viên --</option>
+                                    @foreach($staffUsers as $u)
+                                        <option value="{{ $u->id }}" {{ $filterUserId == $u->id ? 'selected' : '' }}>
+                                            {{ $u->user_code ? '[' . $u->user_code . '] ' : '' }}{{ $u->name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
-                {{-- 3. Lọc Theo Nhân Viên Phụ Trách (Chỉ dành cho Admin) --}}
-                @if(auth()->user()->hasRole('Admin') && !empty($staffUsers) && $staffUsers->isNotEmpty())
-                    <div>
-                        <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                            Nhân viên phụ trách
-                        </label>
-                        <select name="user_id" id="modal_filter_user_id" class="form-select rounded-xl text-sm font-medium border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                            <option value="">-- Tất cả nhân viên --</option>
-                            @foreach($staffUsers as $u)
-                                <option value="{{ $u->id }}" {{ $filterUserId == $u->id ? 'selected' : '' }}>
-                                    {{ $u->user_code ? '[' . $u->user_code . '] ' : '' }}{{ $u->name }}
-                                </option>
-                            @endforeach
-                        </select>
+                {{-- 3. Duyệt, Vật tư & Giá trị --}}
+                <div class="space-y-3">
+                    <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                        <iconify-icon icon="lucide:clipboard-check" class="text-sm"></iconify-icon>
+                        <span>3. Duyệt, Mã đơn, Vật tư &amp; Giá trị</span>
                     </div>
-                @endif
-
-                {{-- 4. Lọc theo Loại đơn --}}
-                <div>
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                        Loại đơn hàng
-                    </label>
-                    <select name="order_type" id="modal_filter_order_type" class="form-select rounded-xl text-sm font-medium border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                        <option value="">-- Tất cả loại đơn --</option>
-                        <option value="acrylic" {{ $orderTypeFilter === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
-                        <option value="lic" {{ $orderTypeFilter === 'lic' ? 'selected' : '' }}>Gia công lic</option>
-                        <option value="glass" {{ $orderTypeFilter === 'glass' ? 'selected' : '' }}>Cánh Kính</option>
-                        <option value="min_late" {{ $orderTypeFilter === 'min_late' ? 'selected' : '' }}>Min-Late</option>
-                        <option value="Flywood" {{ $orderTypeFilter === 'Flywood' ? 'selected' : '' }}>Flywood</option>
-                        <option value="additional" {{ $orderTypeFilter === 'additional' ? 'selected' : '' }}>Đơn bổ sung (BS)</option>
-                        <option value="warranty" {{ $orderTypeFilter === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
-                        <option value="rework" {{ $orderTypeFilter === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
-                    </select>
-                </div>
-
-                {{-- 5. Tìm kiếm Khách hàng --}}
-                <div>
-                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                        Tìm kiếm khách hàng
-                    </label>
-                    <div class="relative">
-                        <input type="text" name="search" id="modal_filter_search" value="{{ $search }}" placeholder="Nhập tên, mã khách hàng hoặc số điện thoại..."
-                            class="form-control rounded-xl text-sm border-neutral-300 bg-neutral-50 focus:bg-white w-full pl-9">
-                        <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tiến trình xét duyệt</label>
+                            <select name="filter_approval" class="form-select rounded-lg text-xs">
+                                <option value="">-- Tất cả --</option>
+                                <option value="none" {{ ($reportFilters['filter_approval'] ?? '') === 'none' ? 'selected' : '' }}>Chưa duyệt (0/2)</option>
+                                <option value="accountant_only" {{ ($reportFilters['filter_approval'] ?? '') === 'accountant_only' ? 'selected' : '' }}>Kế toán đã duyệt (1/2)</option>
+                                <option value="both" {{ ($reportFilters['filter_approval'] ?? '') === 'both' ? 'selected' : '' }}>Đã duyệt đủ (2/2)</option>
+                                <option value="rejected" {{ ($reportFilters['filter_approval'] ?? '') === 'rejected' ? 'selected' : '' }}>Đang yêu cầu sửa</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Mã đơn hàng</label>
+                            <input type="text" name="filter_order_code" value="{{ $reportFilters['filter_order_code'] ?? '' }}"
+                                placeholder="VD: 26.6474, 6404..." class="form-control rounded-lg text-xs">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Mã vật tư / Tên ván</label>
+                            <input type="text" name="filter_supply_code" value="{{ $reportFilters['filter_supply_code'] ?? '' }}"
+                                placeholder="VD: GV113, ML, Kính..." class="form-control rounded-lg text-xs">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tổng tiền từ (VNĐ)</label>
+                            <input type="number" min="0" step="1000" name="filter_min_amount" value="{{ $reportFilters['filter_min_amount'] ?? '' }}"
+                                placeholder="VD: 1000000" class="form-control rounded-lg text-xs">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tổng tiền đến (VNĐ)</label>
+                            <input type="number" min="0" step="1000" name="filter_max_amount" value="{{ $reportFilters['filter_max_amount'] ?? '' }}"
+                                placeholder="VD: 20000000" class="form-control rounded-lg text-xs">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tìm kiếm KH nhanh</label>
+                            <input type="text" name="search" id="modal_filter_search" value="{{ $search }}"
+                                placeholder="Tên, mã KH hoặc SĐT..." class="form-control rounded-lg text-xs">
+                        </div>
                     </div>
                 </div>
 
             </div>
 
-            <div class="px-6 py-4 border-t border-neutral-200 flex justify-end gap-3 bg-neutral-50 rounded-b-xl">
-                <button type="button" onclick="closeModal('revenue-filter-modal')" class="btn btn-neutral px-4 py-2 rounded-lg text-sm">Hủy</button>
-                <button type="submit" class="btn btn-primary px-5 py-2 rounded-lg text-sm font-semibold shadow-sm">
-                    Áp Dụng
+            <div class="px-6 py-3.5 border-t border-neutral-200 flex items-center justify-between gap-3 bg-neutral-50 rounded-b-xl">
+                <button type="button" onclick="resetRevenueFilterForm()" class="btn btn-neutral-outline text-xs px-3 py-2 rounded-lg text-neutral-600 hover:bg-neutral-100">
+                    Xóa bộ lọc
                 </button>
+                <div class="flex items-center gap-2.5">
+                    <button type="button" onclick="closeModal('revenue-filter-modal')" class="btn btn-neutral px-4 py-2 rounded-lg text-xs font-semibold">Hủy</button>
+                    <button type="submit" class="btn btn-primary px-5 py-2 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5">
+                        <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                        Áp Dụng
+                    </button>
+                </div>
             </div>
         </form>
     </x-modal>
 
     <script>
+        function resetRevenueFilterForm() {
+            const form = document.getElementById('revenue-filter-form');
+            if (!form) return;
+            form.querySelectorAll('input:not([type="hidden"]):not([type="radio"]), select').forEach(el => {
+                if (el.tomselect) {
+                    el.tomselect.clear();
+                } else if (el.id !== 'modal_filter_date' && el.id !== 'modal_filter_from_date' && el.id !== 'modal_filter_to_date' && el.id !== 'modal_filter_month' && el.id !== 'modal_filter_year') {
+                    el.value = '';
+                }
+            });
+            selectFilterViewMode('day');
+            const dateInput = document.getElementById('modal_filter_date');
+            if (dateInput) dateInput.value = '{{ $todayDate }}';
+        }
+
         let currentTrackingBlock = 'all';
 
         function switchReportTab(tabName) {
@@ -1403,8 +1480,19 @@
             return true;
         }
         document.addEventListener('DOMContentLoaded', function () {
-            // Khởi tạo TomSelect cho chọn NVKD trong modal bộ lọc
+            // Khởi tạo TomSelect cho chọn Khách hàng & NVKD trong modal bộ lọc
             if (typeof TomSelect !== 'undefined') {
+                const custFilterEl = document.getElementById('modal_filter_customer_id');
+                if (custFilterEl && !custFilterEl.tomselect) {
+                    new TomSelect(custFilterEl, {
+                        placeholder: '-- Tất cả khách hàng --',
+                        allowEmptyOption: true,
+                        maxOptions: 500,
+                        dropdownParent: 'body',
+                        plugins: ['clear_button'],
+                        searchField: ['text', 'value']
+                    });
+                }
                 const userFilterEl = document.getElementById('modal_filter_user_id');
                 if (userFilterEl && !userFilterEl.tomselect) {
                     new TomSelect(userFilterEl, {
