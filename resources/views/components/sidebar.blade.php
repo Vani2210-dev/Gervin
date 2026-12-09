@@ -45,6 +45,33 @@
                 </a>
             </li>
 
+            {{-- Nhóm Báo cáo (gộp 3 mục ít dùng) --}}
+            @if(auth()->check() && (auth()->user()->can('view revenue report') || auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin')))
+            <li class="dropdown {{ request()->routeIs('reports.revenue*', 'orders.sequence*', 'orders.production-plan*') ? 'dropdown-open active-page' : '' }}">
+                <a href="javascript:void(0)">
+                    <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon"></iconify-icon>
+                    <span>Báo cáo</span>
+                </a>
+                <ul class="sidebar-submenu">
+                    @if(auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin') || auth()->user()->can('view order'))
+                    <li class="{{ request()->routeIs('reports.revenue*') ? 'active-page' : '' }}">
+                        <a href="{{ route('reports.revenue') }}"><i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Báo cáo doanh thu</a>
+                    </li>
+                    @endif
+                    @can('view sequence')
+                    <li class="{{ request()->routeIs('orders.sequence*') ? 'active-page' : '' }}">
+                        <a href="{{ route('orders.sequence') }}"><i class="ri-circle-fill circle-icon text-amber-500 w-auto"></i> Sắp xếp đơn hàng</a>
+                    </li>
+                    @endcan
+                    @if(auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
+                    <li class="{{ request()->routeIs('orders.production-plan*') ? 'active-page' : '' }}">
+                        <a href="{{ route('orders.production-plan') }}"><i class="ri-circle-fill circle-icon text-purple-600 w-auto"></i> Kế hoạch sản xuất</a>
+                    </li>
+                    @endif
+                </ul>
+            </li>
+            @endif
+
 
             {{-- Nhóm Nghiệp vụ & Đơn hàng --}}
             @if(auth()->check() && (auth()->user()->can('view customer') || auth()->user()->can('view order') || auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin')))
@@ -84,37 +111,9 @@
             </li>
             @endcan
 
-            @if(auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin') || auth()->user()->can('view order'))
-            <li>
-                <a href="{{ route('reports.revenue') }}">
-                    <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon"></iconify-icon>
-                    <span>Báo cáo doanh thu</span>
-                </a>
-            </li>
-            @endif
-
             {{-- Nhóm Sản xuất & Vận hành --}}
             @if(auth()->user()->can('view sequence') || auth()->user()->can('view pressing') || auth()->user()->can('view cnc') || auth()->user()->can('view edge banding') || auth()->user()->can('view finishing') || auth()->user()->can('view qc') || auth()->user()->can('view packing') || auth()->user()->can('view dispatch') || auth()->user()->can('view delivery') || auth()->user()->can('view qr device') || auth()->user()->hasRole('Admin'))
             <li class="sidebar-menu-group-title">Sản xuất & Vận hành</li>
-            @endif
-
-
-            @can('view sequence')
-            <li>
-                <a href="{{ route('orders.sequence') }}">
-                    <iconify-icon icon="lucide:arrow-up-down" class="menu-icon"></iconify-icon>
-                    <span>Sắp xếp đơn hàng</span>
-                </a>
-            </li>
-            @endcan
-
-            @if(auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
-            <li class="{{ request()->routeIs('orders.production-plan*') ? 'active-page' : '' }}">
-                <a href="{{ route('orders.production-plan') }}">
-                    <iconify-icon icon="lucide:list-ordered" class="menu-icon"></iconify-icon>
-                    <span>Kế hoạch sản xuất</span>
-                </a>
-            </li>
             @endif
 
             @can('view pressing')
