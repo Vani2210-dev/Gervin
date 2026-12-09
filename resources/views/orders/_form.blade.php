@@ -3058,6 +3058,34 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    function recalcPastedRow(row) {
+        if (!row) return;
+        if (row.classList.contains('payment-detail-row')) {
+            if (typeof calculatePaymentDetailRowTotal === 'function') {
+                try { calculatePaymentDetailRowTotal(row); } catch(err) {}
+            }
+            return;
+        }
+        const supplyRow = row.closest('.order-supply-row');
+        const supplyType = supplyRow ? (supplyRow.dataset.supplyType || 'acrylic') : 'acrylic';
+        if (supplyType === 'glass') {
+            if (typeof calculateGlassTotalPrice === 'function') {
+                try { calculateGlassTotalPrice(row); } catch(err) {}
+            }
+        } else if (supplyType === 'min_late') {
+            if (typeof calculateMinLateRowStats === 'function') {
+                try { calculateMinLateRowStats(row); } catch(err) {}
+            }
+            if (typeof calculateMinLateTotalPrice === 'function') {
+                try { calculateMinLateTotalPrice(row); } catch(err) {}
+            }
+        } else {
+            if (typeof calculateTotalPrice === 'function') {
+                try { calculateTotalPrice(row); } catch(err) {}
+            }
+        }
+    }
+
     // Hàm dùng chung xử lý dán văn bản/bảng TSV vào ô bảng vật tư (hỗ trợ cả INPUT, TEXTAREA và SELECT như Nẹp Cao/Rộng)
     window.applyExcelPasteText = function(startInput, rawPastedText, event = null) {
         const extSelectedCells = typeof window.getExcelSelectedCells === 'function' ? window.getExcelSelectedCells() : [];
@@ -3109,9 +3137,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     const tr = cell.closest('tr');
                     if (tr) {
-                        if (typeof calculateMinLateRowStats === 'function') calculateMinLateRowStats(tr);
-                        if (typeof calculateTotalPrice === 'function') calculateTotalPrice(tr);
-                        if (typeof calculateGlassTotalPrice === 'function') calculateGlassTotalPrice(tr);
+                        recalcPastedRow(tr);
                     }
                 });
 
@@ -3235,24 +3261,8 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
-        // Kích hoạt tính toán công thức cho toàn bộ các dòng vừa dán
-        modifiedRows.forEach(row => {
-            if (typeof calculateTotalPrice === 'function') {
-                try { calculateTotalPrice(row); } catch(err) {}
-            }
-            if (typeof calculateGlassTotalPrice === 'function') {
-                try { calculateGlassTotalPrice(row); } catch(err) {}
-            }
-            if (typeof calculateMinLateRowStats === 'function') {
-                try { calculateMinLateRowStats(row); } catch(err) {}
-            }
-            if (typeof calculateMinLateTotalPrice === 'function') {
-                try { calculateMinLateTotalPrice(row); } catch(err) {}
-            }
-            if (typeof calculatePaymentDetailRowTotal === 'function' && row.classList.contains('payment-detail-row')) {
-                try { calculatePaymentDetailRowTotal(row); } catch(err) {}
-            }
-        });
+        // Kích hoạt tính toán công thức đúng theo loại vật tư của từng dòng vừa dán
+        modifiedRows.forEach(row => recalcPastedRow(row));
 
         // Cập nhật lại số thứ tự dòng và tổng hợp đơn hàng
         if (typeof updateAcrylicRowIndexes === 'function') updateAcrylicRowIndexes();
