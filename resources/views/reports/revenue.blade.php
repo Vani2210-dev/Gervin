@@ -197,8 +197,22 @@
     <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
         <button type="button" onclick="filterTrackingBucket('lic_main')" class="text-left card border border-neutral-200 hover:border-primary-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
             <div class="text-[10px] font-bold uppercase text-neutral-500">1. Doanh số LIC (Chính + BS)</div>
-            <div class="text-sm font-extrabold text-indigo-700 mt-0.5">{{ number_format($tSum['lic'], 0, ',', '.') }} đ</div>
-            <div class="text-[10px] text-neutral-500 mt-0.5">{{ number_format($tSum['lic_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['lic_area'], 2, ',', '.') }} m²</div>
+            <div class="mt-1 space-y-0.5">
+                <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-[10px] font-semibold text-neutral-500">Tổng cộng:</span>
+                    <span class="text-sm font-extrabold text-indigo-700">{{ number_format($tSum['lic'], 0, ',', '.') }} đ</span>
+                </div>
+                <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-[10px] font-semibold text-purple-700">Trừ KH đặc biệt:</span>
+                    <span class="text-xs font-extrabold text-purple-800">{{ number_format($tSum['lic_excl_special'], 0, ',', '.') }} đ</span>
+                </div>
+            </div>
+            <div class="text-[10px] text-neutral-500 mt-1 pt-1 border-t border-neutral-100 flex items-center justify-between">
+                <span>{{ number_format($tSum['lic_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['lic_area'], 2, ',', '.') }} m²</span>
+                @if($tSum['lic_special'] > 0)
+                    <span class="text-purple-600 font-semibold">(-{{ number_format($tSum['lic_special'], 0, ',', '.') }} đ ĐB)</span>
+                @endif
+            </div>
         </button>
 
         <button type="button" onclick="filterTrackingBucket('glass_main')" class="text-left card border border-neutral-200 hover:border-cyan-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
@@ -343,7 +357,14 @@
                                 <td class="text-center">—</td>
                                 <td class="pl-2 font-black uppercase">TỔNG CỘNG</td>
                                 <td class="text-center">{{ count($licBlock['rows']) }}</td>
-                                <td class="text-right">{{ $licBlock['totals']['lic_main'] > 0 ? number_format($licBlock['totals']['lic_main'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">
+                                    <div>{{ $licBlock['totals']['lic_main'] > 0 ? number_format($licBlock['totals']['lic_main'], 0, ',', '.') : '-' }}</div>
+                                    @if(($licBlock['totals']['lic_main_special'] ?? 0) > 0)
+                                        <div class="text-[9.5px] font-bold text-purple-800 whitespace-nowrap">
+                                            Trừ ĐB: {{ number_format($licBlock['totals']['lic_main_excl_special'], 0, ',', '.') }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td class="text-right">{{ $licBlock['totals']['sheets'] > 0 ? number_format($licBlock['totals']['sheets'], 2, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['area'] > 0 ? number_format($licBlock['totals']['area'], 3, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['lic_flywood'] > 0 ? number_format($licBlock['totals']['lic_flywood'], 0, ',', '.') : '-' }}</td>
@@ -361,11 +382,16 @@
                                     <td class="text-center">{{ $r['order_date'] }}</td>
                                     <td class="text-center font-bold">{{ $r['customer_code'] }}</td>
                                     <td class="text-left">
-                                        @if($r['customer_id'])
-                                            <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
-                                        @else
-                                            <span class="font-semibold">{{ $r['customer_name'] }}</span>
-                                        @endif
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            @if($r['customer_id'])
+                                                <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
+                                            @else
+                                                <span class="font-semibold">{{ $r['customer_name'] }}</span>
+                                            @endif
+                                            @if(!empty($r['is_special']))
+                                                <span class="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded bg-purple-100 text-purple-800 border border-purple-300">Đặc biệt</span>
+                                            @endif
+                                        </div>
                                         @if(!empty($r['project_name']) && $r['project_name'] !== $r['customer_name'])
                                             <div class="text-[10px] text-neutral-500">{{ $r['project_name'] }}</div>
                                         @endif
@@ -814,6 +840,7 @@
         <form method="GET" action="{{ route('reports.revenue.export') }}" target="_blank" onsubmit="return validateExportForm(event)">
             @if($filterUserId)<input type="hidden" name="user_id" value="{{ $filterUserId }}">@endif
             @if($search)<input type="hidden" name="search" value="{{ $search }}">@endif
+            @if($orderTypeFilter)<input type="hidden" name="order_type" value="{{ $orderTypeFilter }}">@endif
 
             <div class="p-6 space-y-4">
                 <div class="space-y-3">
@@ -911,10 +938,10 @@
                     </label>
                 </div>
 
-                @if($filterUserId || $search)
+                @if($filterUserId || $search || $orderTypeFilter)
                     <div class="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs text-neutral-600 flex items-center gap-2">
                         <iconify-icon icon="solar:info-circle-bold-duotone" class="text-primary-600 text-base shrink-0"></iconify-icon>
-                        <span>Đang áp dụng bộ lọc hiện tại: @if($filterUserId)<strong>1 Nhân viên</strong>@endif @if($search)<strong>Từ khóa: "{{ $search }}"</strong>@endif</span>
+                        <span>Đang áp dụng bộ lọc hiện tại: @if($filterUserId)<strong>1 Nhân viên</strong>@endif @if($orderTypeFilter)<strong>Loại đơn: {{ $orderTypeFilter }}</strong>@endif @if($search)<strong>Từ khóa: "{{ $search }}"</strong>@endif</span>
                     </div>
                 @endif
             </div>
@@ -1060,7 +1087,25 @@
                     </div>
                 @endif
 
-                {{-- 4. Tìm kiếm Khách hàng --}}
+                {{-- 4. Lọc theo Loại đơn --}}
+                <div>
+                    <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                        Loại đơn hàng
+                    </label>
+                    <select name="order_type" id="modal_filter_order_type" class="form-select rounded-xl text-sm font-medium border-neutral-300 bg-neutral-50 focus:bg-white w-full">
+                        <option value="">-- Tất cả loại đơn --</option>
+                        <option value="acrylic" {{ $orderTypeFilter === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
+                        <option value="lic" {{ $orderTypeFilter === 'lic' ? 'selected' : '' }}>Gia công lic</option>
+                        <option value="glass" {{ $orderTypeFilter === 'glass' ? 'selected' : '' }}>Cánh Kính</option>
+                        <option value="min_late" {{ $orderTypeFilter === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                        <option value="Flywood" {{ $orderTypeFilter === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                        <option value="additional" {{ $orderTypeFilter === 'additional' ? 'selected' : '' }}>Đơn bổ sung (BS)</option>
+                        <option value="warranty" {{ $orderTypeFilter === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
+                        <option value="rework" {{ $orderTypeFilter === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                    </select>
+                </div>
+
+                {{-- 5. Tìm kiếm Khách hàng --}}
                 <div>
                     <label class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
                         Tìm kiếm khách hàng

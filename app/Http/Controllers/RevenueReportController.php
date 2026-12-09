@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\CustomerPayment;
+use App\Models\MarketGroup;
 use App\Models\Order;
 use App\Models\RevenueTarget;
 use App\Models\User;
@@ -143,23 +144,26 @@ class RevenueReportController extends Controller
                 });
             }
             $staffUsers = User::orderBy('name')->get(['id', 'name', 'user_code']);
+            $marketGroups = MarketGroup::orderBy('name')->get(['id', 'name']);
         } else {
             if ($currentUser) {
                 $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
                 $customerQuery->whereIn('market_group_id', $userMarketGroupIds);
+                $marketGroups = MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get(['id', 'name']);
+            } else {
+                $marketGroups = collect();
             }
             $staffUsers = collect();
         }
 
-        // Tìm kiếm khách hàng theo tên hoặc mã
-        $search = $request->input('search');
-        if (!empty($search)) {
-            $customerQuery->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('customer_code', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
-            });
-        }
+        // Danh sách khách hàng cho dropdown bộ lọc chi tiết (trước khi lọc theo KH / từ khóa)
+        $filterCustomers = (clone $customerQuery)->get(['id', 'customer_code', 'name']);
+
+        // Tìm kiếm khách hàng & Bộ lọc chi tiết giống trang Đơn hàng
+        $reportFilters = $this->extractReportFilters($request);
+        $search = $reportFilters['search'];
+        $orderTypeFilter = $reportFilters['order_type'];
+        $this->applyCustomerReportFilters($customerQuery, $reportFilters);
 
         $customers = $customerQuery->get();
         $customerIds = $customers->pluck('id')->toArray();
@@ -175,7 +179,12 @@ class RevenueReportController extends Controller
             ->whereNotNhapKho()
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '>=', $startOfMonth)
-            ->get(['id', 'customer_id', 'total_amount', 'type', 'relation_type', 'board_return_status', 'order_date']);
+            ->get([
+                'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
+                'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
+                'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
+                'additional_discount_percent', 'additional_discount_amount', 'status'
+            ]);
 
         $monthPayments = CustomerPayment::whereIn('customer_id', $customerIds)
             ->whereDate('payment_date', '>=', $startOfMonth)
@@ -202,6 +211,11 @@ class RevenueReportController extends Controller
             $periodOrders = $monthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() === $selectedDate);
             $periodPayments = $monthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() === $selectedDate);
         }
+
+        if ($reportFilters['filter_supply_code'] !== '') {
+            $periodOrders->loadMissing('supplies');
+        }
+        $hasOrderFilters = $this->hasActiveOrderFilters($reportFilters);
 
         // 5. Thống kê chi tiết từng dòng Khách hàng cho Bảng
         $tableRows = [];
@@ -268,17 +282,21 @@ class RevenueReportController extends Controller
                 }
             }
 
+            $cRevOrders = $hasOrderFilters
+                ? $cPeriodOrders->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))
+                : $cPeriodOrders;
+
             // Phân loại doanh số Acrylic & Số đơn bảo hành (Không tính đơn bảo hành và đơn bổ sung đã trả ván/không nợ)
-            $cAcrylicMain = (float) $cPeriodOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            $cAcrylicWarranty = (int) $cPeriodOrders->where('relation_type', 'warranty')->count();
+            $cAcrylicMain = (float) $cRevOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cAcrylicWarranty = (int) $cRevOrders->where('relation_type', 'warranty')->count();
             
             // Cánh kính & Min Late (Không tính đơn bảo hành và đơn bổ sung đã trả ván/không nợ)
-            $cGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            $cMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cGlass = (float) $cRevOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cMinLate = (float) $cRevOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
             
             // Thương mại & Flywood
             $cLaminateCommercial = 0;
-            $cFlywoodCommercial = (float) $cPeriodOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cFlywoodCommercial = (float) $cRevOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
 
             // Tiền về
             $cPaidInDay = (float) $cPeriodPayments->sum('amount');
@@ -353,9 +371,12 @@ class RevenueReportController extends Controller
 
         // Bổ sung số liệu Theo Dõi Đơn Hàng chuẩn Excel SO THEO DOI DON HANG
         $trackingOrders = $periodOrders;
-        if (!$canViewAll || !empty($filterUserId) || !empty($search)) {
+        if (!$canViewAll || !empty($filterUserId) || $this->hasActiveCustomerFilters($reportFilters)) {
             $allowedCustomerIds = $customers->pluck('id')->all();
             $trackingOrders = $periodOrders->filter(fn($o) => in_array($o->customer_id, $allowedCustomerIds))->values();
+        }
+        if ($hasOrderFilters) {
+            $trackingOrders = $trackingOrders->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))->values();
         }
         $trackingOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
 
@@ -421,13 +442,16 @@ class RevenueReportController extends Controller
         $displayDebtVsPolicy = array_sum(array_column($displayRows, 'debt_vs_policy'));
 
         // 7. Các chỉ số Khối KPI
+        $kpiOrders = $hasOrderFilters
+            ? $periodOrders->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))
+            : $periodOrders;
         $dayTotalRevenue = $totalAcrylicMain + $totalGlass + $totalMinLate + $totalLaminateCommercial + $totalFlywoodCommercial;
         $compareTarget = ($viewMode === 'day') ? $targetDay : $targetMonth;
         $dayDiff = $dayTotalRevenue - $compareTarget;
         $dayPercent = $compareTarget > 0 ? ($dayTotalRevenue / $compareTarget) * 100 : 0;
-        $dayOrdersCount = $periodOrders->count();
-        $dayCustomersCount = $periodOrders->pluck('customer_id')->unique()->filter()->count();
-        $dayOrdersMoreThan2Count = $periodOrders->groupBy('customer_id')->filter(fn($g) => $g->count() >= 2)->count();
+        $dayOrdersCount = $kpiOrders->count();
+        $dayCustomersCount = $kpiOrders->pluck('customer_id')->unique()->filter()->count();
+        $dayOrdersMoreThan2Count = $kpiOrders->groupBy('customer_id')->filter(fn($g) => $g->count() >= 2)->count();
 
         // Danh sách nhân viên
         $staffUsers = User::whereDoesntHave('roles', function ($q) {
@@ -450,7 +474,11 @@ class RevenueReportController extends Controller
         if ($viewMode === 'month' || $viewMode === 'range') $activeFilterCount++;
         if ($segment !== 'all') $activeFilterCount++;
         if (!empty($filterUserId)) $activeFilterCount++;
-        if (!empty($search)) $activeFilterCount++;
+        foreach (['search', 'filter_customer_id', 'filter_market_group_id', 'filter_is_special', 'filter_status', 'order_type', 'filter_relation_type', 'filter_approval', 'filter_order_code', 'filter_supply_code', 'filter_min_amount', 'filter_max_amount'] as $fk) {
+            if (($reportFilters[$fk] ?? '') !== '') {
+                $activeFilterCount++;
+            }
+        }
         if ($viewMode === 'day' && $request->has('date') && $selectedDate !== $todayDate) $activeFilterCount++;
 
         // Nhân viên phụ trách được chọn (chỉ khi Admin chủ động lọc theo một nhân viên cụ thể)
@@ -482,7 +510,8 @@ class RevenueReportController extends Controller
             'displayAcrylicMain', 'displayAcrylicWarranty',
             'displayGlass', 'displayMinLate', 'displayPaidInDay', 'displayEndDayDebt',
             'displayDebtVsPolicy', 'debtVsPolicyPercent', 'displayLaminateCommercial', 'displayFlywoodCommercial',
-            'staffUsers', 'filterUserId', 'selectedStaffUser', 'search',
+            'staffUsers', 'filterUserId', 'selectedStaffUser', 'search', 'orderTypeFilter',
+            'filterCustomers', 'marketGroups', 'reportFilters',
             'dateMode', 'dateVal', 'activeTab', 'trackingReport'
         ));
     }
@@ -576,14 +605,9 @@ class RevenueReportController extends Controller
             }
         }
 
-        $search = $request->input('search');
-        if (!empty($search)) {
-            $customerQuery->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('customer_code', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
-            });
-        }
+        $exportFilters = $this->extractReportFilters($request);
+        $search = $exportFilters['search'];
+        $this->applyCustomerReportFilters($customerQuery, $exportFilters);
 
         $customers = $customerQuery->get();
         $customerIds = $customers->pluck('id')->toArray();
@@ -598,7 +622,12 @@ class RevenueReportController extends Controller
             ->whereNotNhapKho()
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '>=', $startOfMonth)
-            ->get(['id', 'customer_id', 'total_amount', 'type', 'relation_type', 'board_return_status', 'order_date']);
+            ->get([
+                'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
+                'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
+                'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
+                'additional_discount_percent', 'additional_discount_amount', 'status'
+            ]);
 
         $monthPayments = CustomerPayment::whereIn('customer_id', $customerIds)
             ->whereDate('payment_date', '>=', $startOfMonth)
@@ -1282,11 +1311,19 @@ class RevenueReportController extends Controller
         $sheet->freezePane('E7');
 
         // Sheet 2: Theo dõi ĐH chuẩn file SO THEO DOI DON HANG
+        if ($exportFilters['filter_supply_code'] !== '') {
+            $monthOrders->loadMissing('supplies');
+        }
+        $hasExportOrderFilters = $this->hasActiveOrderFilters($exportFilters);
         $exportStartStr = $dates[0]->toDateString();
         $exportEndStr = end($dates)->toDateString();
-        $trackingExportOrders = $monthOrders->filter(function ($o) use ($exportStartStr, $exportEndStr) {
+        $trackingExportOrders = $monthOrders->filter(function ($o) use ($exportStartStr, $exportEndStr, $exportFilters, $hasExportOrderFilters) {
             $d = Carbon::parse($o->order_date)->toDateString();
-            return $d >= $exportStartStr && $d <= $exportEndStr && $o->board_return_status !== 'returned' && !$o->isNhapKho();
+            return $d >= $exportStartStr
+                && $d <= $exportEndStr
+                && $o->board_return_status !== 'returned'
+                && !$o->isNhapKho()
+                && (!$hasExportOrderFilters || $this->matchesReportOrderFilters($o, $exportFilters));
         })->values();
         $trackingExportOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
         $trackingPeriodLabel = $exportType === 'month'
@@ -1466,13 +1503,200 @@ class RevenueReportController extends Controller
         }
 
         return [
-            'is_supplementary' => $isSupplementary,
-            'group'            => $isGlass ? 'glass' : 'lic',
-            'bucket'           => $bucket,
-            'amount'           => (float) ($order->total_amount ?? 0),
-            'sheets'           => (float) $order->total_sheets,
-            'area'             => (float) $order->total_area,
+            'is_supplementary'    => $isSupplementary,
+            'group'               => $isGlass ? 'glass' : 'lic',
+            'bucket'              => $bucket,
+            'is_special_customer' => (bool) ($order->customer?->is_special ?? false),
+            'amount'              => (float) ($order->total_amount ?? 0),
+            'sheets'              => (float) $order->total_sheets,
+            'area'                => (float) $order->total_area,
         ];
+    }
+
+    private function extractReportFilters(Request $request): array
+    {
+        return [
+            'search'                 => trim((string) $request->input('search', '')),
+            'filter_customer_id'     => trim((string) $request->input('filter_customer_id', '')),
+            'filter_market_group_id' => trim((string) $request->input('filter_market_group_id', '')),
+            'filter_is_special'      => trim((string) $request->input('filter_is_special', '')),
+            'filter_status'          => trim((string) $request->input('filter_status', '')),
+            'order_type'             => trim((string) $request->input('order_type', $request->input('filter_type', ''))),
+            'filter_relation_type'   => trim((string) $request->input('filter_relation_type', '')),
+            'filter_approval'        => trim((string) $request->input('filter_approval', '')),
+            'filter_order_code'      => trim((string) $request->input('filter_order_code', '')),
+            'filter_supply_code'     => trim((string) $request->input('filter_supply_code', '')),
+            'filter_min_amount'      => trim((string) $request->input('filter_min_amount', '')),
+            'filter_max_amount'      => trim((string) $request->input('filter_max_amount', '')),
+        ];
+    }
+
+    private function hasActiveCustomerFilters(array $filters): bool
+    {
+        return $filters['search'] !== ''
+            || $filters['filter_customer_id'] !== ''
+            || $filters['filter_market_group_id'] !== ''
+            || $filters['filter_is_special'] !== '';
+    }
+
+    private function hasActiveOrderFilters(array $filters): bool
+    {
+        return $filters['filter_status'] !== ''
+            || $filters['order_type'] !== ''
+            || $filters['filter_relation_type'] !== ''
+            || $filters['filter_approval'] !== ''
+            || $filters['filter_order_code'] !== ''
+            || $filters['filter_supply_code'] !== ''
+            || $filters['filter_min_amount'] !== ''
+            || $filters['filter_max_amount'] !== '';
+    }
+
+    private function applyCustomerReportFilters($customerQuery, array $filters): void
+    {
+        if ($filters['search'] !== '') {
+            $search = $filters['search'];
+            $customerQuery->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('customer_code', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+        if ($filters['filter_customer_id'] !== '') {
+            $customerQuery->where('id', $filters['filter_customer_id']);
+        }
+        if ($filters['filter_market_group_id'] !== '') {
+            $customerQuery->where('market_group_id', $filters['filter_market_group_id']);
+        }
+        if ($filters['filter_is_special'] === '1') {
+            $customerQuery->where('is_special', true);
+        } elseif ($filters['filter_is_special'] === '0') {
+            $customerQuery->where(function ($q) {
+                $q->where('is_special', false)->orWhereNull('is_special');
+            });
+        }
+    }
+
+    /**
+     * Kiểm tra đơn hàng có khớp bộ lọc chi tiết (giống Lọc đơn hàng) ở trang Báo cáo Doanh thu hay không
+     */
+    private function matchesReportOrderFilters(Order $order, array $filters): bool
+    {
+        if (!$this->matchesOrderTypeFilter($order, $filters['order_type'] ?? '')) {
+            return false;
+        }
+
+        if (($filters['filter_status'] ?? '') !== '') {
+            $fs = $filters['filter_status'];
+            if ($fs === 'edit_requested') {
+                if (trim((string) ($order->edit_reason ?? '')) === '') {
+                    return false;
+                }
+            } elseif ($order->status !== $fs) {
+                return false;
+            }
+        }
+
+        if (($filters['filter_relation_type'] ?? '') !== '') {
+            $rel = $filters['filter_relation_type'];
+            $code = trim((string) ($order->order_code ?? ''));
+            $isBsCode = ($code !== '' && preg_match('/-\d+$/', $code) === 1);
+            if ($rel === 'main') {
+                if (!empty($order->relation_type) || !empty($order->parent_id) || $isBsCode) {
+                    return false;
+                }
+            } elseif ($rel === 'additional') {
+                if ($order->relation_type !== 'additional' && empty($order->parent_id) && !$isBsCode) {
+                    return false;
+                }
+            } elseif (in_array($rel, ['rework', 'warranty'], true)) {
+                if ($order->relation_type !== $rel) {
+                    return false;
+                }
+            }
+        }
+
+        if (($filters['filter_approval'] ?? '') !== '') {
+            $app = $filters['filter_approval'];
+            if ($app === 'none' && (!empty($order->accountant_approved_by) || !empty($order->technical_approved_by))) {
+                return false;
+            }
+            if ($app === 'accountant_only' && (empty($order->accountant_approved_by) || !empty($order->technical_approved_by))) {
+                return false;
+            }
+            if ($app === 'both' && (empty($order->accountant_approved_by) || empty($order->technical_approved_by))) {
+                return false;
+            }
+            if ($app === 'rejected' && trim((string) ($order->edit_reason ?? '')) === '') {
+                return false;
+            }
+        }
+
+        if (($filters['filter_order_code'] ?? '') !== '') {
+            $oc = mb_strtolower(trim((string) $filters['filter_order_code']));
+            $actualCode = mb_strtolower(trim((string) ($order->order_code ?: ('#' . $order->id))));
+            if (!str_contains($actualCode, $oc)) {
+                return false;
+            }
+        }
+
+        if (($filters['filter_supply_code'] ?? '') !== '') {
+            $sc = mb_strtolower(trim((string) $filters['filter_supply_code']));
+            $matchedSupply = false;
+            if ($order->relationLoaded('supplies')) {
+                foreach ($order->supplies as $sup) {
+                    $c = mb_strtolower((string) ($sup->order_supply_code ?? ''));
+                    $n = mb_strtolower((string) ($sup->supply_name ?? ''));
+                    if (str_contains($c, $sc) || str_contains($n, $sc)) {
+                        $matchedSupply = true;
+                        break;
+                    }
+                }
+            }
+            if (!$matchedSupply) {
+                return false;
+            }
+        }
+
+        if (($filters['filter_min_amount'] ?? '') !== '') {
+            $rawMin = preg_replace('/[^\d]/', '', (string) $filters['filter_min_amount']);
+            if ($rawMin !== '' && (float) ($order->total_amount ?? 0) < (float) $rawMin) {
+                return false;
+            }
+        }
+
+        if (($filters['filter_max_amount'] ?? '') !== '') {
+            $rawMax = preg_replace('/[^\d]/', '', (string) $filters['filter_max_amount']);
+            if ($rawMax !== '' && (float) ($order->total_amount ?? 0) > (float) $rawMax) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Kiểm tra đơn hàng có khớp bộ lọc Loại đơn ở trang Báo cáo Doanh thu hay không
+     */
+    private function matchesOrderTypeFilter(Order $order, ?string $orderTypeFilter): bool
+    {
+        $filter = trim((string) $orderTypeFilter);
+        if ($filter === '') {
+            return true;
+        }
+        if ($filter === 'warranty') {
+            return $order->relation_type === 'warranty';
+        }
+        if ($filter === 'rework') {
+            return $order->relation_type === 'rework';
+        }
+        if ($filter === 'additional') {
+            $code = trim((string) ($order->order_code ?? ''));
+            return $order->relation_type === 'additional'
+                || !empty($order->parent_id)
+                || ($code !== '' && preg_match('/-\d+$/', $code) === 1);
+        }
+
+        return strtolower((string) $order->type) === strtolower($filter);
     }
 
     /**
@@ -1490,7 +1714,8 @@ class RevenueReportController extends Controller
         ])->values();
 
         $emptyLicTotals = [
-            'lic_main' => 0.0, 'sheets' => 0.0, 'area' => 0.0,
+            'lic_main' => 0.0, 'lic_main_special' => 0.0, 'lic_main_excl_special' => 0.0,
+            'sheets' => 0.0, 'sheets_special' => 0.0, 'area' => 0.0, 'area_special' => 0.0,
             'lic_flywood' => 0.0, 'lic_late_bm' => 0.0, 'lic_min_late_no_kd' => 0.0,
             'lic_discount_no_kd' => 0.0, 'lic_warranty' => 0.0,
             'lic_may_house_lic' => 0.0, 'lic_may_house_min_late' => 0.0,
@@ -1528,8 +1753,9 @@ class RevenueReportController extends Controller
                 'customer_id'  => $order->customer_id,
                 'customer_code'=> $order->customer?->customer_code ?? '—',
                 'customer_name'=> $order->customer?->name ?? ($order->customer_name ?: 'Khách lẻ'),
+                'is_special'   => $cls['is_special_customer'],
                 'project_name' => $order->customer_name,
-                'order_code'   => $order->order_code ?: ('#' . $order->id),
+                'order_code'   => trim((string) ($order->order_code ?? '')) !== '' ? trim((string) $order->order_code) : ('#' . $order->id),
                 'type'         => $order->type,
                 'relation_type'=> $order->relation_type,
                 'status'       => $order->status,
@@ -1570,12 +1796,18 @@ class RevenueReportController extends Controller
                     'lic_may_house_min_late' => $bucket === 'lic_may_house_min_late' ? $amt : 0.0,
                 ]);
                 $countPanelMetrics = ($bucket === 'lic_main');
+                $isSpecialLic = $countPanelMetrics && $cls['is_special_customer'];
                 if ($cls['is_supplementary']) {
                     $licBsRows[] = $row;
                     $licBsTotals['count']++;
                     if ($countPanelMetrics) {
                         $licBsTotals['sheets'] += $sheets;
                         $licBsTotals['area'] += $area;
+                        if ($isSpecialLic) {
+                            $licBsTotals['lic_main_special'] += $amt;
+                            $licBsTotals['sheets_special'] += $sheets;
+                            $licBsTotals['area_special'] += $area;
+                        }
                     }
                     $licBsTotals[$bucket] += $amt;
                 } else {
@@ -1584,13 +1816,25 @@ class RevenueReportController extends Controller
                     if ($countPanelMetrics) {
                         $licMainTotals['sheets'] += $sheets;
                         $licMainTotals['area'] += $area;
+                        if ($isSpecialLic) {
+                            $licMainTotals['lic_main_special'] += $amt;
+                            $licMainTotals['sheets_special'] += $sheets;
+                            $licMainTotals['area_special'] += $area;
+                        }
                     }
                     $licMainTotals[$bucket] += $amt;
                 }
             }
         }
 
+        $licMainTotals['lic_main_excl_special'] = max(0, $licMainTotals['lic_main'] - $licMainTotals['lic_main_special']);
+        $licBsTotals['lic_main_excl_special'] = max(0, $licBsTotals['lic_main'] - $licBsTotals['lic_main_special']);
+
         $sumLic = $licMainTotals['lic_main'] + $licBsTotals['lic_main'];
+        $sumLicSpecial = $licMainTotals['lic_main_special'] + $licBsTotals['lic_main_special'];
+        $sumLicExclSpecial = max(0, $sumLic - $sumLicSpecial);
+        $sumLicSpecialSheets = $licMainTotals['sheets_special'] + $licBsTotals['sheets_special'];
+        $sumLicSpecialArea = $licMainTotals['area_special'] + $licBsTotals['area_special'];
         $sumGlass = $glassMainTotals['glass_main'] + $glassBsTotals['glass_main'];
         $sumDiscountNoKd = $licMainTotals['lic_discount_no_kd'] + $licBsTotals['lic_discount_no_kd'];
         $sumFlywood = $licMainTotals['lic_flywood'] + $licBsTotals['lic_flywood'];
@@ -1624,9 +1868,13 @@ class RevenueReportController extends Controller
                 'total_revenue'      => $totalRevenue,
                 'debt_revenue'       => $debtTableRevenue,
                 'diff_vs_debt'       => $totalRevenue - $debtTableRevenue,
-                'lic'                => $sumLic,
-                'lic_sheets'         => $licMainTotals['sheets'] + $licBsTotals['sheets'],
-                'lic_area'           => round($licMainTotals['area'] + $licBsTotals['area'], 3),
+                'lic'                       => $sumLic,
+                'lic_special'               => $sumLicSpecial,
+                'lic_excl_special'          => $sumLicExclSpecial,
+                'lic_sheets'                => $licMainTotals['sheets'] + $licBsTotals['sheets'],
+                'lic_area'                  => round($licMainTotals['area'] + $licBsTotals['area'], 3),
+                'lic_excl_special_sheets'   => max(0, ($licMainTotals['sheets'] + $licBsTotals['sheets']) - $sumLicSpecialSheets),
+                'lic_excl_special_area'     => max(0, round(($licMainTotals['area'] + $licBsTotals['area']) - $sumLicSpecialArea, 3)),
                 'glass'              => $sumGlass,
                 'glass_sheets'       => $glassMainTotals['sheets'] + $glassBsTotals['sheets'],
                 'glass_area'         => round($glassMainTotals['area'] + $glassBsTotals['area'], 3),
@@ -1681,6 +1929,11 @@ class RevenueReportController extends Controller
         $sheet->setCellValue('G3', '=M6+N6+AA6+AB6+AI6+AQ6');
         $sheet->setCellValue('H3', 'ĐƠN BẢO HÀNH');
         $sheet->setCellValue('I3', '=L6+Z6+AJ6+AR6');
+
+        $sheet->mergeCells('J2:K2')->setCellValue('J2', 'DOANH SỐ LIC (TRỪ KH ĐẶC BIỆT)');
+        $sheet->setCellValue('L2', $report['summary']['lic_excl_special']);
+        $sheet->mergeCells('J3:K3')->setCellValue('J3', 'DOANH SỐ LIC KH ĐẶC BIỆT');
+        $sheet->setCellValue('L3', $report['summary']['lic_special']);
 
         // Dòng 4-5: Tiêu đề 4 khối A..AR
         $sheet->mergeCells('A4:G4')->setCellValue('A4', 'DOANH SỐ LIC (ĐƠN CHÍNH)');
@@ -1791,11 +2044,11 @@ class RevenueReportController extends Controller
         }
 
         // Styling Sheet 2
-        $sheet->getStyle('A1:I3')->getFont()->setBold(true)->setName('Times New Roman')->setSize(10);
+        $sheet->getStyle('A1:L3')->getFont()->setBold(true)->setName('Times New Roman')->setSize(10);
         $sheet->getStyle('A1:G1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FCE4D6');
-        $sheet->getStyle('A2:I3')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FFF2CC');
+        $sheet->getStyle('A2:L3')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FFF2CC');
         $sheet->getStyle('E1:G1')->getNumberFormat()->setFormatCode($numFmt);
-        foreach (['C2','E2','G2','I2','C3','E3','G3','I3'] as $cRef) {
+        foreach (['C2','E2','G2','I2','L2','C3','E3','G3','I3','L3'] as $cRef) {
             $sheet->getStyle($cRef)->getNumberFormat()->setFormatCode($numFmt);
         }
 

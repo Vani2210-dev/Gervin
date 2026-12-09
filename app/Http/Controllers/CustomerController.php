@@ -1500,6 +1500,7 @@ class CustomerController extends Controller
             'debt_limit'          => 'nullable|numeric|min:0',
             'policy'              => 'nullable|string',
             'is_retail'           => 'nullable|boolean',
+            'is_special'          => 'nullable|boolean',
             'default_discount_percent' => 'nullable|numeric|min:0|max:100',
             'market_group_id'     => 'nullable|exists:market_groups,id',
         ]);
@@ -1551,6 +1552,7 @@ class CustomerController extends Controller
             'debt_limit'          => $request->debt_limit ?? 0,
             'policy'              => $request->policy,
             'is_retail'           => $request->boolean('is_retail'),
+            'is_special'          => $request->boolean('is_special'),
             'default_discount_percent' => $request->filled('default_discount_percent') ? (float)$request->default_discount_percent : 0,
             'photos'              => $photos,
             'market_group_id'     => $targetMarketGroupId,
@@ -1607,6 +1609,7 @@ class CustomerController extends Controller
             'debt_limit'          => 'nullable|numeric|min:0',
             'policy'              => 'nullable|string',
             'is_retail'           => 'nullable|boolean',
+            'is_special'          => 'nullable|boolean',
             'default_discount_percent' => 'nullable|numeric|min:0|max:100',
             'market_group_id'     => 'nullable|exists:market_groups,id',
         ]);
@@ -1665,6 +1668,7 @@ class CustomerController extends Controller
             'debt_limit'          => $request->debt_limit ?? 0,
             'policy'              => $request->policy,
             'is_retail'           => $request->boolean('is_retail'),
+            'is_special'          => $request->boolean('is_special'),
             'default_discount_percent' => $request->has('default_discount_percent') ? (float)$request->default_discount_percent : $customer->default_discount_percent,
             'photos'              => $photos,
             'market_group_id'     => $request->market_group_id ?? $customer->market_group_id,
@@ -1823,6 +1827,19 @@ class CustomerController extends Controller
             'success'   => true,
             'is_retail' => (bool)$customer->is_retail,
             'message'   => $customer->is_retail ? 'Đã đánh dấu khách hàng là Khách lẻ (Thu theo đơn)' : 'Đã chuyển khách hàng sang Khách đại lý'
+        ]);
+    }
+
+    public function toggleSpecial(Request $request, Customer $customer)
+    {
+        abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền cập nhật khách hàng này.');
+        $customer->is_special = !$customer->is_special;
+        $customer->save();
+
+        return response()->json([
+            'success'    => true,
+            'is_special' => (bool) $customer->is_special,
+            'message'    => $customer->is_special ? 'Đã đánh dấu khách hàng là Khách đặc biệt' : 'Đã bỏ đánh dấu Khách đặc biệt'
         ]);
     }
 

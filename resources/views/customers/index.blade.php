@@ -241,6 +241,7 @@
                                 <th scope="col">Địa chỉ</th>
                                 <th scope="col">Chính sách KH</th>
                                 <th scope="col" class="text-center whitespace-nowrap">Khách lẻ</th>
+                                <th scope="col" class="text-center whitespace-nowrap">Khách đặc biệt</th>
                                 <th scope="col">Nhóm thị trường</th>
                                 <th scope="col" class="text-right whitespace-nowrap">
                                     Doanh thu Acrylic
@@ -272,6 +273,11 @@
                                         @if($c->is_retail)
                                             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200" id="cust-retail-badge-{{ $c->id }}">
                                                 Khách lẻ
+                                            </span>
+                                        @endif
+                                        @if($c->is_special)
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200" id="cust-special-badge-{{ $c->id }}">
+                                                Đặc biệt
                                             </span>
                                         @endif
                                         @if($c->status)
@@ -327,6 +333,17 @@
                                                onchange="toggleCustomerRetail(this, {{ $c->id }})">
                                         <span class="text-[11px] font-semibold retail-label-{{ $c->id }} {{ $c->is_retail ? 'text-amber-700 font-bold' : 'text-neutral-400' }}">
                                             {{ $c->is_retail ? 'Khách lẻ' : 'Đại lý' }}
+                                        </span>
+                                    </label>
+                                </td>
+                                <td class="text-center">
+                                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="{{ $c->is_special ? 'Bấm để bỏ đánh dấu Khách đặc biệt' : 'Bấm để đánh dấu Khách đặc biệt (tách riêng khi tính doanh số LIC)' }}">
+                                        <input type="checkbox"
+                                               class="rounded text-purple-600 focus:ring-purple-500 border-neutral-300 w-4 h-4 cursor-pointer"
+                                               {{ $c->is_special ? 'checked' : '' }}
+                                               onchange="toggleCustomerSpecial(this, {{ $c->id }})">
+                                        <span class="text-[11px] font-semibold special-label-{{ $c->id }} {{ $c->is_special ? 'text-purple-700 font-bold' : 'text-neutral-400' }}">
+                                            {{ $c->is_special ? 'Đặc biệt' : 'Thường' }}
                                         </span>
                                     </label>
                                 </td>
@@ -437,6 +454,7 @@
                                             data-debt-limit="{{ $c->debt_limit ?? 0 }}"
                                             data-policy="{{ $c->policy ?? '' }}"
                                             data-is-retail="{{ $c->is_retail ? '1' : '0' }}"
+                                            data-is-special="{{ $c->is_special ? '1' : '0' }}"
                                             data-photos="{{ json_encode($c->photos ?? []) }}"
                                             data-market-group-id="{{ $c->market_group_id ?? '' }}"
                                             onclick="openEditCustomerModalFromBtn(this)">
@@ -465,7 +483,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="13" class="text-center text-neutral-400 py-8">
+                                <td colspan="14" class="text-center text-neutral-400 py-8">
                                     Không tìm thấy khách hàng nào.
                                 </td>
                             </tr>
@@ -694,6 +712,14 @@
                         </div>
                         <input type="checkbox" id="create_is_retail" name="is_retail" value="1" {{ old('is_retail') ? 'checked' : '' }} class="rounded text-amber-600 focus:ring-amber-500 border-neutral-300 w-5 h-5 cursor-pointer">
                     </div>
+
+                    <div class="p-3 bg-purple-50/80 rounded-xl border border-purple-200 flex items-center justify-between">
+                        <div>
+                            <label for="create_is_special" class="font-bold text-xs text-purple-900 block cursor-pointer">Khách đặc biệt</label>
+                            <span class="text-[11px] text-purple-700 block">Khi tính Doanh số LIC ở Báo cáo Doanh thu sẽ tách thêm 1 số trừ nhóm khách này</span>
+                        </div>
+                        <input type="checkbox" id="create_is_special" name="is_special" value="1" {{ old('is_special') ? 'checked' : '' }} class="rounded text-purple-600 focus:ring-purple-500 border-neutral-300 w-5 h-5 cursor-pointer">
+                    </div>
                 </div>
             </div>
         </div>
@@ -917,6 +943,14 @@
                             <span class="text-[11px] text-amber-700 block">Khách thanh toán từng đơn, xem trước không cộng dồn công nợ cũ</span>
                         </div>
                         <input type="checkbox" id="edit_is_retail" name="is_retail" value="1" class="rounded text-amber-600 focus:ring-amber-500 border-neutral-300 w-5 h-5 cursor-pointer">
+                    </div>
+
+                    <div class="p-3 bg-purple-50/80 rounded-xl border border-purple-200 flex items-center justify-between">
+                        <div>
+                            <label for="edit_is_special" class="font-bold text-xs text-purple-900 block cursor-pointer">Khách đặc biệt</label>
+                            <span class="text-[11px] text-purple-700 block">Khi tính Doanh số LIC ở Báo cáo Doanh thu sẽ tách thêm 1 số trừ nhóm khách này</span>
+                        </div>
+                        <input type="checkbox" id="edit_is_special" name="is_special" value="1" class="rounded text-purple-600 focus:ring-purple-500 border-neutral-300 w-5 h-5 cursor-pointer">
                     </div>
 
                     <div class="border border-amber-200 bg-amber-50/60 rounded-xl p-3.5 mt-2">
@@ -1233,6 +1267,11 @@ function openEditCustomerModalFromBtn(btn) {
     const editRetailCheckbox = document.getElementById('edit_is_retail');
     if (editRetailCheckbox) {
         editRetailCheckbox.checked = (isRetail === '1' || isRetail === 1 || isRetail === 'true');
+    }
+    const isSpecial = btn.getAttribute('data-is-special');
+    const editSpecialCheckbox = document.getElementById('edit_is_special');
+    if (editSpecialCheckbox) {
+        editSpecialCheckbox.checked = (isSpecial === '1' || isSpecial === 1 || isSpecial === 'true');
     }
     
     const mgSelect = document.getElementById('edit_market_group_id');
@@ -2368,6 +2407,56 @@ function toggleCustomerRetail(checkbox, customerId) {
     .catch(err => {
         checkbox.checked = wasChecked;
         alert('Lỗi kết nối khi cập nhật khách lẻ.');
+    });
+}
+
+function toggleCustomerSpecial(checkbox, customerId) {
+    const wasChecked = !checkbox.checked;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+    fetch(`/customers/${customerId}/toggle-special`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken,
+            'Accept': 'application/json'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            const label = document.querySelector(`.special-label-${customerId}`);
+            if (label) {
+                label.textContent = data.is_special ? 'Đặc biệt' : 'Thường';
+                label.className = `text-[11px] font-semibold special-label-${customerId} ` + (data.is_special ? 'text-purple-700 font-bold' : 'text-neutral-400');
+            }
+            const editBtn = document.querySelector(`.customer-edit-btn[data-id="${customerId}"]`);
+            if (editBtn) {
+                editBtn.setAttribute('data-is-special', data.is_special ? '1' : '0');
+            }
+            let badge = document.getElementById(`cust-special-badge-${customerId}`);
+            if (data.is_special) {
+                if (!badge) {
+                    const nameContainer = checkbox.closest('tr')?.querySelector('td:nth-child(3) .flex');
+                    if (nameContainer) {
+                        badge = document.createElement('span');
+                        badge.id = `cust-special-badge-${customerId}`;
+                        badge.className = 'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200';
+                        badge.textContent = 'Đặc biệt';
+                        nameContainer.appendChild(badge);
+                    }
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        } else {
+            checkbox.checked = wasChecked;
+            alert(data.message || 'Không thể cập nhật trạng thái khách đặc biệt.');
+        }
+    })
+    .catch(() => {
+        checkbox.checked = wasChecked;
+        alert('Lỗi kết nối khi cập nhật khách đặc biệt.');
     });
 }
 </script>
