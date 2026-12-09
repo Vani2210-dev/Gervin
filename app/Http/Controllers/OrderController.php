@@ -1789,10 +1789,31 @@ class OrderController extends Controller
         $src = $groupConfig[$sourceGroup];
         $dst = $groupConfig[$targetGroup];
 
-        $order->load(['supplies.' . $src['relation'] . '.codes']);
+        $order->load(['supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes']);
 
         foreach ($order->supplies as $supply) {
-            $sourceItems = $supply->{$src['relation']};
+            $actualSrcKey = $sourceGroup;
+            if ($supply->{$src['relation']}->isEmpty()) {
+                if ($supply->items->isNotEmpty()) {
+                    $actualSrcKey = 'acrylic';
+                } elseif ($supply->minLateItems->isNotEmpty()) {
+                    $actualSrcKey = 'min_late';
+                } elseif ($supply->glassItems->isNotEmpty()) {
+                    $actualSrcKey = 'glass';
+                }
+            }
+
+            if ($actualSrcKey === $targetGroup) {
+                if ($supply->supply_type !== $targetGroup) {
+                    $supply->supply_type = $targetGroup;
+                    $supply->save();
+                }
+                continue;
+            }
+
+            $srcCfg = $groupConfig[$actualSrcKey];
+            $sourceItems = $supply->{$srcCfg['relation']};
+
             foreach ($sourceItems as $srcItem) {
                 $sizeArr = is_array($srcItem->size ?? null)
                     ? $srcItem->size
@@ -1801,11 +1822,18 @@ class OrderController extends Controller
                 $name = $srcItem->product_name ?? $srcItem->name ?? 'Sản phẩm';
                 $height = $srcItem->height ?? $sizeArr['height'] ?? $sizeArr['dai'] ?? null;
                 $width = $srcItem->width ?? $sizeArr['width'] ?? $sizeArr['rong'] ?? null;
-                $qty = (int) ($srcItem->wing_quantity ?? $srcItem->quantity ?? 1);
+                $qty = max(1, (int) ($srcItem->wing_quantity ?? $srcItem->quantity ?? 1));
                 $direction = $srcItem->grain_direction ?? $srcItem->direction ?? $srcItem->wing_opening_direction ?? null;
+
+                $hFloat = $height !== null ? (float) $height : 0.0;
+                $wFloat = $width !== null ? (float) $width : 0.0;
 
                 $dstItem = null;
                 if ($targetGroup === 'acrylic') {
+                    $isNarrowWidth = $wFloat > 0 && $wFloat <= 55;
+                    $wingArea = $srcItem->wing_area ?? $srcItem->area_m2 ?? ((!$isNarrowWidth && $hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : null);
+                    $moldingLength = $srcItem->molding_length ?? (($isNarrowWidth && $hFloat > 0) ? round(($hFloat * $qty) / 1000, 4) : null);
+
                     $dstItem = \App\Models\AcrylicOrderItem::create([
                         'order_supply_id' => $supply->id,
                         'product_name'    => $name,
@@ -1813,7 +1841,9 @@ class OrderController extends Controller
                         'height'          => $height !== null ? (float) $height : null,
                         'width'           => $width !== null ? (float) $width : null,
                         'grain_direction' => $direction,
-                        'quantity'        => max(1, $qty),
+                        'quantity'        => $qty,
+                        'wing_area'       => $wingArea,
+                        'molding_length'  => $moldingLength,
                         'unit_price'      => (float) ($srcItem->unit_price ?? 0),
                         'total_price'     => (float) ($srcItem->total_price ?? 0),
                         'notes'           => $srcItem->notes,
@@ -1827,7 +1857,7 @@ class OrderController extends Controller
                         'name'            => $name,
                         'thickness'       => $srcItem->thickness,
                         'size'            => ['height' => $height, 'width' => $width],
-                        'quantity'        => max(1, $qty),
+                        'quantity'        => $qty,
                         'bevel'           => $srcItem->bevel ?? null,
                         'direction'       => $direction,
                         'notes'           => $srcItem->notes,
@@ -1835,9 +1865,7 @@ class OrderController extends Controller
                         'old_size'        => $srcItem->old_size ?? null,
                     ]);
                 } else {
-                    $hFloat = $height !== null ? (float) $height : 0;
-                    $wFloat = $width !== null ? (float) $width : 0;
-                    $areaM2 = $srcItem->area_m2 ?? $srcItem->wing_area ?? (($hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * max(1, $qty)) / 1000000, 4) : 0);
+                    $areaM2 = $srcItem->area_m2 ?? $srcItem->wing_area ?? (($hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : 0);
                     $dstItem = \App\Models\GlassOrderItem::create([
                         'order_supply_id'        => $supply->id,
                         'product_name'           => $name,
@@ -1845,7 +1873,7 @@ class OrderController extends Controller
                         'wing_opening_direction' => $direction,
                         'height'                 => $height !== null ? (float) $height : null,
                         'width'                  => $width !== null ? (float) $width : null,
-                        'wing_quantity'          => max(1, $qty),
+                        'wing_quantity'          => $qty,
                         'area_m2'                => (float) $areaM2,
                         'unit_price'             => (float) ($srcItem->unit_price ?? 0),
                         'total_price'            => (float) ($srcItem->total_price ?? 0),
@@ -1866,13 +1894,18 @@ class OrderController extends Controller
                             'status'     => $code->status,
                         ]);
                     }
-                    \App\Models\PackingPackageItem::where('item_code_type', $src['code_class'])
+                    \App\Models\PackingPackageItem::where('item_code_type', $srcCfg['code_class'])
                         ->whereIn('item_code_id', $productIds)
                         ->update(['item_code_type' => $dst['code_class']]);
                 }
 
                 $srcItem->codes()->delete();
                 $srcItem->delete();
+            }
+
+            if ($supply->supply_type !== $targetGroup) {
+                $supply->supply_type = $targetGroup;
+                $supply->save();
             }
         }
     }

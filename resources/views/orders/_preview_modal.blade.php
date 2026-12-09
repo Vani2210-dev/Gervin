@@ -65,12 +65,7 @@
         $totalSheets = $sheetCount > 0 ? $sheetCount : $pdTotalQty;
     }
 
-    $totalArea = $acrylicOrder->supplies->flatMap(function ($s) use ($acrylicOrder) {
-        $sType = $s->resolveSupplyType($acrylicOrder->type);
-        if ($sType === 'glass') return $s->glassItems;
-        if ($sType === 'min_late') return collect();
-        return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày');
-    })->sum(fn($i) => $i->wing_area ?? $i->area_m2 ?? 0);
+    $totalArea = $acrylicOrder->total_area;
 
     $discountAmt = $acrylicOrder->discount_amount ?? 0;
     $vatAmt = $acrylicOrder->vat_amount ?? 0;

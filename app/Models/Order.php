@@ -422,22 +422,63 @@ class Order extends Model
                 $sType = $supply->resolveSupplyType($this->type);
                 if ($sType === 'glass' && $supply->relationLoaded('glassItems')) {
                     foreach ($supply->glassItems as $item) {
-                        $area += (float) ($item->area_m2 ?? 0);
+                        $val = (float) ($item->area_m2 ?? 0);
+                        if ($val <= 0 && (float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 0) {
+                            $val = ((float) $item->height * (float) $item->width * max(1, (float) ($item->wing_quantity ?? 1))) / 1000000;
+                        }
+                        $area += $val;
                     }
-                } elseif ($sType === 'min_late') {
-                    continue;
+                } elseif ($sType === 'min_late' && $supply->relationLoaded('minLateItems')) {
+                    foreach ($supply->minLateItems as $item) {
+                        $size = is_array($item->size ?? null)
+                            ? $item->size
+                            : (is_string($item->size ?? null) ? (json_decode($item->size, true) ?? []) : []);
+                        $h = (float) ($size['height'] ?? $size['dai'] ?? 0);
+                        $w = (float) ($size['width'] ?? $size['rong'] ?? 0);
+                        $qty = max(1, (float) ($item->quantity ?? 1));
+                        if ($h > 0 && $w > 0) {
+                            $area += ($h * $w * $qty) / 1000000;
+                        }
+                    }
                 } elseif ($supply->relationLoaded('items')) {
                     foreach ($supply->items as $item) {
                         if (($item->product_name ?? '') === 'Công giả dày') {
                             continue;
                         }
-                        $area += (float) ($item->wing_area ?? $item->area_m2 ?? 0);
+                        $val = (float) ($item->wing_area ?? $item->area_m2 ?? 0);
+                        if ($val <= 0 && (float) ($item->molding_length ?? 0) <= 0 && (float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 55) {
+                            $qty = max(1, (float) ($item->quantity ?? 1));
+                            $val = ((float) $item->height * (float) $item->width * $qty) / 1000000;
+                        }
+                        $area += $val;
                     }
                 }
             }
         } else {
-            $area = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.wing_area')
-                  + (float) $this->glassItems()->sum('glass_order_items.area_m2');
+            foreach ($this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->get(['acrylic_order_items.wing_area', 'acrylic_order_items.molding_length', 'acrylic_order_items.height', 'acrylic_order_items.width', 'acrylic_order_items.quantity']) as $item) {
+                $val = (float) ($item->wing_area ?? 0);
+                if ($val <= 0 && (float) ($item->molding_length ?? 0) <= 0 && (float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 55) {
+                    $val = ((float) $item->height * (float) $item->width * max(1, (float) ($item->quantity ?? 1))) / 1000000;
+                }
+                $area += $val;
+            }
+            foreach ($this->glassItems()->get(['glass_order_items.area_m2', 'glass_order_items.height', 'glass_order_items.width', 'glass_order_items.wing_quantity']) as $item) {
+                $val = (float) ($item->area_m2 ?? 0);
+                if ($val <= 0 && (float) ($item->height ?? 0) > 0 && (float) ($item->width ?? 0) > 0) {
+                    $val = ((float) $item->height * (float) $item->width * max(1, (float) ($item->wing_quantity ?? 1))) / 1000000;
+                }
+                $area += $val;
+            }
+            foreach ($this->minLateItems()->get(['min_late_order_items.size', 'min_late_order_items.quantity']) as $item) {
+                $size = is_array($item->size ?? null)
+                    ? $item->size
+                    : (is_string($item->size ?? null) ? (json_decode($item->size, true) ?? []) : []);
+                $h = (float) ($size['height'] ?? $size['dai'] ?? 0);
+                $w = (float) ($size['width'] ?? $size['rong'] ?? 0);
+                if ($h > 0 && $w > 0) {
+                    $area += ($h * $w * max(1, (float) ($item->quantity ?? 1))) / 1000000;
+                }
+            }
         }
 
         return round($area, 2);
