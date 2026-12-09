@@ -259,15 +259,9 @@ class CustomerDebtService
             }
         }
 
-        // C. Với các đơn TRƯỚC đơn này ($ordersBefore):
-        // Nếu đơn nào trước đơn này mà CHƯA ĐƯỢC CỘNG vào currentDebt (ở trạng thái pending - Chờ duyệt):
-        // Ta cộng tiền đơn đó vào oldDebt để nợ nối tiếp đúng thời gian
-        // (Lưu ý: Đơn nháp draft KHÔNG tính vào công nợ; mọi khoản đã trả cho đơn trước đó đã được trừ vào currentDebt rồi)
-        foreach ($ordersBefore as $beforeOrder) {
-            if ($beforeOrder->status === 'pending' && $beforeOrder->board_return_status !== 'returned') {
-                $oldDebt += round($beforeOrder->total_amount ?? 0, -3);
-            }
-        }
+        // Lưu ý: Các đơn ở trạng thái 'pending' (Chờ xử lý / chưa duyệt) hoặc 'draft' / 'cancelled'
+        // KHÔNG được tính vào công nợ (Còn nợ hiện tại, Sổ chi tiết công nợ, Sổ công nợ theo ngày đều loại trừ),
+        // nên tuyệt đối không cộng ngược các đơn pending trước đó vào $oldDebt.
 
         // D. Khoản thanh toán gắn đích danh với đơn này ($thisOrderPaid):
         // Vì khoản $thisOrderPaid này đã được trừ vào $currentDebt khi tạo phiếu thu,
