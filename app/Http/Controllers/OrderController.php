@@ -1732,14 +1732,17 @@ class OrderController extends Controller
             ]);
         }
 
-        $sourceGroup = $this->resolveOrderStorageGroup($oldType);
-        $targetGroup = $this->resolveOrderStorageGroup($newType);
-        $crossGroup = $sourceGroup !== $targetGroup;
-
-        DB::transaction(function () use ($order, $newType, $sourceGroup, $targetGroup, $crossGroup) {
-            if ($crossGroup) {
-                $this->migrateOrderSuppliesBetweenGroups($order, $sourceGroup, $targetGroup);
+        DB::transaction(function () use ($order, $newType, $oldType) {
+            // Chỉ đổi loại đơn ($order->type), KHÔNG chuyển/xóa cấu trúc bảng vật tư hay mất dữ liệu chi tiết.
+            // Khóa sẵn supply_type cho các block vật tư chưa có nhãn để bảng/chi tiết/diện tích vẫn đọc đúng loại cũ.
+            $order->load(['supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
+            foreach ($order->supplies as $supply) {
+                if (empty($supply->supply_type)) {
+                    $supply->supply_type = $supply->resolveSupplyType($oldType);
+                    $supply->save();
+                }
             }
+
             $order->type = $newType;
             $order->save();
         });
@@ -1750,7 +1753,7 @@ class OrderController extends Controller
             'type'          => $newType,
             'label'         => $meta['label'],
             'badge_class'   => $meta['class'],
-            'reload_needed' => $crossGroup,
+            'reload_needed' => false,
         ]);
     }
 
@@ -1840,7 +1843,7 @@ class OrderController extends Controller
                         'thickness'       => $srcItem->thickness,
                         'height'          => $height !== null ? (float) $height : null,
                         'width'           => $width !== null ? (float) $width : null,
-                        'grain_direction' => $direction,
+                        'grain_direction' => ($direction !== null && trim((string) $direction) !== '') ? (string) $direction : '0',
                         'quantity'        => $qty,
                         'wing_area'       => $wingArea,
                         'molding_length'  => $moldingLength,
