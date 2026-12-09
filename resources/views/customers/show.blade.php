@@ -442,35 +442,6 @@
             $currentDebtVal = $ledgerStatement['current_debt'];
         @endphp
 
-        {{-- Phân bổ trạng thái đơn hàng --}}
-        <div class="bg-white rounded-2xl p-4 border border-neutral-200/80 shadow-xs">
-            <div class="flex items-center justify-between mb-2.5 flex-wrap gap-2">
-                <div class="flex items-center gap-2 text-xs font-bold text-neutral-700 uppercase tracking-wide">
-                    <iconify-icon icon="solar:pie-chart-2-bold" class="text-primary-600 text-base"></iconify-icon>
-                    Phân bổ trạng thái đơn hàng (Bấm để lọc nhanh)
-                </div>
-                @if(request('status') && request('status') !== 'all')
-                    <a href="{{ request()->fullUrlWithQuery(['tab' => 'orders', 'status' => 'all', 'page' => 1]) }}" class="text-xs text-primary-600 hover:underline font-semibold flex items-center gap-1">
-                        <iconify-icon icon="lucide:x"></iconify-icon> Bỏ lọc trạng thái
-                    </a>
-                @endif
-            </div>
-            <div class="flex flex-wrap gap-2">
-                @foreach($statusLabels as $stKey => $stLabel)
-                    @php
-                        $cnt = $statusCounts[$stKey] ?? 0;
-                        $isActive = request('status') === $stKey;
-                        $stBadgeColor = $orderStatusColors[$stKey] ?? 'bg-neutral-100 text-neutral-600 border-neutral-200';
-                    @endphp
-                    <a href="{{ request()->fullUrlWithQuery(['tab' => 'orders', 'status' => $isActive ? 'all' : $stKey, 'page' => 1]) }}"
-                       class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all duration-150 {{ $stBadgeColor }} {{ $isActive ? 'ring-2 ring-primary-500 ring-offset-1 font-bold shadow-xs' : 'hover:opacity-85' }}">
-                        <span>{{ $stLabel }}</span>
-                        <span class="bg-white/80 px-1.5 py-0.2 rounded-full text-[11px] font-bold">{{ $cnt }}</span>
-                    </a>
-                @endforeach
-            </div>
-        </div>
-
         {{-- Toolbar & Bảng kê gộp Đơn hàng + Thanh toán + Dòng Công nợ chạy --}}
         <div class="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
             {{-- Header & Nút hành động --}}

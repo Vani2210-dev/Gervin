@@ -2752,19 +2752,26 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    // Clipboard paste handler (Ctrl+V) for images
+    // Clipboard paste handler (Ctrl+V) for images (bao gồm cả copy vùng Excel thành ảnh khi không chọn ô bảng)
     document.addEventListener('paste', function(event) {
         const clipboardData = event.clipboardData || window.clipboardData;
         if (!clipboardData) return;
 
-        // Không đính kèm ảnh khi đang dán vào ô bảng vật tư/hóa đơn hoặc khi clipboard có text (Excel luôn kèm ảnh preview cùng dữ liệu text)
+        // Không đính kèm ảnh khi đang chọn/đứng trong bảng vật tư hoặc hóa đơn (nhường cho dán dữ liệu Excel vào ô)
         const isInOrderTable = Boolean(
             event.target?.closest?.('.order-item-row, .payment-detail-row, table.bordered-table')
             || document.activeElement?.closest?.('.order-item-row, .payment-detail-row, table.bordered-table')
             || (typeof window.getExcelSelectedCells === 'function' && window.getExcelSelectedCells().length > 0)
         );
+        if (isInOrderTable) {
+            return;
+        }
+
+        const activeOrTarget = event.target?.closest?.('input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]')
+            || document.activeElement?.closest?.('input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]');
         const hasPlainText = Boolean((clipboardData.getData('text/plain') || clipboardData.getData('text') || '').trim());
-        if (isInOrderTable || hasPlainText) {
+        // Nếu đang đứng trong ô nhập chữ bình thường (tên KH, ghi chú...) và clipboard có text → để dán chữ bình thường
+        if (activeOrTarget && hasPlainText) {
             return;
         }
 
@@ -2774,9 +2781,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
         for (let i = 0; i < clipboardItems.length; i++) {
             const item = clipboardItems[i];
-            if (item.type.indexOf('image') !== -1) {
+            if (item.type && item.type.indexOf('image') !== -1) {
                 const file = item.getAsFile();
                 if (file) {
+                    newFiles.push(file);
+                    imagePasted = true;
+                }
+            }
+        }
+
+        if (newFiles.length === 0 && clipboardData.files && clipboardData.files.length > 0) {
+            for (let i = 0; i < clipboardData.files.length; i++) {
+                const file = clipboardData.files[i];
+                if (file && file.type && file.type.indexOf('image') !== -1) {
                     newFiles.push(file);
                     imagePasted = true;
                 }
@@ -6093,7 +6110,7 @@ function submitQuickCreateCustomer(e) {
     @media print {
         @page {
             size: A4 landscape;
-            margin: 6mm 8mm;
+            margin: 0;
         }
         * {
             -webkit-print-color-adjust: exact !important;
@@ -6115,8 +6132,9 @@ function submitQuickCreateCustomer(e) {
             width: 100% !important;
             min-width: 100% !important;
             margin: 0 !important;
-            padding: 0 !important;
+            padding: 4mm 6mm !important;
             background: #ffffff !important;
+            box-sizing: border-box !important;
         }
         body.is-printing-order-preview #preview-order-print-container #preview-order-print-area {
             width: 100% !important;
@@ -6126,6 +6144,10 @@ function submitQuickCreateCustomer(e) {
             padding: 0 !important;
             border: none !important;
             box-shadow: none !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container img[alt="Gervin Wood"] {
+            max-height: 36px !important;
+            height: 36px !important;
         }
         body.is-printing-order-preview #preview-order-print-container table {
             display: table !important;
@@ -6152,14 +6174,61 @@ function submitQuickCreateCustomer(e) {
         body.is-printing-order-preview #preview-order-print-container th,
         body.is-printing-order-preview #preview-order-print-container td {
             display: table-cell !important;
-            font-size: 11px !important;
-            padding: 5px 6px !important;
+            font-size: 10.5px !important;
+            line-height: 1.25 !important;
+            padding: 3px 5px !important;
             border: 1px solid #cbd5e1 !important;
         }
         body.is-printing-order-preview #preview-order-print-container th::before,
         body.is-printing-order-preview #preview-order-print-container td::before {
             content: none !important;
             display: none !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-summary-grid {
+            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+            gap: 6px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container.is-print-no-price .preview-summary-grid,
+        body.is-printing-order-preview #preview-order-print-container .preview-debt-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 6px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-summary-grid > div,
+        body.is-printing-order-preview #preview-order-print-container .preview-debt-grid > div {
+            padding: 4px 8px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .space-y-2 > :not([hidden]) ~ :not([hidden]) {
+            margin-top: 4px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-terms-signatures-block {
+            margin-top: 5px !important;
+            padding-top: 5px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-note-box {
+            padding: 4px 8px !important;
+            font-size: 10px !important;
+            line-height: 1.25 !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-signatures-grid {
+            gap: 6px !important;
+            padding-top: 2px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-signature-card {
+            min-height: 58px !important;
+            padding: 4px 8px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-terms-list {
+            padding-top: 4px !important;
+            font-size: 9.5px !important;
+            line-height: 1.2 !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-terms-list > :not([hidden]) ~ :not([hidden]) {
+            margin-top: 2px !important;
+        }
+        body.is-printing-order-preview #preview-order-print-container .preview-print-footer {
+            margin-top: 4px !important;
+            padding-top: 4px !important;
+            font-size: 9.5px !important;
         }
         body.is-printing-order-preview #preview-order-print-container th {
             background-color: #f1f5f9 !important;

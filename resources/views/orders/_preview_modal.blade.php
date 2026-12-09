@@ -706,9 +706,9 @@
                 </div>
 
                 <!-- Khối Lưu ý, Xác nhận chữ ký 3 bên & Điều khoản báo giá (Gọn gàng) -->
-                <div class="mt-3 pt-3 border-t-2 border-neutral-300 space-y-2 text-neutral-800">
+                <div class="mt-3 pt-3 border-t-2 border-neutral-300 space-y-2 text-neutral-800 preview-terms-signatures-block avoid-break">
                     <!-- 1. Lưu ý nhận hàng -->
-                    <div class="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950 leading-relaxed">
+                    <div class="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950 leading-relaxed preview-note-box">
                         <div class="font-bold text-xs mb-1 text-amber-900 flex items-center gap-1">
                             <iconify-icon icon="lucide:alert-circle" class="text-sm text-amber-600"></iconify-icon>
                             <span>Lưu ý nhận hàng:</span>
@@ -717,9 +717,9 @@
                     </div>
 
                     <!-- 2. Khu vực chữ ký & Xét duyệt điện tử -->
-                    <div class="grid grid-cols-3 gap-3 text-center pt-1">
+                    <div class="grid grid-cols-3 gap-3 text-center pt-1 preview-signatures-grid">
                         <!-- Cột 1: Bên mua -->
-                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between" style="min-height: 105px;">
+                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
                                 <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Bên mua hàng</div>
                                 <div class="text-[11px] text-neutral-500 mt-1 italic leading-tight">
@@ -730,7 +730,7 @@
                         </div>
 
                         <!-- Cột 2: Kỹ thuật duyệt -->
-                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between" style="min-height: 105px;">
+                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
                                 <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Kỹ thuật duyệt</div>
                             </div>
@@ -760,7 +760,7 @@
                         </div>
 
                         <!-- Cột 3: Kế toán duyệt -->
-                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between" style="min-height: 105px;">
+                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
                                 <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Kế toán duyệt</div>
                             </div>
@@ -791,7 +791,7 @@
                     </div>
 
                     <!-- 3. Các điều khoản thanh toán & bảo hành (5 điều ngắn gọn) -->
-                    <div class="pt-2 text-[11px] space-y-1 text-neutral-700 leading-normal border-t border-neutral-200">
+                    <div class="pt-2 text-[11px] space-y-1 text-neutral-700 leading-normal border-t border-neutral-200 preview-terms-list">
                         <div class="flex items-start gap-2">
                             <span class="font-bold text-neutral-900 w-3 shrink-0 text-center">1.</span>
                             <span>Đơn giá trên chưa bao gồm VAT. Đúng sai kích thước sản xuất ±1 mm.</span>
@@ -816,7 +816,7 @@
                 </div>
 
                 <!-- Footer trên ảnh khi xuất -->
-                <div class="pt-4 border-t border-neutral-200 flex items-center justify-between text-xs text-neutral-400">
+                <div class="pt-4 border-t border-neutral-200 flex items-center justify-between text-xs text-neutral-400 preview-print-footer">
                     <span>Xưởng Nội Thất Gervin</span>
                     <span>Phiếu xuất lúc: {{ now()->format('d/m/Y H:i') }}</span>
                 </div>
@@ -1686,7 +1686,7 @@
 @media print {
     @page {
         size: A4 landscape;
-        margin: 6mm 8mm;
+        margin: 0;
     }
     * {
         -webkit-print-color-adjust: exact !important;
@@ -1708,8 +1708,9 @@
         width: 100% !important;
         min-width: 100% !important;
         margin: 0 !important;
-        padding: 0 !important;
+        padding: 4mm 6mm !important;
         background: #ffffff !important;
+        box-sizing: border-box !important;
     }
     body.is-printing-order-preview #preview-order-print-container #preview-order-print-area {
         width: 100% !important;
@@ -1719,6 +1720,10 @@
         padding: 0 !important;
         border: none !important;
         box-shadow: none !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container img[alt="Gervin Wood"] {
+        max-height: 36px !important;
+        height: 36px !important;
     }
     body.is-printing-order-preview #preview-order-print-container table {
         display: table !important;
@@ -1745,8 +1750,9 @@
     body.is-printing-order-preview #preview-order-print-container th,
     body.is-printing-order-preview #preview-order-print-container td {
         display: table-cell !important;
-        font-size: 11px !important;
-        padding: 4px 6px !important;
+        font-size: 10.5px !important;
+        line-height: 1.25 !important;
+        padding: 3px 5px !important;
         border: 1px solid #cbd5e1 !important;
     }
     body.is-printing-order-preview #preview-order-print-container th::before,
@@ -1756,13 +1762,49 @@
     }
     body.is-printing-order-preview #preview-order-print-container .preview-summary-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 6px !important;
     }
     body.is-printing-order-preview #preview-order-print-container.is-print-no-price .preview-summary-grid,
     body.is-printing-order-preview #preview-order-print-container .preview-debt-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-summary-grid > div,
+    body.is-printing-order-preview #preview-order-print-container .preview-debt-grid > div {
+        padding: 4px 8px !important;
     }
     body.is-printing-order-preview #preview-order-print-container .space-y-2 > :not([hidden]) ~ :not([hidden]) {
-        margin-top: 6px !important;
+        margin-top: 4px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-terms-signatures-block {
+        margin-top: 5px !important;
+        padding-top: 5px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-note-box {
+        padding: 4px 8px !important;
+        font-size: 10px !important;
+        line-height: 1.25 !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-signatures-grid {
+        gap: 6px !important;
+        padding-top: 2px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-signature-card {
+        min-height: 58px !important;
+        padding: 4px 8px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-terms-list {
+        padding-top: 4px !important;
+        font-size: 9.5px !important;
+        line-height: 1.2 !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-terms-list > :not([hidden]) ~ :not([hidden]) {
+        margin-top: 2px !important;
+    }
+    body.is-printing-order-preview #preview-order-print-container .preview-print-footer {
+        margin-top: 4px !important;
+        padding-top: 4px !important;
+        font-size: 9.5px !important;
     }
     body.is-printing-order-preview #preview-order-print-container th {
         background-color: #f1f5f9 !important;
