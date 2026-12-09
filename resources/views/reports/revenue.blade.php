@@ -104,6 +104,361 @@
         </div>
     </div>
 
+    @php
+        $tSum = $trackingReport['summary'];
+        $tCounts = $trackingReport['counts'];
+        $tLicMainRows = $trackingReport['lic_main_rows'];
+        $tLicBsRows = $trackingReport['lic_bs_rows'];
+        $tGlassMainRows = $trackingReport['glass_main_rows'];
+        $tGlassBsRows = $trackingReport['glass_bs_rows'];
+        $tLicMainTotals = $trackingReport['lic_main_totals'];
+        $tLicBsTotals = $trackingReport['lic_bs_totals'];
+        $tGlassMainTotals = $trackingReport['glass_main_totals'];
+        $tGlassBsTotals = $trackingReport['glass_bs_totals'];
+        $trackingTargetPercent = $compareTarget > 0 ? ($tSum['total_revenue'] / $compareTarget) * 100 : 0;
+        $trackingTargetDiff = $tSum['total_revenue'] - $compareTarget;
+    @endphp
+
+    {{-- Khối KPI & Tổng Hợp Doanh Số Chuẩn Excel (Theo dõi ĐH + Công nợ) --}}
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-3">
+        {{-- 1. Tổng Doanh Số Sổ Theo Dõi ĐH --}}
+        <div class="card border border-neutral-200 rounded-xl bg-white p-3.5 shadow-xs">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="text-[11px] font-bold uppercase text-neutral-500">Tổng doanh số (Sổ theo dõi ĐH)</div>
+                    <div class="text-lg font-extrabold text-neutral-900 mt-0.5">{{ number_format($tSum['total_revenue'], 0, ',', '.') }} đ</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold {{ $trackingTargetPercent >= 100 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800' }}">
+                    {{ number_format($trackingTargetPercent, 1, ',', '.') }}% MT
+                </span>
+            </div>
+            <div class="mt-2 pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-600">
+                <span>MT: <strong>{{ number_format($compareTarget, 0, ',', '.') }} đ</strong></span>
+                <span class="{{ $trackingTargetDiff >= 0 ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold' }}">
+                    {{ $trackingTargetDiff >= 0 ? '+' : '' }}{{ number_format($trackingTargetDiff, 0, ',', '.') }} đ
+                </span>
+            </div>
+        </div>
+
+        {{-- 2. Đối chiếu Công nợ & Chênh lệch --}}
+        <div class="card border border-neutral-200 rounded-xl bg-white p-3.5 shadow-xs">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="text-[11px] font-bold uppercase text-neutral-500">Phát sinh bên Bảng Công Nợ</div>
+                    <div class="text-lg font-extrabold text-primary-700 mt-0.5">{{ number_format($tSum['debt_revenue'], 0, ',', '.') }} đ</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700">Đối chiếu</span>
+            </div>
+            <div class="mt-2 pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-600">
+                <span>Chênh lệch (ĐH - CN):</span>
+                <strong class="{{ $tSum['diff_vs_debt'] == 0 ? 'text-neutral-700' : 'text-amber-700' }}">
+                    {{ $tSum['diff_vs_debt'] >= 0 ? '+' : '' }}{{ number_format($tSum['diff_vs_debt'], 0, ',', '.') }} đ
+                </strong>
+            </div>
+        </div>
+
+        {{-- 3. Tiền về & Công nợ cuối kỳ --}}
+        <div class="card border border-neutral-200 rounded-xl bg-white p-3.5 shadow-xs">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="text-[11px] font-bold uppercase text-neutral-500">Tổng tiền về trong kỳ</div>
+                    <div class="text-lg font-extrabold text-emerald-700 mt-0.5">{{ number_format($displayPaidInDay, 0, ',', '.') }} đ</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold {{ $debtVsPolicyPercent > 100 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700' }}">
+                    {{ number_format($debtVsPolicyPercent, 0) }}% ĐM nợ
+                </span>
+            </div>
+            <div class="mt-2 pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-600">
+                <span>Công nợ cuối kỳ:</span>
+                <strong class="text-neutral-900">{{ number_format($displayEndDayDebt, 0, ',', '.') }} đ</strong>
+            </div>
+        </div>
+
+        {{-- 4. Sản lượng đơn hàng, Cánh & m2 --}}
+        <div class="card border border-neutral-200 rounded-xl bg-white p-3.5 shadow-xs">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="text-[11px] font-bold uppercase text-neutral-500">Số đơn & Sản lượng</div>
+                    <div class="text-lg font-extrabold text-neutral-900 mt-0.5">
+                        {{ $tCounts['all'] }} đơn
+                        <span class="text-xs font-semibold text-neutral-500">({{ $tSum['main_orders_count'] }} Chính • {{ $tSum['bs_orders_count'] }} BS)</span>
+                    </div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-neutral-100 text-neutral-700">{{ $dayCustomersCount }} KH</span>
+            </div>
+            <div class="mt-2 pt-2 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-600">
+                <span>Tổng cánh: <strong>{{ number_format($tSum['total_sheets'], 0, ',', '.') }}</strong></span>
+                <span>Tổng m²: <strong>{{ number_format($tSum['total_area'], 2, ',', '.') }} m²</strong></span>
+            </div>
+        </div>
+    </div>
+
+    {{-- 8 Ô Chỉ Tiêu Chi Tiết Theo Đúng Dòng 2-3 Excel SO THEO DOI DON HANG --}}
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
+        <button type="button" onclick="filterTrackingBucket('lic_main')" class="text-left card border border-neutral-200 hover:border-primary-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">1. Doanh số LIC (Chính + BS)</div>
+            <div class="text-sm font-extrabold text-indigo-700 mt-0.5">{{ number_format($tSum['lic'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">{{ number_format($tSum['lic_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['lic_area'], 2, ',', '.') }} m²</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('glass_main')" class="text-left card border border-neutral-200 hover:border-cyan-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">2. Doanh số Cánh Kính</div>
+            <div class="text-sm font-extrabold text-cyan-700 mt-0.5">{{ number_format($tSum['glass'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">{{ number_format($tSum['glass_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['glass_area'], 2, ',', '.') }} m²</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('lic_discount_no_kd')" class="text-left card border border-neutral-200 hover:border-amber-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">3. Đơn GG K tính cho KD</div>
+            <div class="text-sm font-extrabold text-amber-700 mt-0.5">{{ number_format($tSum['discount_no_kd'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Đơn giảm giá bổ sung / ngoài ĐM</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('lic_flywood')" class="text-left card border border-neutral-200 hover:border-orange-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">4. Đơn Flywood</div>
+            <div class="text-sm font-extrabold text-orange-700 mt-0.5">{{ number_format($tSum['flywood'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Chính + Bổ sung</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('lic_min_late_no_kd')" class="text-left card border border-neutral-200 hover:border-stone-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">5. Min/Late K tính Sales</div>
+            <div class="text-sm font-extrabold text-neutral-800 mt-0.5">{{ number_format($tSum['min_late_no_kd'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Melamine / Min-Late</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('lic_late_bm')" class="text-left card border border-neutral-200 hover:border-emerald-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">6. Late tính cho Sales (BM)</div>
+            <div class="text-sm font-extrabold text-emerald-700 mt-0.5">{{ number_format($tSum['late_bm_kd'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Laminate bán mặt / tính KD</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('may_house')" class="text-left card border border-neutral-200 hover:border-blue-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-neutral-500">7. Doanh số May House</div>
+            <div class="text-sm font-extrabold text-blue-700 mt-0.5">{{ number_format($tSum['may_house'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Gia công LIC + Min/Late + Kính</div>
+        </button>
+
+        <button type="button" onclick="filterTrackingBucket('warranty')" class="text-left card border border-purple-200 hover:border-purple-400 rounded-xl bg-purple-50/40 p-3 transition-all cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-purple-700">8. Đơn Bảo Hành / Sửa tấm</div>
+            <div class="text-sm font-extrabold text-purple-800 mt-0.5">{{ number_format($tSum['warranty'], 0, ',', '.') }} đ</div>
+            <div class="text-[10px] text-purple-600 mt-0.5">{{ $tSum['warranty_count'] }} đơn (không cộng vào Tổng DS)</div>
+        </button>
+    </div>
+
+    {{-- Thanh Tab Chuyển Đổi Giữa Sổ Theo Dõi Đơn Hàng & Bảng Công Nợ Khách Hàng --}}
+    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap border-b border-neutral-200 pb-2.5">
+        <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" id="tab-btn-tracking" onclick="switchReportTab('tracking')"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer {{ $activeTab === 'tracking' ? 'bg-primary-600 text-white shadow-xs' : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50' }}">
+                <iconify-icon icon="solar:document-text-bold-duotone" class="text-base"></iconify-icon>
+                <span>Sổ Theo Dõi Đơn Hàng (Excel Theo dõi ĐH)</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'tracking' ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700' }}">{{ $tCounts['all'] }}</span>
+            </button>
+
+            <button type="button" id="tab-btn-debt" onclick="switchReportTab('debt')"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer {{ $activeTab === 'debt' ? 'bg-primary-600 text-white shadow-xs' : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50' }}">
+                <iconify-icon icon="solar:wallet-money-bold-duotone" class="text-base"></iconify-icon>
+                <span>Bảng Công Nợ & Doanh Số Theo Khách Hàng</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'debt' ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700' }}">{{ count($tableRows) }}</span>
+            </button>
+        </div>
+    </div>
+
+    {{-- TAB 1: SỔ THEO DÕI ĐƠN HÀNG (4 Khối chuẩn Excel Copy of SO THEO DOI DON HANG T12.xlsx) --}}
+    <div id="tab-pane-tracking" class="{{ $activeTab === 'tracking' ? '' : 'hidden' }} space-y-5 mb-6">
+        {{-- Thanh lọc khối & nhóm cột --}}
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" onclick="selectTrackingBlock('all')" data-block-btn="all"
+                    class="tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-neutral-900 text-white cursor-pointer">
+                    Tất cả 4 khối ({{ $tCounts['all'] }})
+                </button>
+                <button type="button" onclick="selectTrackingBlock('lic_main')" data-block-btn="lic_main"
+                    class="tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+                    LIC - Đơn Chính ({{ $tCounts['lic_main'] }})
+                </button>
+                <button type="button" onclick="selectTrackingBlock('lic_bs')" data-block-btn="lic_bs"
+                    class="tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+                    LIC - Đơn Bổ Sung ({{ $tCounts['lic_bs'] }})
+                </button>
+                <button type="button" onclick="selectTrackingBlock('glass_main')" data-block-btn="glass_main"
+                    class="tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+                    Kính - Đơn Chính ({{ $tCounts['glass_main'] }})
+                </button>
+                <button type="button" onclick="selectTrackingBlock('glass_bs')" data-block-btn="glass_bs"
+                    class="tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+                    Kính - Đơn Bổ Sung ({{ $tCounts['glass_bs'] }})
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-neutral-600">Lọc cột:</label>
+                <select id="tracking-bucket-filter" onchange="applyTrackingFilters()" class="form-select text-xs rounded-lg border-neutral-300 py-1.5 pl-2.5 pr-8">
+                    <option value="all">Tất cả cột doanh số</option>
+                    <option value="lic_main">Đơn LIC chính / bán phôi / chỉ dán</option>
+                    <option value="glass_main">Doanh số Cánh kính</option>
+                    <option value="lic_late_bm">Late BM tính cho KD</option>
+                    <option value="lic_min_late_no_kd">Min/Late K tính cho KD</option>
+                    <option value="lic_discount_no_kd">Đơn giảm giá K tính KD</option>
+                    <option value="lic_flywood">Đơn Flywood</option>
+                    <option value="may_house">Gia công cho May House</option>
+                    <option value="warranty">Bảo hành / Sửa tấm</option>
+                </select>
+            </div>
+        </div>
+
+        {{-- KHỐI 1 & 2: DOANH SỐ LIC (ĐƠN CHÍNH & ĐƠN BỔ SUNG) --}}
+        @foreach([
+            ['key' => 'lic_main', 'title' => 'DOANH SỐ LIC — ĐƠN CHÍNH (CHÍNH)', 'codeLabel' => 'CHÍNH', 'mainColLabel' => 'Đơn chính, bán phôi, chỉ dán LIC', 'lateLabel' => 'Doanh số Late BM tính cho KD', 'discountLabel' => 'Doanh số K tính cho KD / Đơn giảm giá', 'warrantyLabel' => 'Bảo hành', 'rows' => $tLicMainRows, 'totals' => $tLicMainTotals, 'hdrBg' => 'bg-sky-100'],
+            ['key' => 'lic_bs', 'title' => 'DOANH SỐ LIC — ĐƠN BỔ SUNG (BS)', 'codeLabel' => 'BS', 'mainColLabel' => 'LIC', 'lateLabel' => 'Doanh số Late tính cho KD', 'discountLabel' => 'Doanh số K tính cho KD / Giảm giá', 'warrantyLabel' => 'Bảo hành / Sửa tấm', 'rows' => $tLicBsRows, 'totals' => $tLicBsTotals, 'hdrBg' => 'bg-stone-200'],
+        ] as $licBlock)
+            <div class="tracking-block card border border-neutral-300 rounded-xl shadow-sm bg-white overflow-hidden" data-block="{{ $licBlock['key'] }}">
+                <div class="px-4 py-2.5 border-b border-neutral-300 {{ $licBlock['hdrBg'] }} flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase text-neutral-900">{{ $licBlock['title'] }}</span>
+                    <span class="text-xs font-bold text-neutral-700">{{ count($licBlock['rows']) }} đơn</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table-excel mb-0">
+                        <thead>
+                            <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
+                                <th rowspan="2" class="w-24">Ngày đặt hàng</th>
+                                <th rowspan="2" class="w-20">Mã KH</th>
+                                <th rowspan="2" class="w-44 text-left">Tên xưởng</th>
+                                <th rowspan="2" class="w-24">{{ $licBlock['codeLabel'] }}</th>
+                                <th rowspan="2" class="w-32">{{ $licBlock['mainColLabel'] }}</th>
+                                <th rowspan="2" class="w-20">Tổng số cánh</th>
+                                <th rowspan="2" class="w-20">m²</th>
+                                <th rowspan="2" class="w-24">Đơn Flywood</th>
+                                <th rowspan="2" class="w-28">{{ $licBlock['lateLabel'] }}</th>
+                                <th rowspan="2" class="w-28">Doanh số Min/Late K tính cho KD</th>
+                                <th rowspan="2" class="w-28">{{ $licBlock['discountLabel'] }}</th>
+                                <th rowspan="2" class="w-24">{{ $licBlock['warrantyLabel'] }}</th>
+                                <th colspan="2" class="bg-blue-100">Gia công cho May House</th>
+                            </tr>
+                            <tr class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800">
+                                <th class="w-24 bg-blue-50">LIC</th>
+                                <th class="w-24 bg-blue-50">MIN/LATE</th>
+                            </tr>
+                            <tr class="row-total-day font-bold text-[11px]">
+                                <td class="text-center">—</td>
+                                <td class="text-center">—</td>
+                                <td class="pl-2 font-black uppercase">TỔNG CỘNG</td>
+                                <td class="text-center">{{ count($licBlock['rows']) }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_main'] > 0 ? number_format($licBlock['totals']['lic_main'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['sheets'] > 0 ? number_format($licBlock['totals']['sheets'], 2, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['area'] > 0 ? number_format($licBlock['totals']['area'], 3, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_flywood'] > 0 ? number_format($licBlock['totals']['lic_flywood'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_late_bm'] > 0 ? number_format($licBlock['totals']['lic_late_bm'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_min_late_no_kd'] > 0 ? number_format($licBlock['totals']['lic_min_late_no_kd'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_discount_no_kd'] > 0 ? number_format($licBlock['totals']['lic_discount_no_kd'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_warranty'] > 0 ? number_format($licBlock['totals']['lic_warranty'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_may_house_lic'] > 0 ? number_format($licBlock['totals']['lic_may_house_lic'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $licBlock['totals']['lic_may_house_min_late'] > 0 ? number_format($licBlock['totals']['lic_may_house_min_late'], 0, ',', '.') : '-' }}</td>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
+                            @forelse($licBlock['rows'] as $r)
+                                <tr class="tracking-order-row bg-white hover:bg-neutral-50" data-bucket="{{ $r['bucket'] }}">
+                                    <td class="text-center">{{ $r['order_date'] }}</td>
+                                    <td class="text-center font-bold">{{ $r['customer_code'] }}</td>
+                                    <td class="text-left">
+                                        @if($r['customer_id'])
+                                            <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
+                                        @else
+                                            <span class="font-semibold">{{ $r['customer_name'] }}</span>
+                                        @endif
+                                        @if(!empty($r['project_name']) && $r['project_name'] !== $r['customer_name'])
+                                            <div class="text-[10px] text-neutral-500">{{ $r['project_name'] }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="text-center">
+                                        <a href="{{ route('orders.show', $r['id']) }}" class="font-bold text-primary-600 hover:underline">{{ $r['order_code'] }}</a>
+                                    </td>
+                                    <td class="text-right {{ $r['lic_main'] > 0 ? 'font-bold text-indigo-700' : 'text-neutral-400' }}">{{ $r['lic_main'] > 0 ? number_format($r['lic_main'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right text-neutral-700">{{ ($r['lic_main'] > 0 && $r['sheets'] > 0) ? number_format($r['sheets'], 2, ',', '.') : '-' }}</td>
+                                    <td class="text-right text-neutral-700">{{ ($r['lic_main'] > 0 && $r['area'] > 0) ? number_format($r['area'], 3, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_flywood'] > 0 ? 'font-bold text-orange-700' : 'text-neutral-400' }}">{{ $r['lic_flywood'] > 0 ? number_format($r['lic_flywood'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_late_bm'] > 0 ? 'font-bold text-emerald-700' : 'text-neutral-400' }}">{{ $r['lic_late_bm'] > 0 ? number_format($r['lic_late_bm'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_min_late_no_kd'] > 0 ? 'font-bold text-neutral-800' : 'text-neutral-400' }}">{{ $r['lic_min_late_no_kd'] > 0 ? number_format($r['lic_min_late_no_kd'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_discount_no_kd'] > 0 ? 'font-bold text-amber-700' : 'text-neutral-400' }}">{{ $r['lic_discount_no_kd'] > 0 ? number_format($r['lic_discount_no_kd'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_warranty'] > 0 ? 'font-bold text-purple-700' : 'text-neutral-400' }}">{{ $r['lic_warranty'] > 0 ? number_format($r['lic_warranty'], 0, ',', '.') : ($r['bucket'] === 'lic_warranty' ? '0' : '-') }}</td>
+                                    <td class="text-right {{ $r['lic_may_house_lic'] > 0 ? 'font-bold text-blue-700' : 'text-neutral-400' }}">{{ $r['lic_may_house_lic'] > 0 ? number_format($r['lic_may_house_lic'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['lic_may_house_min_late'] > 0 ? 'font-bold text-blue-700' : 'text-neutral-400' }}">{{ $r['lic_may_house_min_late'] > 0 ? number_format($r['lic_may_house_min_late'], 0, ',', '.') : '-' }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="14" class="text-center py-4 text-neutral-500">Không có đơn nào trong kỳ</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endforeach
+
+        {{-- KHỐI 3 & 4: DOANH SỐ KÍNH (ĐƠN CHÍNH & ĐƠN BỔ SUNG) --}}
+        @foreach([
+            ['key' => 'glass_main', 'title' => 'DOANH SỐ KÍNH — ĐƠN CHÍNH (CHÍNH)', 'codeLabel' => 'CHÍNH', 'rows' => $tGlassMainRows, 'totals' => $tGlassMainTotals, 'hdrBg' => 'bg-emerald-100'],
+            ['key' => 'glass_bs', 'title' => 'DOANH SỐ KÍNH — ĐƠN BỔ SUNG (BS)', 'codeLabel' => 'BS', 'rows' => $tGlassBsRows, 'totals' => $tGlassBsTotals, 'hdrBg' => 'bg-orange-100'],
+        ] as $glassBlock)
+            <div class="tracking-block card border border-neutral-300 rounded-xl shadow-sm bg-white overflow-hidden" data-block="{{ $glassBlock['key'] }}">
+                <div class="px-4 py-2.5 border-b border-neutral-300 {{ $glassBlock['hdrBg'] }} flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase text-neutral-900">{{ $glassBlock['title'] }}</span>
+                    <span class="text-xs font-bold text-neutral-700">{{ count($glassBlock['rows']) }} đơn</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table-excel mb-0">
+                        <thead>
+                            <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
+                                <th class="w-24">Ngày đặt hàng</th>
+                                <th class="w-20">Mã KH</th>
+                                <th class="w-48 text-left">Tên xưởng</th>
+                                <th class="w-24">{{ $glassBlock['codeLabel'] }}</th>
+                                <th class="w-32">Kính</th>
+                                <th class="w-24">Tổng số cánh</th>
+                                <th class="w-32">Gia công cho May House</th>
+                                <th class="w-28">ĐH Bảo hành</th>
+                            </tr>
+                            <tr class="row-total-day font-bold text-[11px]">
+                                <td class="text-center">—</td>
+                                <td class="text-center">—</td>
+                                <td class="pl-2 font-black uppercase">TỔNG CỘNG</td>
+                                <td class="text-center">{{ count($glassBlock['rows']) }}</td>
+                                <td class="text-right">{{ $glassBlock['totals']['glass_main'] > 0 ? number_format($glassBlock['totals']['glass_main'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $glassBlock['totals']['sheets'] > 0 ? number_format($glassBlock['totals']['sheets'], 2, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $glassBlock['totals']['glass_may_house'] > 0 ? number_format($glassBlock['totals']['glass_may_house'], 0, ',', '.') : '-' }}</td>
+                                <td class="text-right">{{ $glassBlock['totals']['glass_warranty'] > 0 ? number_format($glassBlock['totals']['glass_warranty'], 0, ',', '.') : '-' }}</td>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
+                            @forelse($glassBlock['rows'] as $r)
+                                <tr class="tracking-order-row bg-white hover:bg-neutral-50" data-bucket="{{ $r['bucket'] }}">
+                                    <td class="text-center">{{ $r['order_date'] }}</td>
+                                    <td class="text-center font-bold">{{ $r['customer_code'] }}</td>
+                                    <td class="text-left">
+                                        @if($r['customer_id'])
+                                            <a href="{{ route('customers.show', $r['customer_id']) }}" class="font-semibold text-neutral-900 hover:text-primary-600">{{ $r['customer_name'] }}</a>
+                                        @else
+                                            <span class="font-semibold">{{ $r['customer_name'] }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center">
+                                        <a href="{{ route('orders.show', $r['id']) }}" class="font-bold text-primary-600 hover:underline">{{ $r['order_code'] }}</a>
+                                    </td>
+                                    <td class="text-right {{ $r['glass_main'] > 0 ? 'font-bold text-cyan-700' : 'text-neutral-400' }}">{{ $r['glass_main'] > 0 ? number_format($r['glass_main'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right text-neutral-700">{{ ($r['glass_main'] > 0 && $r['sheets'] > 0) ? number_format($r['sheets'], 2, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['glass_may_house'] > 0 ? 'font-bold text-blue-700' : 'text-neutral-400' }}">{{ $r['glass_may_house'] > 0 ? number_format($r['glass_may_house'], 0, ',', '.') : '-' }}</td>
+                                    <td class="text-right {{ $r['glass_warranty'] > 0 ? 'font-bold text-purple-700' : 'text-neutral-400' }}">{{ $r['glass_warranty'] > 0 ? number_format($r['glass_warranty'], 0, ',', '.') : ($r['bucket'] === 'glass_warranty' ? '0' : '-') }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="8" class="text-center py-4 text-neutral-500">Không có đơn kính nào trong kỳ</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    {{-- TAB 2: BẢNG CÔNG NỢ & DOANH SỐ THEO KHÁCH HÀNG --}}
+    <div id="tab-pane-debt" class="{{ $activeTab === 'debt' ? '' : 'hidden' }}">
     {{-- Thanh Lọc Nhanh Phân Loại Khách Hàng (Quick Filter Pills - Server-side Links) --}}
     <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
@@ -113,14 +468,14 @@
             </span>
 
             {{-- Nút Tất cả --}}
-            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'all'])) }}"
+            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'all', 'tab' => 'debt'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'all' ? 'border border-primary-600 bg-primary-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50' }}">
                 <span>Tất cả</span>
                 <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $segment === 'all' ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700' }}">{{ $allRowsCount }}</span>
             </a>
 
             {{-- Nút KH Mất đi --}}
-            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'lost'])) }}"
+            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'lost', 'tab' => 'debt'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'lost' ? 'border border-rose-600 bg-rose-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:border-rose-300 hover:bg-rose-50/50' }}">
                 <span class="w-2 h-2 rounded-full {{ $segment === 'lost' ? 'bg-white' : 'bg-rose-500' }}"></span>
                 <span>KH mất đi</span>
@@ -128,7 +483,7 @@
             </a>
 
             {{-- Nút KH Mở mới --}}
-            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'new'])) }}"
+            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'new', 'tab' => 'debt'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'new' ? 'border border-emerald-600 bg-emerald-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:border-emerald-300 hover:bg-emerald-50/50' }}">
                 <span class="w-2 h-2 rounded-full {{ $segment === 'new' ? 'bg-white' : 'bg-emerald-500' }}"></span>
                 <span>KH mở mới</span>
@@ -136,7 +491,7 @@
             </a>
 
             {{-- Nút KH Quay lại --}}
-            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'returning'])) }}"
+            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'returning', 'tab' => 'debt'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'returning' ? 'border border-blue-600 bg-blue-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:border-blue-300 hover:bg-blue-50/50' }}">
                 <span class="w-2 h-2 rounded-full {{ $segment === 'returning' ? 'bg-white' : 'bg-blue-500' }}"></span>
                 <span>KH quay lại</span>
@@ -144,7 +499,7 @@
             </a>
 
             {{-- Nút Có phát sinh trong kỳ --}}
-            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'active'])) }}"
+            <a href="{{ route('reports.revenue', array_merge(request()->query(), ['segment' => 'active', 'tab' => 'debt'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'active' ? 'border border-purple-600 bg-purple-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:border-purple-300 hover:bg-purple-50/50' }}">
                 <span class="w-2 h-2 rounded-full {{ $segment === 'active' ? 'bg-white' : 'bg-purple-500' }}"></span>
                 <span>Có phát sinh đơn / tiền</span>
@@ -374,6 +729,7 @@
             </table>
         </div>
     </div>
+    </div> {{-- end #tab-pane-debt --}}
 
     {{-- Modal Thiết lập Báo cáo Doanh thu (Chỉ dành cho Admin) --}}
     @if(auth()->user()->hasRole('Admin'))
@@ -583,6 +939,7 @@
                 class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">&times;</button>
         </div>
         <form method="GET" action="{{ route('reports.revenue') }}" id="revenue-filter-form" onsubmit="return validateFilterForm(event)">
+            <input type="hidden" name="tab" id="modal_filter_tab" value="{{ $activeTab }}">
             <div class="p-6 space-y-4">
 
                 {{-- 1. Chế độ xem: Theo từng ngày, Khoảng ngày HOẶC Tổng của tháng --}}
@@ -727,6 +1084,95 @@
     </x-modal>
 
     <script>
+        let currentTrackingBlock = 'all';
+
+        function switchReportTab(tabName) {
+            const trackPane = document.getElementById('tab-pane-tracking');
+            const debtPane = document.getElementById('tab-pane-debt');
+            const trackBtn = document.getElementById('tab-btn-tracking');
+            const debtBtn = document.getElementById('tab-btn-debt');
+            const hiddenTab = document.getElementById('modal_filter_tab');
+
+            const isTrack = (tabName === 'tracking');
+            if (trackPane) trackPane.classList.toggle('hidden', !isTrack);
+            if (debtPane) debtPane.classList.toggle('hidden', isTrack);
+            if (hiddenTab) hiddenTab.value = tabName;
+
+            if (trackBtn && debtBtn) {
+                if (isTrack) {
+                    trackBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
+                    debtBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50';
+                } else {
+                    debtBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
+                    trackBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50';
+                }
+            }
+
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', tabName);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
+        }
+
+        function selectTrackingBlock(blockKey) {
+            currentTrackingBlock = blockKey || 'all';
+            document.querySelectorAll('.tracking-block-btn').forEach(btn => {
+                const active = btn.getAttribute('data-block-btn') === currentTrackingBlock;
+                btn.className = active
+                    ? 'tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-neutral-900 text-white cursor-pointer'
+                    : 'tracking-block-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer';
+            });
+            applyTrackingFilters();
+        }
+
+        function filterTrackingBucket(bucketVal) {
+            switchReportTab('tracking');
+            const sel = document.getElementById('tracking-bucket-filter');
+            if (sel) {
+                sel.value = bucketVal;
+            }
+            applyTrackingFilters();
+        }
+
+        function applyTrackingFilters() {
+            const sel = document.getElementById('tracking-bucket-filter');
+            const bucketFilter = sel ? sel.value : 'all';
+
+            document.querySelectorAll('.tracking-block').forEach(blockEl => {
+                const bKey = blockEl.getAttribute('data-block');
+                const blockMatches = (currentTrackingBlock === 'all' || currentTrackingBlock === bKey);
+                if (!blockMatches) {
+                    blockEl.classList.add('hidden');
+                    return;
+                }
+
+                let visibleCount = 0;
+                blockEl.querySelectorAll('.tracking-order-row').forEach(row => {
+                    const rb = row.getAttribute('data-bucket') || '';
+                    let match = (bucketFilter === 'all');
+                    if (!match) {
+                        if (bucketFilter === 'may_house') {
+                            match = rb.includes('may_house');
+                        } else if (bucketFilter === 'warranty') {
+                            match = rb.endsWith('_warranty');
+                        } else {
+                            match = (rb === bucketFilter);
+                        }
+                    }
+                    row.classList.toggle('hidden', !match);
+                    if (match) visibleCount++;
+                });
+
+                // Khi đang lọc theo cột cụ thể ở chế độ xem all blocks, ẩn khối không có dòng phù hợp để gọn màn hình
+                if (bucketFilter !== 'all' && visibleCount === 0) {
+                    blockEl.classList.add('hidden');
+                } else {
+                    blockEl.classList.remove('hidden');
+                }
+            });
+        }
+
         function selectFilterViewMode(mode) {
             const dayRadio = document.getElementById('filter_mode_day');
             const rangeRadio = document.getElementById('filter_mode_range');

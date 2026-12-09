@@ -351,6 +351,41 @@ class RevenueReportController extends Controller
             $totalDebtVsPolicy += $cDebtVsPolicy;
         }
 
+        // Bổ sung số liệu Theo Dõi Đơn Hàng chuẩn Excel SO THEO DOI DON HANG
+        $trackingOrders = $periodOrders;
+        if (!$canViewAll || !empty($filterUserId) || !empty($search)) {
+            $allowedCustomerIds = $customers->pluck('id')->all();
+            $trackingOrders = $periodOrders->filter(fn($o) => in_array($o->customer_id, $allowedCustomerIds))->values();
+        }
+        $trackingOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
+
+        // Cập nhật cột Doanh thu Laminate TM (Late BM tính cho KD) cho Bảng Công Nợ từ phân loại chuẩn Excel
+        $lateBmByCustomer = [];
+        foreach ($trackingOrders as $tOrder) {
+            if ($tOrder->board_return_status === 'returned' || $tOrder->isNhapKho() || empty($tOrder->customer_id)) {
+                continue;
+            }
+            $cls = $this->classifyOrderForTracking($tOrder);
+            if ($cls['bucket'] === 'lic_late_bm') {
+                $lateBmByCustomer[$tOrder->customer_id] = ($lateBmByCustomer[$tOrder->customer_id] ?? 0) + $cls['amount'];
+            }
+        }
+        if (!empty($lateBmByCustomer)) {
+            $totalLaminateCommercial = 0;
+            $totalMinLate = 0;
+            foreach ($tableRows as &$tRow) {
+                $cid = $tRow['customer_id'];
+                $bmAmt = (float) ($lateBmByCustomer[$cid] ?? 0);
+                if ($bmAmt > 0 && (float) $tRow['laminate_commercial'] == 0.0) {
+                    $tRow['laminate_commercial'] = $bmAmt;
+                    $tRow['min_late'] = max(0, (float) $tRow['min_late'] - $bmAmt);
+                }
+                $totalLaminateCommercial += (float) $tRow['laminate_commercial'];
+                $totalMinLate += (float) $tRow['min_late'];
+            }
+            unset($tRow);
+        }
+
         // 6. Phân đoạn nhóm khách hàng (Segment Quick Filter qua Request Server-side)
         $segment = $request->input('segment', 'all');
         if (!in_array($segment, ['all', 'lost', 'new', 'returning', 'active'])) {
@@ -429,6 +464,12 @@ class RevenueReportController extends Controller
         $dateMode = $viewMode === 'month' ? 'month' : 'day';
         $dateVal = $dateMode === 'month' ? sprintf('%04d-%02d', $year, $month) : $selectedDate;
 
+        $activeTab = $request->input('tab', 'tracking');
+        if (!in_array($activeTab, ['tracking', 'debt'], true)) {
+            $activeTab = 'tracking';
+        }
+        $trackingReport = $this->buildOrderTrackingReport($trackingOrders, (float) $dayTotalRevenue);
+
         return view('reports.revenue', compact(
             'viewMode', 'segment', 'allRowsCount', 'activeCustCount', 'activeFilterCount', 'isFiltered',
             'selectedDate', 'selectedCarbon', 'year', 'month', 'fromDate', 'toDate', 'daysInRange', 'compareTarget',
@@ -442,7 +483,7 @@ class RevenueReportController extends Controller
             'displayGlass', 'displayMinLate', 'displayPaidInDay', 'displayEndDayDebt',
             'displayDebtVsPolicy', 'debtVsPolicyPercent', 'displayLaminateCommercial', 'displayFlywoodCommercial',
             'staffUsers', 'filterUserId', 'selectedStaffUser', 'search',
-            'dateMode', 'dateVal'
+            'dateMode', 'dateVal', 'activeTab', 'trackingReport'
         ));
     }
 
@@ -579,6 +620,7 @@ class RevenueReportController extends Controller
         $targetsMap = $targetsList->keyBy(fn($t) => $t->year . '_' . $t->month);
 
         // 4. Lọc các khách hàng có hoạt động trong các ngày xuất
+        $monthOrders->loadMissing(['customer', 'supplies.minLateItems']);
         $activeCustomers = [];
         foreach ($customers as $cust) {
             $currentDebt = (float) ($cust->debt ?? 0);
@@ -824,11 +866,17 @@ class RevenueReportController extends Controller
                     ->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() >= $periodStartDateStr && Carbon::parse($p->payment_date)->toDateString() <= $periodEndDateStr);
 
                 $cMonthAcrylicM = (float) $cPeriodOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthAcrylicW = (int) $cPeriodOrders->where('relation_type', 'warranty')->count();
-                $cMonthGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthLaminateTM = 0;
-                $cMonthFlywoodTM = (float) $cPeriodOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cMonthAcrylicW = (float) $cPeriodOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
+                $cMonthGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cMonthLaminateTM = (float) $cPeriodOrders->where('type', 'min_late')
+                    ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
+                    ->filter(fn($o) => $this->classifyOrderForTracking($o)['bucket'] === 'lic_late_bm')
+                    ->sum('total_amount');
+                $cMonthMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])
+                    ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
+                    ->sum('total_amount') - $cMonthLaminateTM;
+                $cMonthMinLate = max(0, $cMonthMinLate);
+                $cMonthFlywoodTM = (float) $cPeriodOrders->where('type', 'Flywood')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthPaid = (float) $cPeriodPayments->sum('amount');
 
                 // Công nợ sau khoảng thời gian được chọn đến hiện tại
@@ -1076,12 +1124,17 @@ class RevenueReportController extends Controller
                     }
                 }
 
-                $cAcrylicM = (float) $cDayOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cAcrylicW = (int) $cDayOrders->where('relation_type', 'warranty')->count();
-                $cGla = (float) $cDayOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMin = (float) $cDayOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cLam = 0;
-                $cPly = (float) $cDayOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cAcrylicM = (float) $cDayOrders->where('type', 'acrylic')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cAcrylicW = (float) $cDayOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
+                $cGla = (float) $cDayOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
+                $cLam = (float) $cDayOrders->where('type', 'min_late')
+                    ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
+                    ->filter(fn($o) => $this->classifyOrderForTracking($o)['bucket'] === 'lic_late_bm')
+                    ->sum('total_amount');
+                $cMin = max(0, (float) $cDayOrders->whereIn('type', ['min_late', 'lic'])
+                    ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
+                    ->sum('total_amount') - $cLam);
+                $cPly = (float) $cDayOrders->where('type', 'Flywood')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
 
                 $cPaid = (float) $cDayPayments->sum('amount');
 
@@ -1218,7 +1271,7 @@ class RevenueReportController extends Controller
                 ],
             ],
         ];
-        $totalCols = ($exportType === 'month') ? (19 + count($dates) * 12) : (5 + count($dates) * 12);
+        $totalCols = (in_array($exportType, ['month', 'range'], true) ? 17 : 5) + count($dates) * 12;
         $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($totalCols);
 
         if ($lastRow >= 6) {
@@ -1227,6 +1280,22 @@ class RevenueReportController extends Controller
 
         // Cố định cột A-D và Dòng 1-6 khi cuộn ngang/dọc
         $sheet->freezePane('E7');
+
+        // Sheet 2: Theo dõi ĐH chuẩn file SO THEO DOI DON HANG
+        $exportStartStr = $dates[0]->toDateString();
+        $exportEndStr = end($dates)->toDateString();
+        $trackingExportOrders = $monthOrders->filter(function ($o) use ($exportStartStr, $exportEndStr) {
+            $d = Carbon::parse($o->order_date)->toDateString();
+            return $d >= $exportStartStr && $d <= $exportEndStr && $o->board_return_status !== 'returned' && !$o->isNhapKho();
+        })->values();
+        $trackingExportOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
+        $trackingPeriodLabel = $exportType === 'month'
+            ? ('T' . $month . '.' . $selectedCarbon->year)
+            : ($exportType === 'range'
+                ? ($dates[0]->format('d/m') . ' - ' . end($dates)->format('d/m/Y'))
+                : $dates[0]->format('d/m/Y'));
+        $this->appendOrderTrackingSheet($spreadsheet, $trackingExportOrders, $trackingPeriodLabel);
+        $spreadsheet->setActiveSheetIndex(0);
 
         $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
 
@@ -1311,5 +1380,471 @@ class RevenueReportController extends Controller
                 'returning_months'  => $targetRecord ? (int) ($targetRecord->returning_months ?? 6) : 6,
             ],
         ]);
+    }
+
+    /**
+     * Phân loại 1 đơn hàng vào đúng cột của Sổ Theo Dõi Đơn Hàng (chuẩn Excel SO THEO DOI DON HANG)
+     */
+    private function classifyOrderForTracking(Order $order): array
+    {
+        $orderCode = trim((string) ($order->order_code ?? ''));
+        $isSupplementary = in_array($order->relation_type, ['additional', 'rework', 'warranty'], true)
+            || !empty($order->parent_id)
+            || ($orderCode !== '' && preg_match('/-\d+$/', $orderCode) === 1);
+
+        $isGlass = ($order->type === 'glass');
+        $isWarranty = in_array($order->relation_type, ['warranty', 'rework'], true);
+
+        $custCode = strtoupper(trim((string) ($order->customer?->customer_code ?? '')));
+        $custName = mb_strtoupper(trim((string) ($order->customer?->name ?? $order->customer_name ?? '')));
+        $isMayHouse = ($custCode === 'NCC0314')
+            || str_contains($custName, 'MAY HOUSE')
+            || str_contains($custCode, 'MAYHOUSE');
+
+        $policyLower = mb_strtolower(trim((string) ($order->customer_policy ?? '')));
+        $notesLower = mb_strtolower(trim((string) ($order->notes ?? '')));
+        $isDiscountNoKd = ((float) ($order->additional_discount_percent ?? 0) > 0)
+            || ((float) ($order->additional_discount_amount ?? 0) > 0)
+            || str_contains($policyLower, 'giảm giá')
+            || str_contains($notesLower, 'k tính kd')
+            || str_contains($notesLower, 'không tính kd')
+            || str_contains($notesLower, 'k tính cho kd');
+
+        $isLateBm = false;
+        if ($order->type === 'min_late') {
+            $haystack = $policyLower . ' ' . $notesLower;
+            if ($order->relationLoaded('supplies')) {
+                foreach ($order->supplies as $sup) {
+                    $haystack .= ' ' . mb_strtolower((string) ($sup->supply_name ?? '')) . ' ' . mb_strtolower((string) ($sup->order_supply_code ?? ''));
+                    if ($sup->relationLoaded('minLateItems')) {
+                        foreach ($sup->minLateItems as $mli) {
+                            $haystack .= ' ' . mb_strtolower((string) ($mli->name ?? ''));
+                        }
+                    }
+                }
+            }
+            $hasExplicitBm = str_contains($haystack, 'bán mặt')
+                || str_contains($haystack, 'ban mat')
+                || str_contains($haystack, 'late bm')
+                || str_contains($haystack, 'tính cho kd')
+                || str_contains($haystack, 'tính kd')
+                || str_contains($haystack, 'tính sales');
+            $hasPureLaminate = str_contains($haystack, 'laminate')
+                && !str_contains($haystack, 'melamin')
+                && !str_contains($haystack, 'min_late')
+                && !str_contains($haystack, 'min-late')
+                && !str_contains($haystack, 'min/late')
+                && !str_contains($haystack, 'k tính')
+                && !str_contains($haystack, 'không tính');
+            $isLateBm = $hasExplicitBm || $hasPureLaminate;
+        }
+
+        if ($isGlass) {
+            if ($isWarranty) {
+                $bucket = 'glass_warranty';
+            } elseif ($isMayHouse) {
+                $bucket = 'glass_may_house';
+            } else {
+                $bucket = 'glass_main';
+            }
+        } else {
+            if ($isWarranty) {
+                $bucket = 'lic_warranty';
+            } elseif ($isMayHouse) {
+                $bucket = in_array(strtolower((string) $order->type), ['min_late', 'flywood'], true)
+                    ? 'lic_may_house_min_late'
+                    : 'lic_may_house_lic';
+            } elseif ($isDiscountNoKd) {
+                $bucket = 'lic_discount_no_kd';
+            } elseif (strtolower((string) $order->type) === 'flywood') {
+                $bucket = 'lic_flywood';
+            } elseif ($order->type === 'min_late') {
+                $bucket = $isLateBm ? 'lic_late_bm' : 'lic_min_late_no_kd';
+            } else {
+                $bucket = 'lic_main';
+            }
+        }
+
+        return [
+            'is_supplementary' => $isSupplementary,
+            'group'            => $isGlass ? 'glass' : 'lic',
+            'bucket'           => $bucket,
+            'amount'           => (float) ($order->total_amount ?? 0),
+            'sheets'           => (float) $order->total_sheets,
+            'area'             => (float) $order->total_area,
+        ];
+    }
+
+    /**
+     * Xây dựng dữ liệu Sổ Theo Dõi Đơn Hàng (4 khối Chính/Bổ sung LIC & Kính + Tổng hợp KPI chuẩn Excel)
+     */
+    private function buildOrderTrackingReport($orders, float $debtTableRevenue): array
+    {
+        $validOrders = $orders->filter(function ($o) {
+            return !in_array($o->status, ['draft', 'cancelled'], true)
+                && $o->board_return_status !== 'returned'
+                && !$o->isNhapKho();
+        })->sortBy([
+            fn($a, $b) => strcmp((string) $a->order_date, (string) $b->order_date),
+            fn($a, $b) => $a->id <=> $b->id,
+        ])->values();
+
+        $emptyLicTotals = [
+            'lic_main' => 0.0, 'sheets' => 0.0, 'area' => 0.0,
+            'lic_flywood' => 0.0, 'lic_late_bm' => 0.0, 'lic_min_late_no_kd' => 0.0,
+            'lic_discount_no_kd' => 0.0, 'lic_warranty' => 0.0,
+            'lic_may_house_lic' => 0.0, 'lic_may_house_min_late' => 0.0,
+            'count' => 0,
+        ];
+        $emptyGlassTotals = [
+            'glass_main' => 0.0, 'sheets' => 0.0, 'area' => 0.0,
+            'glass_may_house' => 0.0, 'glass_warranty' => 0.0,
+            'count' => 0,
+        ];
+
+        $licMainRows = [];
+        $licBsRows = [];
+        $glassMainRows = [];
+        $glassBsRows = [];
+        $licMainTotals = $emptyLicTotals;
+        $licBsTotals = $emptyLicTotals;
+        $glassMainTotals = $emptyGlassTotals;
+        $glassBsTotals = $emptyGlassTotals;
+        $warrantyCount = 0;
+
+        foreach ($validOrders as $order) {
+            $cls = $this->classifyOrderForTracking($order);
+            $bucket = $cls['bucket'];
+            $amt = $cls['amount'];
+            $sheets = $cls['sheets'];
+            $area = $cls['area'];
+            if (in_array($bucket, ['lic_warranty', 'glass_warranty'], true)) {
+                $warrantyCount++;
+            }
+
+            $baseRow = [
+                'id'           => $order->id,
+                'order_date'   => $order->order_date ? Carbon::parse($order->order_date)->format('d/m/Y') : '—',
+                'customer_id'  => $order->customer_id,
+                'customer_code'=> $order->customer?->customer_code ?? '—',
+                'customer_name'=> $order->customer?->name ?? ($order->customer_name ?: 'Khách lẻ'),
+                'project_name' => $order->customer_name,
+                'order_code'   => $order->order_code ?: ('#' . $order->id),
+                'type'         => $order->type,
+                'relation_type'=> $order->relation_type,
+                'status'       => $order->status,
+                'bucket'       => $bucket,
+                'sheets'       => $sheets,
+                'area'         => $area,
+                'amount'       => $amt,
+            ];
+
+            if ($cls['group'] === 'glass') {
+                $row = array_merge($baseRow, [
+                    'glass_main'      => $bucket === 'glass_main' ? $amt : 0.0,
+                    'glass_may_house' => $bucket === 'glass_may_house' ? $amt : 0.0,
+                    'glass_warranty'  => $bucket === 'glass_warranty' ? $amt : 0.0,
+                ]);
+                if ($cls['is_supplementary']) {
+                    $glassBsRows[] = $row;
+                    $glassBsTotals['count']++;
+                    $glassBsTotals['sheets'] += ($bucket === 'glass_main' ? $sheets : 0.0);
+                    $glassBsTotals['area'] += $area;
+                    $glassBsTotals[$bucket] += $amt;
+                } else {
+                    $glassMainRows[] = $row;
+                    $glassMainTotals['count']++;
+                    $glassMainTotals['sheets'] += ($bucket === 'glass_main' ? $sheets : 0.0);
+                    $glassMainTotals['area'] += $area;
+                    $glassMainTotals[$bucket] += $amt;
+                }
+            } else {
+                $row = array_merge($baseRow, [
+                    'lic_main'               => $bucket === 'lic_main' ? $amt : 0.0,
+                    'lic_flywood'            => $bucket === 'lic_flywood' ? $amt : 0.0,
+                    'lic_late_bm'            => $bucket === 'lic_late_bm' ? $amt : 0.0,
+                    'lic_min_late_no_kd'     => $bucket === 'lic_min_late_no_kd' ? $amt : 0.0,
+                    'lic_discount_no_kd'     => $bucket === 'lic_discount_no_kd' ? $amt : 0.0,
+                    'lic_warranty'           => $bucket === 'lic_warranty' ? $amt : 0.0,
+                    'lic_may_house_lic'      => $bucket === 'lic_may_house_lic' ? $amt : 0.0,
+                    'lic_may_house_min_late' => $bucket === 'lic_may_house_min_late' ? $amt : 0.0,
+                ]);
+                $countPanelMetrics = ($bucket === 'lic_main');
+                if ($cls['is_supplementary']) {
+                    $licBsRows[] = $row;
+                    $licBsTotals['count']++;
+                    if ($countPanelMetrics) {
+                        $licBsTotals['sheets'] += $sheets;
+                        $licBsTotals['area'] += $area;
+                    }
+                    $licBsTotals[$bucket] += $amt;
+                } else {
+                    $licMainRows[] = $row;
+                    $licMainTotals['count']++;
+                    if ($countPanelMetrics) {
+                        $licMainTotals['sheets'] += $sheets;
+                        $licMainTotals['area'] += $area;
+                    }
+                    $licMainTotals[$bucket] += $amt;
+                }
+            }
+        }
+
+        $sumLic = $licMainTotals['lic_main'] + $licBsTotals['lic_main'];
+        $sumGlass = $glassMainTotals['glass_main'] + $glassBsTotals['glass_main'];
+        $sumDiscountNoKd = $licMainTotals['lic_discount_no_kd'] + $licBsTotals['lic_discount_no_kd'];
+        $sumFlywood = $licMainTotals['lic_flywood'] + $licBsTotals['lic_flywood'];
+        $sumMinLateNoKd = $licMainTotals['lic_min_late_no_kd'] + $licBsTotals['lic_min_late_no_kd'];
+        $sumLateBmKd = $licMainTotals['lic_late_bm'] + $licBsTotals['lic_late_bm'];
+        $sumMayHouse = $licMainTotals['lic_may_house_lic'] + $licMainTotals['lic_may_house_min_late']
+            + $licBsTotals['lic_may_house_lic'] + $licBsTotals['lic_may_house_min_late']
+            + $glassMainTotals['glass_may_house'] + $glassBsTotals['glass_may_house'];
+        $sumWarranty = $licMainTotals['lic_warranty'] + $licBsTotals['lic_warranty']
+            + $glassMainTotals['glass_warranty'] + $glassBsTotals['glass_warranty'];
+
+        $totalRevenue = $sumLic + $sumGlass + $sumDiscountNoKd + $sumFlywood + $sumMinLateNoKd + $sumLateBmKd + $sumMayHouse;
+
+        return [
+            'lic_main_rows'     => $licMainRows,
+            'lic_bs_rows'       => $licBsRows,
+            'glass_main_rows'   => $glassMainRows,
+            'glass_bs_rows'     => $glassBsRows,
+            'lic_main_totals'   => $licMainTotals,
+            'lic_bs_totals'     => $licBsTotals,
+            'glass_main_totals' => $glassMainTotals,
+            'glass_bs_totals'   => $glassBsTotals,
+            'counts'            => [
+                'all'        => $validOrders->count(),
+                'lic_main'   => count($licMainRows),
+                'lic_bs'     => count($licBsRows),
+                'glass_main' => count($glassMainRows),
+                'glass_bs'   => count($glassBsRows),
+            ],
+            'summary'           => [
+                'total_revenue'      => $totalRevenue,
+                'debt_revenue'       => $debtTableRevenue,
+                'diff_vs_debt'       => $totalRevenue - $debtTableRevenue,
+                'lic'                => $sumLic,
+                'lic_sheets'         => $licMainTotals['sheets'] + $licBsTotals['sheets'],
+                'lic_area'           => round($licMainTotals['area'] + $licBsTotals['area'], 3),
+                'glass'              => $sumGlass,
+                'glass_sheets'       => $glassMainTotals['sheets'] + $glassBsTotals['sheets'],
+                'glass_area'         => round($glassMainTotals['area'] + $glassBsTotals['area'], 3),
+                'discount_no_kd'     => $sumDiscountNoKd,
+                'flywood'            => $sumFlywood,
+                'min_late_no_kd'     => $sumMinLateNoKd,
+                'late_bm_kd'         => $sumLateBmKd,
+                'may_house'          => $sumMayHouse,
+                'warranty'           => $sumWarranty,
+                'warranty_count'     => $warrantyCount,
+                'total_sheets'       => $validOrders->sum(fn($o) => (float) $o->total_sheets),
+                'total_area'         => round($validOrders->sum(fn($o) => (float) $o->total_area), 2),
+                'main_orders_count'  => count($licMainRows) + count($glassMainRows),
+                'bs_orders_count'    => count($licBsRows) + count($glassBsRows),
+            ],
+        ];
+    }
+
+    /**
+     * Tạo Sheet 2: Theo_Doi_Don_Hang chuẩn bố cục file SO THEO DOI DON HANG T12.xlsx
+     */
+    private function appendOrderTrackingSheet(\PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet, $orders, string $periodLabel): void
+    {
+        $report = $this->buildOrderTrackingReport($orders, 0);
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('Theo_Doi_Don_Hang');
+
+        $numFmt = '#,##0;#,##0;"-"';
+        $qtyFmt = '#,##0.##;#,##0.##;"-"';
+        $areaFmt = '#,##0.###;#,##0.###;"-"';
+
+        // Dòng 1-3: Bảng tổng hợp đầu trang (A1:I3)
+        $sheet->mergeCells('A1:D1')->setCellValue('A1', 'TỔNG DOANH SỐ ' . $periodLabel);
+        $sheet->setCellValue('E1', '=C2+C3+E2+E3+G2+G3+I2');
+        $sheet->setCellValue('F1', '=SUM(Bao_Cao_Doanh_Thu!I6,Bao_Cao_Doanh_Thu!K6,Bao_Cao_Doanh_Thu!L6,Bao_Cao_Doanh_Thu!P6,Bao_Cao_Doanh_Thu!Q6)');
+        $sheet->setCellValue('G1', '=E1-F1');
+
+        $sheet->mergeCells('A2:B2')->setCellValue('A2', 'DOANH SỐ LIC');
+        $sheet->setCellValue('C2', '=E6+S6');
+        $sheet->setCellValue('D2', 'DOANH SỐ CÁNH KÍNH');
+        $sheet->setCellValue('E2', '=AG6+AO6');
+        $sheet->setCellValue('F2', 'DOANH SỐ ĐƠN GG K TÍNH CHO KD');
+        $sheet->setCellValue('G2', '=K6+Y6');
+        $sheet->setCellValue('H2', 'ĐƠN FLYWOOD');
+        $sheet->setCellValue('I2', '=H6+V6');
+
+        $sheet->mergeCells('A3:B3')->setCellValue('A3', 'DOANH SỐ MIN/LATE K TÍNH SALES');
+        $sheet->setCellValue('C3', '=J6+X6');
+        $sheet->setCellValue('D3', 'DOANH SỐ LATE TÍNH CHO SALES');
+        $sheet->setCellValue('E3', '=I6+W6');
+        $sheet->setCellValue('F3', 'DOANH SỐ MAY HOUSE');
+        $sheet->setCellValue('G3', '=M6+N6+AA6+AB6+AI6+AQ6');
+        $sheet->setCellValue('H3', 'ĐƠN BẢO HÀNH');
+        $sheet->setCellValue('I3', '=L6+Z6+AJ6+AR6');
+
+        // Dòng 4-5: Tiêu đề 4 khối A..AR
+        $sheet->mergeCells('A4:G4')->setCellValue('A4', 'DOANH SỐ LIC (ĐƠN CHÍNH)');
+        $sheet->mergeCells('H4:H5')->setCellValue('H4', 'ĐƠN FLYWOOD');
+        $sheet->mergeCells('I4:I5')->setCellValue('I4', 'DOANH SỐ LATE BM TÍNH CHO KD');
+        $sheet->mergeCells('J4:J5')->setCellValue('J4', 'DOANH SỐ MIN/LATE K TÍNH CHO KD');
+        $sheet->mergeCells('K4:K5')->setCellValue('K4', 'DOANH SỐ K TÍNH CHO KD/ĐƠN GIẢM GIÁ');
+        $sheet->mergeCells('L4:L5')->setCellValue('L4', 'BẢO HÀNH');
+        $sheet->mergeCells('M4:N4')->setCellValue('M4', 'GIA CÔNG CHO MAY HOUSE');
+
+        $sheet->mergeCells('O4:U4')->setCellValue('O4', 'DOANH SỐ LIC (ĐƠN BỔ SUNG)');
+        $sheet->mergeCells('V4:V5')->setCellValue('V4', 'ĐƠN FLYWOOD');
+        $sheet->mergeCells('W4:W5')->setCellValue('W4', 'DOANH SỐ LATE TÍNH CHO KD');
+        $sheet->mergeCells('X4:X5')->setCellValue('X4', 'DOANH SỐ MIN/LATE K TÍNH CHO KD');
+        $sheet->mergeCells('Y4:Y5')->setCellValue('Y4', 'DOANH SỐ K TÍNH CHO KD/GIẢM GIÁ');
+        $sheet->mergeCells('Z4:Z5')->setCellValue('Z4', 'BẢO HÀNH / SỬA TẤM');
+        $sheet->mergeCells('AA4:AB4')->setCellValue('AA4', 'GIA CÔNG CHO MAY HOUSE');
+
+        $sheet->mergeCells('AC4:AJ4')->setCellValue('AC4', 'DOANH SỐ KÍNH (ĐƠN CHÍNH)');
+        $sheet->mergeCells('AK4:AR4')->setCellValue('AK4', 'DOANH SỐ KÍNH (ĐƠN BỔ SUNG)');
+
+        $row5Map = [
+            'A5' => 'Ngày đặt hàng', 'B5' => 'Mã KH', 'C5' => 'Tên xưởng', 'D5' => 'CHÍNH',
+            'E5' => "Đơn chính, bán phôi,\nchỉ dán LIC", 'F5' => 'Tổng số cánh', 'G5' => 'm2',
+            'M5' => 'LIC', 'N5' => 'MIN/LATE',
+            'O5' => 'Ngày đặt hàng', 'P5' => 'Mã KH', 'Q5' => 'Tên xưởng', 'R5' => 'BS',
+            'S5' => 'LIC', 'T5' => 'Tổng số cánh', 'U5' => 'm2',
+            'AA5' => 'LIC', 'AB5' => 'MIN/LATE',
+            'AC5' => 'Ngày đặt hàng', 'AD5' => 'Mã KH', 'AE5' => 'Tên xưởng', 'AF5' => 'CHÍNH',
+            'AG5' => 'KÍNH', 'AH5' => 'Tổng số cánh', 'AI5' => 'GIA CÔNG CHO MAY HOUSE', 'AJ5' => 'ĐH BẢO HÀNH',
+            'AK5' => 'Ngày đặt hàng', 'AL5' => 'Mã KH', 'AM5' => 'Tên xưởng', 'AN5' => 'BS',
+            'AO5' => 'KÍNH', 'AP5' => 'Tổng số cánh', 'AQ5' => 'GIA CÔNG CHO MAY HOUSE', 'AR5' => 'ĐH BẢO HÀNH',
+        ];
+        foreach ($row5Map as $cellRef => $label) {
+            $sheet->setCellValue($cellRef, $label);
+        }
+
+        $maxDataRows = max(
+            1,
+            count($report['lic_main_rows']),
+            count($report['lic_bs_rows']),
+            count($report['glass_main_rows']),
+            count($report['glass_bs_rows'])
+        );
+        $endDataRow = 6 + $maxDataRows;
+
+        // Dòng 6: SUM row
+        foreach (['E','F','G','H','I','J','K','L','M','N','S','T','U','V','W','X','Y','Z','AA','AB','AG','AH','AI','AJ','AO','AP','AQ','AR'] as $c) {
+            $sheet->setCellValue("{$c}6", "=SUM({$c}7:{$c}{$endDataRow})");
+        }
+
+        // Đổ dữ liệu 4 khối từ dòng 7
+        foreach ($report['lic_main_rows'] as $i => $row) {
+            $r = 7 + $i;
+            $sheet->setCellValue("A{$r}", $row['order_date']);
+            $sheet->setCellValue("B{$r}", $row['customer_code']);
+            $sheet->setCellValue("C{$r}", $row['customer_name']);
+            $sheet->setCellValue("D{$r}", $row['order_code']);
+            if ($row['lic_main'] > 0) $sheet->setCellValue("E{$r}", $row['lic_main']);
+            if ($row['lic_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("F{$r}", $row['sheets']);
+            if ($row['lic_main'] > 0 && $row['area'] > 0) $sheet->setCellValue("G{$r}", $row['area']);
+            if ($row['lic_flywood'] > 0) $sheet->setCellValue("H{$r}", $row['lic_flywood']);
+            if ($row['lic_late_bm'] > 0) $sheet->setCellValue("I{$r}", $row['lic_late_bm']);
+            if ($row['lic_min_late_no_kd'] > 0) $sheet->setCellValue("J{$r}", $row['lic_min_late_no_kd']);
+            if ($row['lic_discount_no_kd'] > 0) $sheet->setCellValue("K{$r}", $row['lic_discount_no_kd']);
+            if ($row['lic_warranty'] > 0) $sheet->setCellValue("L{$r}", $row['lic_warranty']);
+            if ($row['lic_may_house_lic'] > 0) $sheet->setCellValue("M{$r}", $row['lic_may_house_lic']);
+            if ($row['lic_may_house_min_late'] > 0) $sheet->setCellValue("N{$r}", $row['lic_may_house_min_late']);
+        }
+        foreach ($report['lic_bs_rows'] as $i => $row) {
+            $r = 7 + $i;
+            $sheet->setCellValue("O{$r}", $row['order_date']);
+            $sheet->setCellValue("P{$r}", $row['customer_code']);
+            $sheet->setCellValue("Q{$r}", $row['customer_name']);
+            $sheet->setCellValue("R{$r}", $row['order_code']);
+            if ($row['lic_main'] > 0) $sheet->setCellValue("S{$r}", $row['lic_main']);
+            if ($row['lic_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("T{$r}", $row['sheets']);
+            if ($row['lic_main'] > 0 && $row['area'] > 0) $sheet->setCellValue("U{$r}", $row['area']);
+            if ($row['lic_flywood'] > 0) $sheet->setCellValue("V{$r}", $row['lic_flywood']);
+            if ($row['lic_late_bm'] > 0) $sheet->setCellValue("W{$r}", $row['lic_late_bm']);
+            if ($row['lic_min_late_no_kd'] > 0) $sheet->setCellValue("X{$r}", $row['lic_min_late_no_kd']);
+            if ($row['lic_discount_no_kd'] > 0) $sheet->setCellValue("Y{$r}", $row['lic_discount_no_kd']);
+            if ($row['lic_warranty'] > 0) $sheet->setCellValue("Z{$r}", $row['lic_warranty']);
+            if ($row['lic_may_house_lic'] > 0) $sheet->setCellValue("AA{$r}", $row['lic_may_house_lic']);
+            if ($row['lic_may_house_min_late'] > 0) $sheet->setCellValue("AB{$r}", $row['lic_may_house_min_late']);
+        }
+        foreach ($report['glass_main_rows'] as $i => $row) {
+            $r = 7 + $i;
+            $sheet->setCellValue("AC{$r}", $row['order_date']);
+            $sheet->setCellValue("AD{$r}", $row['customer_code']);
+            $sheet->setCellValue("AE{$r}", $row['customer_name']);
+            $sheet->setCellValue("AF{$r}", $row['order_code']);
+            if ($row['glass_main'] > 0) $sheet->setCellValue("AG{$r}", $row['glass_main']);
+            if ($row['glass_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("AH{$r}", $row['sheets']);
+            if ($row['glass_may_house'] > 0) $sheet->setCellValue("AI{$r}", $row['glass_may_house']);
+            if ($row['glass_warranty'] > 0) $sheet->setCellValue("AJ{$r}", $row['glass_warranty']);
+        }
+        foreach ($report['glass_bs_rows'] as $i => $row) {
+            $r = 7 + $i;
+            $sheet->setCellValue("AK{$r}", $row['order_date']);
+            $sheet->setCellValue("AL{$r}", $row['customer_code']);
+            $sheet->setCellValue("AM{$r}", $row['customer_name']);
+            $sheet->setCellValue("AN{$r}", $row['order_code']);
+            if ($row['glass_main'] > 0) $sheet->setCellValue("AO{$r}", $row['glass_main']);
+            if ($row['glass_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("AP{$r}", $row['sheets']);
+            if ($row['glass_may_house'] > 0) $sheet->setCellValue("AQ{$r}", $row['glass_may_house']);
+            if ($row['glass_warranty'] > 0) $sheet->setCellValue("AR{$r}", $row['glass_warranty']);
+        }
+
+        // Styling Sheet 2
+        $sheet->getStyle('A1:I3')->getFont()->setBold(true)->setName('Times New Roman')->setSize(10);
+        $sheet->getStyle('A1:G1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FCE4D6');
+        $sheet->getStyle('A2:I3')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FFF2CC');
+        $sheet->getStyle('E1:G1')->getNumberFormat()->setFormatCode($numFmt);
+        foreach (['C2','E2','G2','I2','C3','E3','G3','I3'] as $cRef) {
+            $sheet->getStyle($cRef)->getNumberFormat()->setFormatCode($numFmt);
+        }
+
+        $sheet->getStyle('A4:AR5')->getFont()->setBold(true)->setName('Times New Roman')->setSize(9.5);
+        $sheet->getStyle('A4:AR5')->getAlignment()
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
+            ->setWrapText(true);
+        $sheet->getStyle('A4:N5')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('B7DEE8');
+        $sheet->getStyle('O4:AB5')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('D4CEBA');
+        $sheet->getStyle('AC4:AJ5')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('E2EFDA');
+        $sheet->getStyle('AK4:AR5')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FCE4D6');
+
+        $sheet->getStyle('A6:AR6')->getFont()->setBold(true)->setName('Times New Roman')->setSize(10);
+        $sheet->getStyle('A6:AR6')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('FFFF00');
+
+        foreach (['E','H','I','J','K','L','M','N','S','V','W','X','Y','Z','AA','AB','AG','AI','AJ','AO','AQ','AR'] as $c) {
+            $sheet->getStyle("{$c}6:{$c}{$endDataRow}")->getNumberFormat()->setFormatCode($numFmt);
+        }
+        foreach (['F','T','AH','AP'] as $c) {
+            $sheet->getStyle("{$c}6:{$c}{$endDataRow}")->getNumberFormat()->setFormatCode($qtyFmt);
+        }
+        foreach (['G','U'] as $c) {
+            $sheet->getStyle("{$c}6:{$c}{$endDataRow}")->getNumberFormat()->setFormatCode($areaFmt);
+        }
+
+        $sheet->getStyle("A1:AR{$endDataRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
+                    'color' => ['rgb' => '000000'],
+                ],
+            ],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+        $sheet->getRowDimension(2)->setRowHeight(24);
+        $sheet->getRowDimension(3)->setRowHeight(24);
+        $sheet->getRowDimension(4)->setRowHeight(26);
+        $sheet->getRowDimension(5)->setRowHeight(30);
+        $sheet->getRowDimension(6)->setRowHeight(22);
+
+        for ($ci = 1; $ci <= 44; $ci++) {
+            $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci);
+            $sheet->getColumnDimension($colL)->setWidth(14);
+        }
+        $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('Q')->setWidth(24);
+        $sheet->getColumnDimension('AE')->setWidth(24);
+        $sheet->getColumnDimension('AM')->setWidth(24);
+        $sheet->freezePane('A7');
     }
 }
