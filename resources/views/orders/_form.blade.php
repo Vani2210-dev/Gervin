@@ -1079,13 +1079,13 @@ window.parseSmartNumber = function(str, fieldHint) {
         const after = parts[1];
         
         // Bắt đầu bằng 0 (0,45, 0,045) hoặc sau không phải 3 chữ số (1,5, 12,5) -> số thập phân
-        if (before === '0' || before === '' || after.length !== 3 || isDimensionField) {
+        if (before === '0' || before === '' || after.length !== 3) {
             s = s.replace(/,/g, '.');
             const num = parseFloat(s);
             return isNaN(num) ? 0 : num;
         }
         
-        if (isCurrencyField || before.length >= 2 || after === '000') {
+        if (isCurrencyField || isDimensionField || before.length >= 2 || after === '000') {
             s = s.replace(/,/g, '');
             const num = parseFloat(s);
             return isNaN(num) ? 0 : num;

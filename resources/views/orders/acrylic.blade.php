@@ -2412,18 +2412,13 @@ function confirmExcelImport() {
                 }
             }
 
-            if (item.total_price !== undefined && item.total_price !== '') {
-                const formattedTotal = Number(item.total_price).toLocaleString('vi-VN');
-                const el = newRow.querySelector('input[name*="[total_price]"]');
-                if (el) {
-                    el.value = formattedTotal;
-                    el.setAttribute('data-exact-value', item.total_price);
-                }
-            }
-
             // Cập nhật kiểu hiển thị của ô Vát sau khi gán từ Excel (giữ data-auto-sync="none")
             updateBevelFieldStyle(newRow);
             updateEdgeBevel(newRow);
+
+            // Tự động tính lại Cánh (m2) và Thành tiền ngay sau khi nhập
+            applyNarrowWidthRule(newRow, false);
+            calculateTotalPrice(newRow, 'height');
         });
     });
 

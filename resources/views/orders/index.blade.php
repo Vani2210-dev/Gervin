@@ -98,17 +98,15 @@
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Search --}}
                         <form method="GET" action="{{ route('orders.index') }}" class="navbar-search">
-                            <input type="hidden" name="per_page" value="{{ $perPage }}">
-                            @if(!empty($isViewingNhapKho))
-                                <input type="hidden" name="filter_nhap_kho" value="1">
-                            @endif
-                            @if(request()->filled('filter_warehouse_status'))
-                                <input type="hidden" name="filter_warehouse_status" value="{{ request('filter_warehouse_status') }}">
-                            @endif
-                            @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_mode" value="{{ $dateMode }}">
-                                <input type="hidden" name="date_val" value="{{ $dateVal }}">
-                            @endif
+                            @foreach(request()->except(['search', 'page']) as $k => $v)
+                                @if(is_array($v))
+                                    @foreach($v as $arrV)
+                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
+                                    @endforeach
+                                @elseif($v !== null && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
                                 <input type="text" name="search" class="form-control form-control-sm border-neutral-200 rounded-lg pl-9 pr-3 w-60 md:w-72" placeholder="Tìm kiếm đơn hàng..." value="{{ $search }}">
@@ -147,13 +145,37 @@
                         </a>
                         @endif
 
+                        @php
+                            $detailedFilterKeys = [
+                                'filter_customer_id', 'filter_market_group_id', 'filter_status', 'filter_type',
+                                'filter_relation_type', 'filter_approval', 'filter_payment_status',
+                                'filter_supply_code', 'filter_min_amount', 'filter_max_amount',
+                                'filter_deadline_status', 'filter_deadline_from', 'filter_deadline_to',
+                            ];
+                            $activeFilterCount = collect($detailedFilterKeys)->filter(fn($k) => request()->filled($k))->count();
+                            if (request()->filled('filter_warehouse_status') && request('filter_warehouse_status') !== 'all') {
+                                $activeFilterCount++;
+                            }
+                            $hasActiveDateFilter = request()->filled('start_date') || request()->filled('end_date')
+                                || request()->filled('filter_start_date') || request()->filled('filter_end_date')
+                                || (request()->filled('date_preset') && request('date_preset') !== 'all')
+                                || ($dateMode !== 'all' && request()->filled('date_mode'));
+                            if ($hasActiveDateFilter) {
+                                $activeFilterCount++;
+                            }
+                            $hasAnyFilter = $activeFilterCount > 0 || trim((string)$search) !== '';
+                        @endphp
+
                         <button type="button" onclick="openModal('filter-modal')"
-                            class="btn bg-light-600 text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 font-medium text-neutral-700 hover:bg-neutral-200 transition">
+                            class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1.5 font-semibold transition {{ $activeFilterCount > 0 ? 'bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100' : 'bg-light-600 text-neutral-700 hover:bg-neutral-200' }}">
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
-                            Lọc
+                            <span>Lọc</span>
+                            @if($activeFilterCount > 0)
+                                <span class="bg-primary-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">{{ $activeFilterCount }}</span>
+                            @endif
                         </button>
-                        @if(request()->filled('filter_customer_id') || request()->filled('filter_status') || request()->filled('filter_type') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || ($dateMode !== 'all' && request()->filled('date_mode')))
-                        <a href="{{ route('orders.index', !empty($isViewingNhapKho) ? ['filter_nhap_kho' => '1'] : []) }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
+                        @if($hasAnyFilter)
+                        <a href="{{ route('orders.index', array_filter(['filter_nhap_kho' => !empty($isViewingNhapKho) ? '1' : null, 'per_page' => $perPage != 10 ? $perPage : null])) }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
                         </a>
@@ -197,21 +219,19 @@
                         <x-date-filter :action="route('orders.index')" />
                     </div>
 
-                    {{-- Per page --}}
+                    {{-- Per page (Giữ nguyên toàn bộ bộ lọc đang áp dụng) --}}
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
                         <form method="GET" action="{{ route('orders.index') }}" id="perPageForm">
-                            <input type="hidden" name="search" value="{{ $search }}">
-                            @if(!empty($isViewingNhapKho))
-                                <input type="hidden" name="filter_nhap_kho" value="1">
-                            @endif
-                            @if(request()->filled('filter_warehouse_status'))
-                                <input type="hidden" name="filter_warehouse_status" value="{{ request('filter_warehouse_status') }}">
-                            @endif
-                            @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_mode" value="{{ $dateMode }}">
-                                <input type="hidden" name="date_val" value="{{ $dateVal }}">
-                            @endif
+                            @foreach(request()->except(['per_page', 'page']) as $k => $v)
+                                @if(is_array($v))
+                                    @foreach($v as $arrV)
+                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
+                                    @endforeach
+                                @elseif($v !== null && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
                                 @foreach([10, 25, 50, 100] as $option)
@@ -690,10 +710,18 @@
     </div>
 </div>
 
-{{-- Modal Lọc --}}
-<x-modal name="filter-modal" maxWidth="lg">
-    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
-        <h5 class="font-semibold text-base">Lọc đơn hàng</h5>
+{{-- Modal Lọc Chi Tiết --}}
+<x-modal name="filter-modal" maxWidth="2xl">
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/70">
+        <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 border border-primary-200 flex items-center justify-center">
+                <iconify-icon icon="solar:filter-bold-duotone" class="text-lg"></iconify-icon>
+            </span>
+            <div>
+                <h5 class="font-bold text-base text-neutral-800 m-0">Bộ lọc đơn hàng chi tiết</h5>
+                <p class="text-[11px] text-neutral-500 m-0">Kết hợp nhiều tiêu chí, giữ nguyên khi đổi số dòng hiển thị (10, 25, 50, 100)</p>
+            </div>
+        </div>
         <button type="button" onclick="closeModal('filter-modal')" class="text-secondary-light hover:text-neutral-700 text-xl leading-none">&times;</button>
     </div>
     <form action="{{ route('orders.index') }}" method="GET" id="orderFilterModalForm">
@@ -702,70 +730,285 @@
         @if(!empty($isViewingNhapKho))
             <input type="hidden" name="filter_nhap_kho" value="1">
         @endif
-        <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
 
-            <div class="form-group md:col-span-2">
-                <label class="form-label font-semibold text-sm text-neutral-600">Khách hàng</label>
-                <select name="filter_customer_id" id="filter_customer_id" class="rounded-lg w-full">
-                    <option value="">-- Tất cả khách hàng --</option>
-                    @foreach($customers as $c)
-                        <option value="{{ $c->id }}" {{ request('filter_customer_id') == $c->id ? 'selected' : '' }}>
-                            {{ $c->customer_code }} - {{ $c->name }}
-                        </option>
-                    @endforeach
-                </select>
+        <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+            {{-- Nhóm 1: Khách hàng & Phân loại đơn --}}
+            <div class="space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                    <iconify-icon icon="lucide:users" class="text-sm"></iconify-icon>
+                    <span>1. Khách hàng & Phân loại đơn hàng</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <div class="md:col-span-2">
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Khách hàng</label>
+                        <select name="filter_customer_id" id="filter_customer_id" class="rounded-lg w-full text-xs">
+                            <option value="">-- Tất cả khách hàng --</option>
+                            @foreach($customers as $c)
+                                <option value="{{ $c->id }}" {{ request('filter_customer_id') == $c->id ? 'selected' : '' }}>
+                                    {{ $c->customer_code }} - {{ $c->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhóm thị trường</label>
+                        <select name="filter_market_group_id" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả nhóm --</option>
+                            @foreach($marketGroups ?? [] as $mg)
+                                <option value="{{ $mg->id }}" {{ request('filter_market_group_id') == $mg->id ? 'selected' : '' }}>
+                                    {{ $mg->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Trạng thái đơn</label>
+                        <select name="filter_status" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="draft" {{ request('filter_status') === 'draft' ? 'selected' : '' }}>Nháp</option>
+                            <option value="pending" {{ request('filter_status') === 'pending' ? 'selected' : '' }}>Chờ xử lý</option>
+                            <option value="edit_requested" {{ request('filter_status') === 'edit_requested' ? 'selected' : '' }}>Yêu cầu sửa đơn</option>
+                            <option value="transferred" {{ request('filter_status') === 'transferred' ? 'selected' : '' }}>Chuyển sản xuất</option>
+                            <option value="in_production" {{ request('filter_status') === 'in_production' ? 'selected' : '' }}>Đang sản xuất</option>
+                            <option value="completed" {{ request('filter_status') === 'completed' ? 'selected' : '' }}>Hoàn thành</option>
+                            <option value="cancelled" {{ request('filter_status') === 'cancelled' ? 'selected' : '' }}>Đã hủy</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Loại đơn</label>
+                        <select name="filter_type" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
+                            <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
+                            <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                            <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                            <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                            <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
+                            <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ & Vật tư</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nguồn / Tính chất đơn</label>
+                        <select name="filter_relation_type" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="main" {{ request('filter_relation_type') === 'main' ? 'selected' : '' }}>Đơn chính (gốc)</option>
+                            <option value="additional" {{ request('filter_relation_type') === 'additional' ? 'selected' : '' }}>Đơn bổ sung</option>
+                            <option value="rework" {{ request('filter_relation_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                            <option value="warranty" {{ request('filter_relation_type') === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
+                            <option value="returned" {{ request('filter_relation_type') === 'returned' ? 'selected' : '' }}>Đơn đã trả ván</option>
+                        </select>
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label class="form-label font-semibold text-sm text-neutral-600">Trạng thái</label>
-                <select name="filter_status" class="form-select rounded-lg">
-                    <option value="">Tất cả</option>
-                    <option value="draft" {{ request('filter_status') === 'draft' ? 'selected' : '' }}>Nháp</option>
-                    <option value="pending" {{ request('filter_status') === 'pending' ? 'selected' : '' }}>Chờ xử lý</option>
-                    <option value="edit_requested" {{ request('filter_status') === 'edit_requested' ? 'selected' : '' }}>Yêu cầu sửa đơn</option>
-                    <option value="transferred" {{ request('filter_status') === 'transferred' ? 'selected' : '' }}>Chuyển sản xuất</option>
-                    <option value="in_production" {{ request('filter_status') === 'in_production' ? 'selected' : '' }}>Đang sản xuất</option>
-                    <option value="completed" {{ request('filter_status') === 'completed' ? 'selected' : '' }}>Hoàn thành</option>
-                    <option value="cancelled" {{ request('filter_status') === 'cancelled' ? 'selected' : '' }}>Đã hủy</option>
-                </select>
+
+            {{-- Nhóm 2: Duyệt, Kho, Vật tư & Giá trị --}}
+            <div class="space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                    <iconify-icon icon="lucide:clipboard-check" class="text-sm"></iconify-icon>
+                    <span>2. Duyệt, Phiếu kho, Thanh toán & Vật tư</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tiến trình xét duyệt</label>
+                        <select name="filter_approval" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="none" {{ request('filter_approval') === 'none' ? 'selected' : '' }}>Chưa duyệt (0/2)</option>
+                            <option value="accountant_only" {{ request('filter_approval') === 'accountant_only' ? 'selected' : '' }}>Kế toán đã duyệt (1/2)</option>
+                            <option value="both" {{ request('filter_approval') === 'both' ? 'selected' : '' }}>Đã duyệt đủ (2/2)</option>
+                            <option value="rejected" {{ request('filter_approval') === 'rejected' ? 'selected' : '' }}>Đang yêu cầu sửa</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Phiếu kho (PXK / PNK)</label>
+                        <select name="filter_warehouse_status" class="form-select rounded-lg text-xs">
+                            <option value="all" {{ request('filter_warehouse_status', 'all') === 'all' ? 'selected' : '' }}>-- Tất cả --</option>
+                            <option value="missing_issue" {{ request('filter_warehouse_status') === 'missing_issue' ? 'selected' : '' }}>Chưa xuất kho (Chưa PXK)</option>
+                            <option value="has_issue" {{ request('filter_warehouse_status') === 'has_issue' ? 'selected' : '' }}>Đã có PXK</option>
+                            <option value="missing_receipt" {{ request('filter_warehouse_status') === 'missing_receipt' ? 'selected' : '' }}>Chưa nhập kho (Chưa PNK)</option>
+                            <option value="has_receipt" {{ request('filter_warehouse_status') === 'has_receipt' ? 'selected' : '' }}>Đã có PNK</option>
+                            <option value="missing_any" {{ request('filter_warehouse_status') === 'missing_any' ? 'selected' : '' }}>Thiếu PXK hoặc PNK</option>
+                            <option value="completed_both" {{ request('filter_warehouse_status') === 'completed_both' ? 'selected' : '' }}>Đã đủ cả PXK & PNK</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Thanh toán đơn hàng</label>
+                        <select name="filter_payment_status" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="unpaid" {{ request('filter_payment_status') === 'unpaid' ? 'selected' : '' }}>Chưa thanh toán</option>
+                            <option value="partial" {{ request('filter_payment_status') === 'partial' ? 'selected' : '' }}>Thanh toán một phần</option>
+                            <option value="paid" {{ request('filter_payment_status') === 'paid' ? 'selected' : '' }}>Đã thanh toán đủ</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Mã vật tư / Tên ván</label>
+                        <input type="text" name="filter_supply_code" value="{{ request('filter_supply_code') }}"
+                               placeholder="VD: GV113, ML, Kính..."
+                               class="form-control rounded-lg text-xs">
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tổng tiền từ (VNĐ)</label>
+                        <input type="number" min="0" step="1000" name="filter_min_amount" value="{{ request('filter_min_amount') }}"
+                               placeholder="VD: 1000000"
+                               class="form-control rounded-lg text-xs">
+                    </div>
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tổng tiền đến (VNĐ)</label>
+                        <input type="number" min="0" step="1000" name="filter_max_amount" value="{{ request('filter_max_amount') }}"
+                               placeholder="VD: 20000000"
+                               class="form-control rounded-lg text-xs">
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label class="form-label font-semibold text-sm text-neutral-600">Loại đơn</label>
-                <select name="filter_type" class="form-select rounded-lg">
-                    <option value="">Tất cả</option>
-                    <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
-                    <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
-                    <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
-                    <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
-                    <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
-                    <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
-                    <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ & Vật tư</option>
-                </select>
-            </div>
-            @if(!empty($isViewingNhapKho))
-            <div class="form-group md:col-span-2">
-                <label class="form-label font-semibold text-sm text-neutral-600">Trạng thái phiếu kho (PXK / PNK)</label>
-                <select name="filter_warehouse_status" class="form-select rounded-lg">
-                    <option value="all" {{ request('filter_warehouse_status') === 'all' || !request('filter_warehouse_status') ? 'selected' : '' }}>Tất cả</option>
-                    <option value="missing_issue" {{ request('filter_warehouse_status') === 'missing_issue' ? 'selected' : '' }}>Chưa xuất kho (Chưa có PXK)</option>
-                    <option value="has_issue" {{ request('filter_warehouse_status') === 'has_issue' ? 'selected' : '' }}>Đã xuất kho (Đã có PXK)</option>
-                    <option value="missing_receipt" {{ request('filter_warehouse_status') === 'missing_receipt' ? 'selected' : '' }}>Chưa nhập kho (Chưa có PNK)</option>
-                    <option value="has_receipt" {{ request('filter_warehouse_status') === 'has_receipt' ? 'selected' : '' }}>Đã nhập kho (Đã có PNK)</option>
-                    <option value="missing_any" {{ request('filter_warehouse_status') === 'missing_any' ? 'selected' : '' }}>Thiếu PXK hoặc PNK</option>
-                    <option value="completed_both" {{ request('filter_warehouse_status') === 'completed_both' ? 'selected' : '' }}>Đã hoàn tất kho (Đủ cả PXK & PNK)</option>
-                </select>
-            </div>
-            @endif
-            <div class="form-group md:col-span-2">
-                <label class="form-label font-semibold text-sm text-neutral-600 mb-1.5 block">Thời gian đặt đơn</label>
-                <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :standalone="false" formId="orderFilterModalForm" prefix="modal_order_fdf" />
+
+            {{-- Nhóm 3: Thời gian đặt đơn & Hạn giao --}}
+            <div class="space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                    <iconify-icon icon="lucide:calendar-range" class="text-sm"></iconify-icon>
+                    <span>3. Thời gian đặt đơn & Hạn giao hàng</span>
+                </div>
+                @php
+                    $modalPreset = request('date_preset', ($dateMode === 'all' ? 'all' : 'custom'));
+                @endphp
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div class="md:col-span-2 bg-neutral-50 border border-neutral-200 rounded-xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <span class="text-xs font-semibold text-neutral-700">Ngày đặt đơn (Chọn nhanh hoặc khoảng ngày):</span>
+                            <input type="hidden" name="date_preset" id="modalOrderDatePreset" value="{{ $modalPreset }}">
+                            <div class="flex flex-wrap gap-1">
+                                @foreach(['all' => 'Tất cả', 'today' => 'Hôm nay', 'yesterday' => 'Hôm qua', '7_days' => '7 ngày', 'this_month' => 'Tháng này', 'last_month' => 'Tháng trước', 'this_year' => 'Năm nay'] as $pKey => $pLabel)
+                                    <button type="button" onclick="setOrderModalDatePreset('{{ $pKey }}')"
+                                            data-modal-preset-btn="{{ $pKey }}"
+                                            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition {{ $modalPreset === $pKey ? 'bg-primary-600 text-white shadow-2xs' : 'bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100' }}">
+                                        {{ $pLabel }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-[11px] text-neutral-500 font-semibold block mb-1">Đặt đơn từ ngày</label>
+                                <input type="date" name="start_date" id="modalOrderStartDate" value="{{ $startDate }}"
+                                       onchange="markOrderModalCustomDate()"
+                                       class="form-control rounded-lg text-xs bg-white">
+                            </div>
+                            <div>
+                                <label class="text-[11px] text-neutral-500 font-semibold block mb-1">Đặt đơn đến ngày</label>
+                                <input type="date" name="end_date" id="modalOrderEndDate" value="{{ $endDate }}"
+                                       onchange="markOrderModalCustomDate()"
+                                       class="form-control rounded-lg text-xs bg-white">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Cảnh báo hạn giao (Deadline)</label>
+                        <select name="filter_deadline_status" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="overdue" {{ request('filter_deadline_status') === 'overdue' ? 'selected' : '' }}>Quá hạn giao (Chưa hoàn thành)</option>
+                            <option value="due_today" {{ request('filter_deadline_status') === 'due_today' ? 'selected' : '' }}>Đến hạn hôm nay</option>
+                            <option value="due_soon" {{ request('filter_deadline_status') === 'due_soon' ? 'selected' : '' }}>Sắp đến hạn (3 ngày tới)</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Hạn giao từ ngày</label>
+                            <input type="date" name="filter_deadline_from" value="{{ request('filter_deadline_from') }}" class="form-control rounded-lg text-xs">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Hạn giao đến ngày</label>
+                            <input type="date" name="filter_deadline_to" value="{{ request('filter_deadline_to') }}" class="form-control rounded-lg text-xs">
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="px-6 py-4 border-t border-neutral-200 flex gap-3">
-            <button type="submit" class="btn btn-primary px-5 py-2.5 rounded-lg">Áp dụng lọc</button>
-            <button type="button" onclick="closeModal('filter-modal')" class="btn btn-neutral px-5 py-2.5 rounded-lg">Hủy</button>
+        <div class="px-6 py-4 border-t border-neutral-200 flex items-center justify-between gap-3 bg-neutral-50/70">
+            <button type="button" onclick="resetOrderFilterModal()" class="btn bg-white hover:bg-neutral-100 text-neutral-600 border border-neutral-300 px-4 py-2 rounded-lg text-xs font-semibold">
+                Đặt lại bộ lọc
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeModal('filter-modal')" class="btn btn-neutral px-4 py-2 rounded-lg text-xs font-semibold">Hủy</button>
+                <button type="submit" class="btn btn-primary px-5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                    Áp dụng lọc
+                </button>
+            </div>
         </div>
     </form>
 </x-modal>
+
+<script>
+    function setOrderModalDatePreset(preset) {
+        const presetInput = document.getElementById('modalOrderDatePreset');
+        const startEl = document.getElementById('modalOrderStartDate');
+        const endEl = document.getElementById('modalOrderEndDate');
+        if (presetInput) presetInput.value = preset;
+
+        const fmt = (d) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+        const now = new Date();
+        let s = '', e = '';
+        if (preset === 'today') {
+            s = e = fmt(now);
+        } else if (preset === 'yesterday') {
+            const y = new Date(now);
+            y.setDate(now.getDate() - 1);
+            s = e = fmt(y);
+        } else if (preset === '7_days') {
+            const d7 = new Date(now);
+            d7.setDate(now.getDate() - 6);
+            s = fmt(d7);
+            e = fmt(now);
+        } else if (preset === 'this_month') {
+            s = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+            e = fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        } else if (preset === 'last_month') {
+            s = fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+            e = fmt(new Date(now.getFullYear(), now.getMonth(), 0));
+        } else if (preset === 'this_year') {
+            s = `${now.getFullYear()}-01-01`;
+            e = `${now.getFullYear()}-12-31`;
+        }
+
+        if (startEl) startEl.value = s;
+        if (endEl) endEl.value = e;
+
+        document.querySelectorAll('[data-modal-preset-btn]').forEach(btn => {
+            const active = btn.getAttribute('data-modal-preset-btn') === preset;
+            btn.className = active
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-primary-600 text-white shadow-2xs'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100';
+        });
+    }
+
+    function markOrderModalCustomDate() {
+        const presetInput = document.getElementById('modalOrderDatePreset');
+        if (presetInput) presetInput.value = 'custom';
+        document.querySelectorAll('[data-modal-preset-btn]').forEach(btn => {
+            btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100';
+        });
+    }
+
+    function resetOrderFilterModal() {
+        const form = document.getElementById('orderFilterModalForm');
+        if (!form) return;
+        form.querySelectorAll('input:not([type="hidden"]), select').forEach(el => {
+            if (el.id === 'filter_customer_id' && el.tomselect) {
+                el.tomselect.clear();
+            } else if (el.name === 'filter_warehouse_status') {
+                el.value = 'all';
+            } else {
+                el.value = '';
+            }
+        });
+        setOrderModalDatePreset('all');
+    }
+</script>
 
 @if($canBulkDeleteOrders)
 <script>

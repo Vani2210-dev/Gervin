@@ -82,68 +82,8 @@ class OrderController extends Controller
             'issues',
         ];
 
-        $query = Order::with($relations)
-            ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
-                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-                $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
-                    $cq->whereIn('market_group_id', $userMarketGroupIds);
-                });
-            })
-            ->when($isViewingNhapKho, function ($q) {
-                $q->whereNhapKho();
-            }, function ($q) use ($isViewingDrafts) {
-                $q->whereNotNhapKho();
-                if (!$isViewingDrafts) {
-                    $q->where('status', '!=', 'draft');
-                }
-            })
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($query) use ($search) {
-                    $query->where('order_code', 'like', "%$search%")
-                        ->orWhere('customer_name', 'like', "%$search%")
-                        ->orWhere('phone', 'like', "%$search%")
-                        ->orWhereHas('customer', function ($cq) use ($search) {
-                            $cq->where('name', 'like', "%$search%")
-                               ->orWhere('customer_code', 'like', "%$search%");
-                        });
-                });
-            })
-
-            ->when($request->filled('filter_customer_id'), function ($q) use ($request) {
-                $q->where('customer_id', $request->filter_customer_id);
-            })
-            ->when($request->filled('filter_status'), function ($q) use ($request) {
-                if ($request->filter_status === 'edit_requested') {
-                    $q->whereNotNull('edit_reason')->where('edit_reason', '!=', '');
-                } else {
-                    $q->where('status', $request->filter_status);
-                }
-            })
-            ->when($request->filled('filter_type'), function ($q) use ($request) {
-                if ($request->filter_type === 'rework') {
-                    $q->where('relation_type', 'rework');
-                } else {
-                    $q->where('type', $request->filter_type);
-                }
-            })
-            ->when($isViewingNhapKho && $request->filled('filter_warehouse_status'), function ($q) use ($request) {
-                $whStatus = $request->filter_warehouse_status;
-                if ($whStatus === 'missing_issue') {
-                    $q->whereDoesntHave('issues');
-                } elseif ($whStatus === 'has_issue') {
-                    $q->whereHas('issues');
-                } elseif ($whStatus === 'missing_receipt') {
-                    $q->whereDoesntHave('receipts');
-                } elseif ($whStatus === 'has_receipt') {
-                    $q->whereHas('receipts');
-                } elseif ($whStatus === 'missing_any') {
-                    $q->where(function($sub) {
-                        $sub->whereDoesntHave('issues')->orWhereDoesntHave('receipts');
-                    });
-                } elseif ($whStatus === 'completed_both') {
-                    $q->whereHas('issues')->whereHas('receipts');
-                }
-            });
+        $query = Order::with($relations);
+        $this->applyOrderIndexFilters($query, $request, $isViewingNhapKho, $user);
 
         $dateFilterData = [];
         $this->applyDateFilter($query, $request, 'order_date', $dateFilterData);
@@ -212,8 +152,10 @@ class OrderController extends Controller
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
             $customers = \App\Models\Customer::whereIn('market_group_id', $userMarketGroupIds)->orderBy('name')->get();
+            $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
         } else {
             $customers = \App\Models\Customer::orderBy('name')->get();
+            $marketGroups = \App\Models\MarketGroup::orderBy('name')->get();
         }
 
         $draftOrdersCount = Order::where('status', 'draft')
@@ -249,6 +191,7 @@ class OrderController extends Controller
             'totalPaidSum',
             'totalDebtSum',
             'customers',
+            'marketGroups',
             'draftOrdersCount',
             'nhapKhoOrdersCount',
             'isViewingNhapKho',
@@ -259,6 +202,158 @@ class OrderController extends Controller
             'endDate',
             'filterWarehouseStatus'
         ));
+    }
+
+    /**
+     * Áp dụng đồng bộ toàn bộ bộ lọc danh sách & xuất Excel đơn hàng.
+     */
+    protected function applyOrderIndexFilters($query, Request $request, bool $isViewingNhapKho, $user): void
+    {
+        $search = trim((string) $request->input('search', ''));
+        $isViewingDrafts = $request->input('filter_status') === 'draft';
+
+        $query->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
+                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+                $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
+                    $cq->whereIn('market_group_id', $userMarketGroupIds);
+                });
+            })
+            ->when($isViewingNhapKho, function ($q) {
+                $q->whereNhapKho();
+            }, function ($q) use ($isViewingDrafts) {
+                $q->whereNotNhapKho();
+                if (!$isViewingDrafts) {
+                    $q->where('status', '!=', 'draft');
+                }
+            })
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('order_code', 'like', "%{$search}%")
+                        ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhereHas('customer', function ($cq) use ($search) {
+                            $cq->where('name', 'like', "%{$search}%")
+                               ->orWhere('customer_code', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($request->filled('filter_customer_id'), function ($q) use ($request) {
+                $q->where('customer_id', $request->filter_customer_id);
+            })
+            ->when($request->filled('filter_market_group_id'), function ($q) use ($request) {
+                $q->whereHas('customer', function ($cq) use ($request) {
+                    $cq->where('market_group_id', $request->filter_market_group_id);
+                });
+            })
+            ->when($request->filled('filter_status'), function ($q) use ($request) {
+                if ($request->filter_status === 'edit_requested') {
+                    $q->whereNotNull('edit_reason')->where('edit_reason', '!=', '');
+                } else {
+                    $q->where('status', $request->filter_status);
+                }
+            })
+            ->when($request->filled('filter_type'), function ($q) use ($request) {
+                if ($request->filter_type === 'rework') {
+                    $q->where('relation_type', 'rework');
+                } else {
+                    $q->where('type', $request->filter_type);
+                }
+            })
+            ->when($request->filled('filter_relation_type'), function ($q) use ($request) {
+                $rel = $request->filter_relation_type;
+                if ($rel === 'main') {
+                    $q->whereNull('relation_type');
+                } elseif (in_array($rel, ['rework', 'additional', 'warranty'], true)) {
+                    $q->where('relation_type', $rel);
+                } elseif ($rel === 'returned') {
+                    $q->where('board_return_status', 'returned');
+                }
+            })
+            ->when($request->filled('filter_approval'), function ($q) use ($request) {
+                $appFilter = $request->filter_approval;
+                if ($appFilter === 'none') {
+                    $q->whereNull('accountant_approved_by')->whereNull('technical_approved_by');
+                } elseif ($appFilter === 'accountant_only') {
+                    $q->whereNotNull('accountant_approved_by')->whereNull('technical_approved_by');
+                } elseif ($appFilter === 'both') {
+                    $q->whereNotNull('accountant_approved_by')->whereNotNull('technical_approved_by');
+                } elseif ($appFilter === 'rejected') {
+                    $q->whereNotNull('edit_reason')->where('edit_reason', '!=', '');
+                }
+            })
+            ->when($request->filled('filter_warehouse_status') && $request->filter_warehouse_status !== 'all', function ($q) use ($request) {
+                $whStatus = $request->filter_warehouse_status;
+                if ($whStatus === 'missing_issue') {
+                    $q->whereDoesntHave('issues');
+                } elseif ($whStatus === 'has_issue') {
+                    $q->whereHas('issues');
+                } elseif ($whStatus === 'missing_receipt') {
+                    $q->whereDoesntHave('receipts');
+                } elseif ($whStatus === 'has_receipt') {
+                    $q->whereHas('receipts');
+                } elseif ($whStatus === 'missing_any') {
+                    $q->where(function ($sub) {
+                        $sub->whereDoesntHave('issues')->orWhereDoesntHave('receipts');
+                    });
+                } elseif ($whStatus === 'completed_both') {
+                    $q->whereHas('issues')->whereHas('receipts');
+                }
+            })
+            ->when($request->filled('filter_payment_status'), function ($q) use ($request) {
+                $payStatus = $request->filter_payment_status;
+                if ($payStatus === 'unpaid') {
+                    $q->where('total_amount', '>', 0)->whereDoesntHave('orderPayments');
+                } elseif ($payStatus === 'partial') {
+                    $q->whereHas('orderPayments')
+                        ->whereRaw('COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer_payments.order_id = orders.id), 0) < ROUND(orders.total_amount, -3)');
+                } elseif ($payStatus === 'paid') {
+                    $q->where('total_amount', '>', 0)
+                        ->whereRaw('COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer_payments.order_id = orders.id), 0) >= ROUND(orders.total_amount, -3)');
+                }
+            })
+            ->when($request->filled('filter_supply_code'), function ($q) use ($request) {
+                $supplyCode = trim((string) $request->filter_supply_code);
+                if ($supplyCode !== '') {
+                    $q->whereHas('supplies', function ($sq) use ($supplyCode) {
+                        $sq->where('order_supply_code', 'like', "%{$supplyCode}%")
+                           ->orWhere('supply_name', 'like', "%{$supplyCode}%");
+                    });
+                }
+            })
+            ->when($request->filled('filter_min_amount'), function ($q) use ($request) {
+                $raw = preg_replace('/[^\d]/', '', (string) $request->filter_min_amount);
+                if ($raw !== '') {
+                    $q->where('total_amount', '>=', (float) $raw);
+                }
+            })
+            ->when($request->filled('filter_max_amount'), function ($q) use ($request) {
+                $raw = preg_replace('/[^\d]/', '', (string) $request->filter_max_amount);
+                if ($raw !== '') {
+                    $q->where('total_amount', '<=', (float) $raw);
+                }
+            })
+            ->when($request->filled('filter_deadline_status'), function ($q) use ($request) {
+                $dlStatus = $request->filter_deadline_status;
+                if ($dlStatus === 'overdue') {
+                    $q->whereNotIn('status', ['completed', 'cancelled', 'draft'])
+                        ->whereNotNull('deadline')
+                        ->where('deadline', '<', now());
+                } elseif ($dlStatus === 'due_today') {
+                    $q->whereNotIn('status', ['completed', 'cancelled', 'draft'])
+                        ->whereDate('deadline', now()->toDateString());
+                } elseif ($dlStatus === 'due_soon') {
+                    $q->whereNotIn('status', ['completed', 'cancelled', 'draft'])
+                        ->whereNotNull('deadline')
+                        ->where('deadline', '>=', now())
+                        ->where('deadline', '<=', now()->addDays(3));
+                }
+            })
+            ->when($request->filled('filter_deadline_from'), function ($q) use ($request) {
+                $q->whereDate('deadline', '>=', $request->filter_deadline_from);
+            })
+            ->when($request->filled('filter_deadline_to'), function ($q) use ($request) {
+                $q->whereDate('deadline', '<=', $request->filter_deadline_to);
+            });
     }
 
     public function show(Order $order)
@@ -454,63 +549,8 @@ class OrderController extends Controller
             'supplies.items',
             'supplies.minLateItems',
             'supplies.glassItems'
-        ])
-            ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
-                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-                $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
-                    $cq->whereIn('market_group_id', $userMarketGroupIds);
-                });
-            })
-            ->when($isViewingNhapKho, function ($q) {
-                $q->whereNhapKho();
-            }, function ($q) use ($request) {
-                $q->whereNotNhapKho();
-                if ($request->input('filter_status') !== 'draft') {
-                    $q->where('status', '!=', 'draft');
-                }
-            })
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($query) use ($search) {
-                    $query->where('order_code', 'like', "%$search%")
-                        ->orWhere('customer_name', 'like', "%$search%")
-                        ->orWhere('phone', 'like', "%$search%")
-                        ->orWhereHas('customer', function ($cq) use ($search) {
-                            $cq->where('name', 'like', "%$search%")
-                               ->orWhere('customer_code', 'like', "%$search%");
-                        });
-                });
-            })
-            ->when($request->filled('filter_customer_id'), function ($q) use ($request) {
-                $q->where('customer_id', $request->filter_customer_id);
-            })
-            ->when($request->filled('filter_status'), function ($q) use ($request) {
-                $q->where('status', $request->filter_status);
-            })
-            ->when($request->filled('filter_type'), function ($q) use ($request) {
-                if ($request->filter_type === 'rework') {
-                    $q->where('relation_type', 'rework');
-                } else {
-                    $q->where('type', $request->filter_type);
-                }
-            })
-            ->when($isViewingNhapKho && $request->filled('filter_warehouse_status'), function ($q) use ($request) {
-                $whStatus = $request->filter_warehouse_status;
-                if ($whStatus === 'missing_issue') {
-                    $q->whereDoesntHave('issues');
-                } elseif ($whStatus === 'has_issue') {
-                    $q->whereHas('issues');
-                } elseif ($whStatus === 'missing_receipt') {
-                    $q->whereDoesntHave('receipts');
-                } elseif ($whStatus === 'has_receipt') {
-                    $q->whereHas('receipts');
-                } elseif ($whStatus === 'missing_any') {
-                    $q->where(function($sub) {
-                        $sub->whereDoesntHave('issues')->orWhereDoesntHave('receipts');
-                    });
-                } elseif ($whStatus === 'completed_both') {
-                    $q->whereHas('issues')->whereHas('receipts');
-                }
-            });
+        ]);
+        $this->applyOrderIndexFilters($query, $request, $isViewingNhapKho, $user);
 
         // Date Filter Mode: day | month | year | all | custom
         $dateFilterData = [];
