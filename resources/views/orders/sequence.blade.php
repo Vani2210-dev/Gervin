@@ -116,7 +116,11 @@
         {{-- Tìm kiếm & Lọc nhanh ngày --}}
         <div class="flex items-center flex-wrap gap-2">
             <form method="GET" action="{{ route('orders.sequence') }}" class="flex items-center flex-wrap gap-2">
-                <input type="hidden" name="completion_status" value="{{ $completionStatus }}">
+                @foreach(request()->except(['search', 'page']) as $k => $v)
+                    @if(!is_array($v) && $v !== null && $v !== '')
+                        <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                    @endif
+                @endforeach
                 
                 {{-- Ô tìm kiếm --}}
                 <div class="relative">
@@ -131,19 +135,19 @@
             </form>
 
             {{-- Bộ lọc ngày tháng chung --}}
-            <x-date-filter :action="route('orders.sequence')" />
+            <x-date-filter :action="route('orders.sequence')" :preset="$datePreset ?? 'this_month'" :startDate="$startDate ?? null" :endDate="$endDate ?? null" />
 
             {{-- Quick Filter Pills --}}
             <div class="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
-                <a href="{{ route('orders.sequence', ['date' => $date, 'search' => $search]) }}" 
+                <a href="{{ route('orders.sequence', request()->except(['completion_status', 'page'])) }}" 
                     class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ empty($completionStatus) ? 'bg-white text-primary-600 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
                     Tất cả
                 </a>
-                <a href="{{ route('orders.sequence', ['date' => $date, 'search' => $search, 'completion_status' => 'uncompleted']) }}" 
+                <a href="{{ route('orders.sequence', array_merge(request()->except(['page']), ['completion_status' => 'uncompleted'])) }}" 
                     class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ $completionStatus === 'uncompleted' ? 'bg-white text-warning-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
                     Đang làm
                 </a>
-                <a href="{{ route('orders.sequence', ['date' => $date, 'search' => $search, 'completion_status' => 'completed']) }}" 
+                <a href="{{ route('orders.sequence', array_merge(request()->except(['page']), ['completion_status' => 'completed'])) }}" 
                     class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ $completionStatus === 'completed' ? 'bg-white text-success-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
                     Đã xong
                 </a>
@@ -152,14 +156,14 @@
 
         {{-- Bên phải: Nút xuất Excel & Xóa lọc --}}
         <div class="flex items-center gap-2">
-            @if(!empty($completionStatus) || !empty($date) || !empty($search))
+            @if(!empty($completionStatus) || !empty($date) || !empty($search) || ($datePreset ?? '') !== 'this_month')
             <a href="{{ route('orders.sequence') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-2 font-semibold transition" title="Xóa toàn bộ bộ lọc">
                 <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
                 Xóa lọc
             </a>
             @endif
 
-            <a href="{{ route('orders.sequence.export', ['date' => $date, 'search' => $search, 'completion_status' => $completionStatus]) }}" 
+            <a href="{{ route('orders.sequence.export', request()->query()) }}" 
                 class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-4 py-2 rounded-xl flex items-center gap-2 font-semibold shadow-sm transition">
                 <iconify-icon icon="solar:file-download-bold-duotone" class="text-base"></iconify-icon>
                 Xuất Excel
@@ -253,7 +257,7 @@
                                 $totalRemaining += $item['remainingCount'];
 
                                 $isOrderDone = ($item['remainingCount'] == 0 && $item['totalCount'] > 0);
-                                $isOverdue = $order->deadline && $order->deadline->isPast() && !$isOrderDone;
+                                $isOverdue = ($order->deadline instanceof \Carbon\CarbonInterface) && $order->deadline->isPast() && !$isOrderDone;
                             @endphp
                             <tr class="hover:bg-neutral-50/70 transition-colors {{ $isOrderDone ? 'bg-success-50/10' : '' }} whitespace-nowrap">
                                 {{-- STT --}}
@@ -367,7 +371,7 @@
 
                                 {{-- Thời gian chốt --}}
                                 <td class="text-center py-2 px-3 text-xs text-neutral-500 whitespace-nowrap">
-                                    {{ $order->order_date ? $order->order_date->format('d/m/Y H:i') : '—' }}
+                                    {{ $order->order_date instanceof \Carbon\CarbonInterface ? $order->order_date->format('d/m/Y H:i') : ($order->order_date ?: '—') }}
                                 </td>
 
                                 {{-- Ngày hẹn --}}
@@ -377,7 +381,7 @@
 
                                 {{-- Hạn giao (Deadline) --}}
                                 <td class="text-center py-2 px-4 text-xs whitespace-nowrap">
-                                    @if($order->deadline)
+                                    @if($order->deadline instanceof \Carbon\CarbonInterface)
                                         <div class="flex flex-col items-center">
                                             <span class="font-semibold {{ $isOverdue ? 'text-danger-600' : 'text-neutral-700' }}">
                                                 {{ $order->deadline->format('H:i d/m/Y') }}

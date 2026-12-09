@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Traits\HasDateFilter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -23,57 +24,79 @@ class OrderSequenceController extends Controller
 
     /**
      * Lấy dữ liệu tiến độ sản xuất trực tiếp từ Đơn hàng (Order), gom nhóm theo ngày chốt đơn.
+     * Truy vấn trực tiếp qua DB chunk để không bị tràn bộ nhớ / timeout khi dữ liệu lớn.
      */
     private function getSequenceData(?string $date = null, ?string $search = null, ?string $completionStatus = null, ?string $startDate = null, ?string $endDate = null)
     {
         $user = auth()->user();
+        $canViewAll = !$user || $user->canViewAllMarketGroups();
+        $userMarketGroupIds = $canViewAll ? [] : $user->marketGroups()->pluck('market_groups.id')->map(fn($id) => (int) $id)->all();
 
-        // Lấy tất cả các đơn hàng hợp lệ đã chuyển/đang/hoàn thành sản xuất (loại trừ đơn nháp và đơn hủy)
-        $query = Order::with([
-            'customer.users',
-            'supplies.items.codes',
-            'supplies.minLateItems.codes',
-            'supplies.glassItems.codes'
-        ])->whereNotIn('status', ['draft', 'cancelled'])
-          ->whereHas('supplies');
+        $withRelations = [
+            'customer:id,customer_code,name,market_group_id',
+            'supplies:id,order_id,supply_type,order_supply_code,supply_name,inventory_action',
+        ];
+        if (!$canViewAll) {
+            $withRelations[] = 'customer.users:id';
+        }
 
-        if ($user && !$user->canViewAllMarketGroups()) {
-            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+        // Lấy các đơn hàng hợp lệ (loại trừ đơn nháp và đơn hủy)
+        $query = Order::with($withRelations)
+            ->select(['id', 'order_code', 'type', 'order_date', 'delivery_days', 'deadline', 'customer_id', 'customer_name', 'status', 'created_at'])
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->whereHas('supplies');
+
+        if (!$canViewAll) {
             $query->whereHas('customer', function ($uq) use ($user, $userMarketGroupIds) {
-                $uq->where('users.id', $user->id)
-                   ->orWhereIn('market_group_id', $userMarketGroupIds);
+                $uq->where(function ($sub) use ($user, $userMarketGroupIds) {
+                    $sub->whereIn('market_group_id', $userMarketGroupIds)
+                        ->orWhereHas('users', fn($u) => $u->where('users.id', $user->id));
+                });
+            });
+        }
+
+        // Lọc theo từ khóa tìm kiếm ngay trên SQL để giảm mạnh lượng bản ghi nạp vào bộ nhớ
+        if (!empty($search) && trim($search) !== '') {
+            $kw = trim($search);
+            $query->where(function ($q) use ($kw) {
+                $q->where('customer_name', 'like', "%{$kw}%")
+                    ->orWhere('order_code', 'like', "%{$kw}%")
+                    ->orWhereHas('supplies', function ($sq) use ($kw) {
+                        $sq->where('order_supply_code', 'like', "%{$kw}%")
+                           ->orWhere('supply_name', 'like', "%{$kw}%");
+                    });
             });
         }
 
         // Lọc ngày theo ngày chốt đơn (order_date) hoặc created_at nếu order_date rỗng
         if (!empty($startDate) && !empty($endDate)) {
-            $query->where(function($q) use ($startDate, $endDate) {
+            $query->where(function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('order_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
-                  ->orWhere(function($sub) use ($startDate, $endDate) {
+                  ->orWhere(function ($sub) use ($startDate, $endDate) {
                       $sub->whereNull('order_date')
                           ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
                   });
             });
         } elseif (!empty($startDate)) {
-            $query->where(function($q) use ($startDate) {
+            $query->where(function ($q) use ($startDate) {
                 $q->where('order_date', '>=', $startDate . ' 00:00:00')
-                  ->orWhere(function($sub) use ($startDate) {
+                  ->orWhere(function ($sub) use ($startDate) {
                       $sub->whereNull('order_date')
                           ->where('created_at', '>=', $startDate . ' 00:00:00');
                   });
             });
         } elseif (!empty($endDate)) {
-            $query->where(function($q) use ($endDate) {
+            $query->where(function ($q) use ($endDate) {
                 $q->where('order_date', '<=', $endDate . ' 23:59:59')
-                  ->orWhere(function($sub) use ($endDate) {
+                  ->orWhere(function ($sub) use ($endDate) {
                       $sub->whereNull('order_date')
                           ->where('created_at', '<=', $endDate . ' 23:59:59');
                   });
             });
         } elseif (!empty($date)) {
-            $query->where(function($q) use ($date) {
+            $query->where(function ($q) use ($date) {
                 $q->whereDate('order_date', $date)
-                  ->orWhere(function($sub) use ($date) {
+                  ->orWhere(function ($sub) use ($date) {
                       $sub->whereNull('order_date')
                           ->whereDate('created_at', $date);
                   });
@@ -82,19 +105,189 @@ class OrderSequenceController extends Controller
 
         $orders = $query->orderByRaw('COALESCE(order_date, created_at) DESC')->get();
 
-        $groupedData = [];
+        if ($orders->isEmpty()) {
+            return collect();
+        }
 
+        // Phân loại danh sách supply ID theo loại thực tế để truy vấn batch gọn nhẹ
+        $supplyIdsByType = ['acrylic' => [], 'min_late' => [], 'glass' => []];
+        foreach ($orders as $order) {
+            foreach ($order->supplies as $supply) {
+                $sType = strtolower(trim((string) ($supply->supply_type ?? '')));
+                if (!in_array($sType, ['acrylic', 'min_late', 'glass'], true)) {
+                    $oTypeLower = strtolower((string) ($order->type ?? 'acrylic'));
+                    if ($oTypeLower === 'glass') {
+                        $sType = 'glass';
+                    } elseif (in_array($oTypeLower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+                        $sType = 'min_late';
+                    } else {
+                        $sType = 'acrylic';
+                    }
+                }
+                $supplyIdsByType[$sType][] = (int) $supply->id;
+            }
+        }
+
+        // Đọc tổng số lượng, CNC và map item_id -> order_supply_id bằng DB::table theo lô
+        $supplyStats = []; // [type => [supply_id => ['total' => int, 'cnc' => int]]]
+        $itemIdsByType = ['acrylic' => [], 'min_late' => [], 'glass' => []];
+        $itemToSupply = ['acrylic' => [], 'min_late' => [], 'glass' => []];
+
+        foreach (array_chunk(array_unique($supplyIdsByType['acrylic']), 1000) as $chunk) {
+            $rows = DB::table('acrylic_order_items')
+                ->whereIn('order_supply_id', $chunk)
+                ->get(['id', 'order_supply_id', 'quantity', 'vertical_grain_cnc']);
+            foreach ($rows as $r) {
+                $sid = (int) $r->order_supply_id;
+                $qty = (int) ($r->quantity ?? 0);
+                if (!isset($supplyStats['acrylic'][$sid])) {
+                    $supplyStats['acrylic'][$sid] = ['total' => 0, 'cnc' => 0];
+                }
+                $supplyStats['acrylic'][$sid]['total'] += $qty;
+                if (!empty($r->vertical_grain_cnc)) {
+                    $supplyStats['acrylic'][$sid]['cnc'] += $qty;
+                }
+                $iid = (int) $r->id;
+                $itemIdsByType['acrylic'][] = $iid;
+                $itemToSupply['acrylic'][$iid] = $sid;
+            }
+        }
+
+        foreach (array_chunk(array_unique($supplyIdsByType['min_late']), 1000) as $chunk) {
+            $rows = DB::table('min_late_order_items')
+                ->whereIn('order_supply_id', $chunk)
+                ->get(['id', 'order_supply_id', 'quantity', 'cnc']);
+            foreach ($rows as $r) {
+                $sid = (int) $r->order_supply_id;
+                $qty = (int) ($r->quantity ?? 0);
+                if (!isset($supplyStats['min_late'][$sid])) {
+                    $supplyStats['min_late'][$sid] = ['total' => 0, 'cnc' => 0];
+                }
+                $supplyStats['min_late'][$sid]['total'] += $qty;
+                if ((int) ($r->cnc ?? 0) === 1) {
+                    $supplyStats['min_late'][$sid]['cnc'] += $qty;
+                }
+                $iid = (int) $r->id;
+                $itemIdsByType['min_late'][] = $iid;
+                $itemToSupply['min_late'][$iid] = $sid;
+            }
+        }
+
+        foreach (array_chunk(array_unique($supplyIdsByType['glass']), 1000) as $chunk) {
+            $rows = DB::table('glass_order_items')
+                ->whereIn('order_supply_id', $chunk)
+                ->get(['id', 'order_supply_id', 'wing_quantity']);
+            foreach ($rows as $r) {
+                $sid = (int) $r->order_supply_id;
+                $qty = (int) ($r->wing_quantity ?? 0);
+                if (!isset($supplyStats['glass'][$sid])) {
+                    $supplyStats['glass'][$sid] = ['total' => 0, 'cnc' => 0];
+                }
+                $supplyStats['glass'][$sid]['total'] += $qty;
+                $supplyStats['glass'][$sid]['cnc'] += $qty;
+                $iid = (int) $r->id;
+                $itemIdsByType['glass'][] = $iid;
+                $itemToSupply['glass'][$iid] = $sid;
+            }
+        }
+
+        // Xử lý log trạng thái theo lô trên DB::table thay vì hydrate hàng trăm nghìn Model
         $today = now()->format('Y-m-d');
         $yesterday = now()->subDay()->format('Y-m-d');
+        $day2Date = !empty($date) ? $date : $today;
+        $day1Date = !empty($date) ? date('Y-m-d', strtotime($date . ' -1 day')) : $yesterday;
+
+        // Thống kê ngày hoàn thành theo supply_id: ['completed_dates' => [Y-m-d => count], 'completed_total' => int, 'in_prod' => int]
+        $supplyCodeProgress = ['acrylic' => [], 'min_late' => [], 'glass' => []];
+
+        $codeTableMap = [
+            'acrylic'  => ['table' => 'acrylic_order_item_codes', 'fk' => 'acrylic_order_item_id'],
+            'min_late' => ['table' => 'min_late_order_item_codes', 'fk' => 'min_late_order_item_id'],
+            'glass'    => ['table' => 'glass_order_item_codes', 'fk' => 'glass_order_item_id'],
+        ];
+
+        foreach ($codeTableMap as $sType => $cfg) {
+            foreach (array_chunk($itemIdsByType[$sType], 2000) as $idChunk) {
+                $codeRows = DB::table($cfg['table'])
+                    ->whereIn($cfg['fk'], $idChunk)
+                    ->get([$cfg['fk'] . ' as item_id', 'status']);
+
+                foreach ($codeRows as $cr) {
+                    $sid = $itemToSupply[$sType][(int) $cr->item_id] ?? null;
+                    if (!$sid) {
+                        continue;
+                    }
+                    if (!isset($supplyCodeProgress[$sType][$sid])) {
+                        $supplyCodeProgress[$sType][$sid] = ['completed_total' => 0, 'completed_dates' => [], 'in_prod' => 0];
+                    }
+
+                    $statusLogs = is_string($cr->status) ? json_decode($cr->status, true) : $cr->status;
+                    if (!is_array($statusLogs)) {
+                        continue;
+                    }
+
+                    $completedTime = null;
+                    $hasStarted = false;
+                    foreach ($statusLogs as $log) {
+                        if (!is_array($log)) {
+                            continue;
+                        }
+                        $action = mb_strtolower((string) ($log['action'] ?? ''));
+                        if ($action === 'hoàn thành qc' || $action === 'hoàn thành làm đẹp') {
+                            $completedTime = $log['time'] ?? null;
+                        }
+                        if (
+                            str_contains($action, 'ép') ||
+                            str_contains($action, 'cnc') ||
+                            str_contains($action, 'dán cạnh') ||
+                            str_contains($action, 'làm đẹp') ||
+                            str_contains($action, 'lỗi')
+                        ) {
+                            $hasStarted = true;
+                        }
+                    }
+
+                    if (!empty($completedTime) && is_string($completedTime) && ($ts = strtotime($completedTime)) !== false) {
+                        $supplyCodeProgress[$sType][$sid]['completed_total']++;
+                        $cDate = date('Y-m-d', $ts);
+                        $supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] = ($supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] ?? 0) + 1;
+                    } elseif ($hasStarted) {
+                        $supplyCodeProgress[$sType][$sid]['in_prod']++;
+                    }
+                }
+            }
+        }
+
+        $groupedData = [];
 
         foreach ($orders as $order) {
-            if ($user && !$user->canViewAllMarketGroups()) {
-                if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$canViewAll) {
+                $cust = $order->customer;
+                if (!$cust) {
                     continue;
+                }
+                $cNameLower = mb_strtolower(trim((string) ($cust->name ?? '')));
+                $cCodeUpper = strtoupper(trim((string) ($cust->customer_code ?? '')));
+                $isSpecialNK = in_array($cCodeUpper, ['NK', 'NHAPKHO'], true) || in_array($cNameLower, ['nhập kho', 'nhap kho'], true);
+                if (!$isSpecialNK) {
+                    $mgMatch = $cust->market_group_id && in_array((int) $cust->market_group_id, $userMarketGroupIds, true);
+                    $userMatch = $cust->relationLoaded('users') && $cust->users->contains('id', $user->id);
+                    if (!$mgMatch && !$userMatch) {
+                        continue;
+                    }
                 }
             }
 
-            $dateStr = $order->order_date ? $order->order_date->format('Y-m-d') : $order->created_at->format('Y-m-d');
+            if ($order->order_date instanceof \Carbon\CarbonInterface) {
+                $dateStr = $order->order_date->format('Y-m-d');
+            } elseif (!empty($order->order_date) && ($tsO = strtotime((string) $order->order_date)) !== false) {
+                $dateStr = date('Y-m-d', $tsO);
+            } elseif ($order->created_at instanceof \Carbon\CarbonInterface) {
+                $dateStr = $order->created_at->format('Y-m-d');
+            } else {
+                $dateStr = $today;
+            }
+
             if (!isset($groupedData[$dateStr])) {
                 $groupedData[$dateStr] = [
                     'date' => $dateStr,
@@ -102,71 +295,49 @@ class OrderSequenceController extends Controller
                 ];
             }
 
-            // N = hôm nay (hoặc ngày lọc), N-1 = hôm qua (hoặc ngày trước ngày lọc)
-            $day2Date = !empty($date) ? $date : $today;
-            $day1Date = !empty($date) ? date('Y-m-d', strtotime($date . ' -1 day')) : $yesterday;
-
+            $orderDateDayBefore = date('Y-m-d', strtotime($dateStr . ' -1 day'));
             $orderSupplyRows = [];
             $orderTotalPlates = 0;
             $orderTotalRemaining = 0;
 
             foreach ($order->supplies as $supply) {
-                $day1Count = 0;
-                $day2Count = 0;
-                $inProductionCount = 0;
-                $totalCount = 0;
-                $cncCount = 0;
-                $completedTotalCount = 0;
-
-                if ($order->type === 'glass') {
-                    $items = $supply->glassItems;
-                    $totalCount = $items->sum('wing_quantity') ?: $items->sum('quantity');
-                    $cncCount = $totalCount;
-                } elseif (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
-                    $items = $supply->minLateItems;
-                    $totalCount = $items->sum('quantity');
-                    $cncCount = $items->where('cnc', 1)->sum('quantity');
-                } else {
-                    $items = $supply->items;
-                    $totalCount = $items->sum('quantity');
-                    $cncCount = $items->filter(fn($i) => !empty($i->vertical_grain_cnc))->sum('quantity');
+                $sid = (int) $supply->id;
+                $sType = strtolower(trim((string) ($supply->supply_type ?? '')));
+                if (!in_array($sType, ['acrylic', 'min_late', 'glass'], true)) {
+                    $oTypeLower = strtolower((string) ($order->type ?? 'acrylic'));
+                    if ($oTypeLower === 'glass') {
+                        $sType = 'glass';
+                    } elseif (in_array($oTypeLower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+                        $sType = 'min_late';
+                    } else {
+                        $sType = 'acrylic';
+                    }
                 }
 
-                foreach ($items as $item) {
-                    foreach ($item->codes as $code) {
-                        $statusLogs = $code->status ?? [];
-                        if (is_string($statusLogs)) {
-                            $statusLogs = json_decode($statusLogs, true) ?? [];
+                // Fallback nếu đơn chưa gán supply_type nhưng item thực tế nằm ở bảng khác
+                if (!isset($supplyStats[$sType][$sid])) {
+                    foreach (['acrylic', 'min_late', 'glass'] as $altType) {
+                        if (isset($supplyStats[$altType][$sid])) {
+                            $sType = $altType;
+                            break;
                         }
+                    }
+                }
 
-                        $completedTime = null;
-                        $hasStarted = false;
-                        foreach ($statusLogs as $log) {
-                            $action = mb_strtolower($log['action'] ?? '');
-                            if ($action === 'hoàn thành qc' || $action === 'hoàn thành làm đẹp') {
-                                $completedTime = $log['time'] ?? null;
-                            }
-                            if (
-                                str_contains($action, 'ép') ||
-                                str_contains($action, 'cnc') ||
-                                str_contains($action, 'dán cạnh') ||
-                                str_contains($action, 'làm đẹp') ||
-                                str_contains($action, 'lỗi')
-                            ) {
-                                $hasStarted = true;
-                            }
-                        }
+                $totalCount = $supplyStats[$sType][$sid]['total'] ?? 0;
+                $cncCount = $supplyStats[$sType][$sid]['cnc'] ?? 0;
+                $prog = $supplyCodeProgress[$sType][$sid] ?? null;
 
-                        if ($completedTime) {
-                            $completedTotalCount++;
-                            $completedDate = date('Y-m-d', strtotime($completedTime));
-                            if ($completedDate === $day2Date || $completedDate === $dateStr) {
-                                $day2Count++;
-                            } elseif ($completedDate === $day1Date || $completedDate === date('Y-m-d', strtotime($dateStr . ' -1 day'))) {
-                                $day1Count++;
-                            }
-                        } elseif ($hasStarted) {
-                            $inProductionCount++;
+                $completedTotalCount = $prog['completed_total'] ?? 0;
+                $inProductionCount = $prog['in_prod'] ?? 0;
+                $day1Count = 0;
+                $day2Count = 0;
+                if (!empty($prog['completed_dates'])) {
+                    foreach ($prog['completed_dates'] as $cDate => $cnt) {
+                        if ($cDate === $day2Date || $cDate === $dateStr) {
+                            $day2Count += $cnt;
+                        } elseif ($cDate === $day1Date || $cDate === $orderDateDayBefore) {
+                            $day1Count += $cnt;
                         }
                     }
                 }
@@ -199,16 +370,17 @@ class OrderSequenceController extends Controller
                 }
             }
 
-            // Lọc theo từ khóa tìm kiếm
+            // Lọc theo từ khóa tìm kiếm cho từng dòng vật tư
+            $searchLower = !empty($search) ? mb_strtolower(trim($search)) : '';
+            $orderMatchSearch = $searchLower === ''
+                || mb_stripos($order->customer_name ?? '', $searchLower) !== false
+                || mb_stripos($order->order_code ?? '', $searchLower) !== false;
+
             foreach ($orderSupplyRows as $row) {
-                if (!empty($search)) {
-                    $searchLower = mb_strtolower(trim($search));
-                    $customerMatch = mb_stripos($order->customer_name ?? '', $searchLower) !== false;
-                    $orderCodeMatch = mb_stripos($order->order_code ?? '', $searchLower) !== false;
+                if ($searchLower !== '' && !$orderMatchSearch) {
                     $supplyCodeMatch = mb_stripos($row['supply']->order_supply_code ?? '', $searchLower) !== false;
                     $supplyNameMatch = mb_stripos($row['supply']->supply_name ?? '', $searchLower) !== false;
-
-                    if (!$customerMatch && !$orderCodeMatch && !$supplyCodeMatch && !$supplyNameMatch) {
+                    if (!$supplyCodeMatch && !$supplyNameMatch) {
                         continue;
                     }
                 }
@@ -219,12 +391,16 @@ class OrderSequenceController extends Controller
 
         // Sắp xếp các đơn trong từng ngày theo deadline tăng dần
         foreach ($groupedData as $dateStr => $group) {
-            $groupedData[$dateStr]['supplies'] = $group['supplies']->sortBy(function($item) {
-                return $item['order']->deadline ? $item['order']->deadline->timestamp : PHP_INT_MAX;
+            $groupedData[$dateStr]['supplies'] = $group['supplies']->sortBy(function ($item) {
+                $dl = $item['order']->deadline ?? null;
+                if ($dl instanceof \Carbon\CarbonInterface) {
+                    return $dl->timestamp;
+                }
+                return PHP_INT_MAX;
             })->values();
         }
 
-        return collect($groupedData)->filter(function($day) {
+        return collect($groupedData)->filter(function ($day) {
             return $day['supplies']->isNotEmpty();
         });
     }
@@ -234,13 +410,27 @@ class OrderSequenceController extends Controller
      */
     public function index(Request $request)
     {
+        if (
+            !$request->hasAny(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date', 'search'])
+        ) {
+            $request->merge(['date_preset' => 'this_month']);
+        }
+
         $dateFilter = $this->getDateFilterParams($request);
         $date = $request->input('date', '');
         $search = $request->input('search', '');
         $completionStatus = $request->input('completion_status', '');
         $groupedSupplies = $this->getSequenceData($date, $search, $completionStatus, $dateFilter['start_date'], $dateFilter['end_date']);
 
-        return view('orders.sequence', compact('groupedSupplies', 'date', 'search', 'completionStatus'));
+        return view('orders.sequence', [
+            'groupedSupplies' => $groupedSupplies,
+            'date' => $date,
+            'search' => $search,
+            'completionStatus' => $completionStatus,
+            'datePreset' => $dateFilter['preset'],
+            'startDate' => $dateFilter['start_date'],
+            'endDate' => $dateFilter['end_date'],
+        ]);
     }
 
     /**
@@ -248,6 +438,12 @@ class OrderSequenceController extends Controller
      */
     public function export(Request $request)
     {
+        if (
+            !$request->hasAny(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date', 'search'])
+        ) {
+            $request->merge(['date_preset' => 'this_month']);
+        }
+
         $dateFilter = $this->getDateFilterParams($request);
         $date = $request->input('date', '');
         $search = $request->input('search', '');
