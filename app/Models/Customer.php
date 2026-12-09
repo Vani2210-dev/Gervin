@@ -140,7 +140,10 @@ class Customer extends Model
     {
         $query = $this->orders()
             ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'cancelled', 'pending']);
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('board_return_status')->orWhere('board_return_status', '!=', 'returned');
+            });
             
         if ($excludeOrderId) {
             $query->where('id', '!=', $excludeOrderId);
@@ -157,7 +160,7 @@ class Customer extends Model
         $totalDebt = $this->debt;
         if ($excludeOrderId) {
             $excludedOrder = Order::find($excludeOrderId);
-            if ($excludedOrder && !in_array($excludedOrder->status, ['draft', 'cancelled', 'pending'])) {
+            if ($excludedOrder && !in_array($excludedOrder->status, ['draft', 'cancelled']) && $excludedOrder->board_return_status !== 'returned') {
                 $totalDebt -= round($excludedOrder->total_amount, -3);
             }
         }

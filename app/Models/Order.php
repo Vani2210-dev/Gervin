@@ -55,7 +55,7 @@ class Order extends Model
             return;
         }
 
-        if ($this->customer && !in_array($this->status, ['draft', 'pending', 'cancelled']) && $this->board_return_status !== 'returned') {
+        if ($this->customer && !in_array($this->status, ['draft', 'cancelled']) && $this->board_return_status !== 'returned') {
             $amount = round($this->total_amount, -3);
             $this->customer->increment('debt', $amount);
         }
@@ -80,8 +80,8 @@ class Order extends Model
         $oldReturnStatus = $this->getOriginal('board_return_status');
         $newReturnStatus = $this->board_return_status;
 
-        $wasValid = !in_array($oldStatus, ['draft', 'pending', 'cancelled']) && $oldReturnStatus !== 'returned';
-        $isValid = !in_array($newStatus, ['draft', 'pending', 'cancelled']) && $newReturnStatus !== 'returned';
+        $wasValid = !in_array($oldStatus, ['draft', 'cancelled']) && $oldReturnStatus !== 'returned';
+        $isValid = !in_array($newStatus, ['draft', 'cancelled']) && $newReturnStatus !== 'returned';
 
         // Trường hợp 1: Thay đổi khách hàng
         if ($oldCustomerId != $newCustomerId) {
@@ -130,7 +130,7 @@ class Order extends Model
             return;
         }
 
-        if ($this->customer && !in_array($this->status, ['draft', 'pending', 'cancelled']) && $this->board_return_status !== 'returned') {
+        if ($this->customer && !in_array($this->status, ['draft', 'cancelled']) && $this->board_return_status !== 'returned') {
             $amount = round($this->total_amount, -3);
             $this->customer->decrement('debt', $amount);
         }

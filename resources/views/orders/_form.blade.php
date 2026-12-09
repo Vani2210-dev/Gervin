@@ -14,7 +14,7 @@
     $thisOrderId = $isEdit ? $acrylicOrder->id : null;
     $thisOrderPaid = $isEdit && $acrylicOrder->orderPayments ? $acrylicOrder->orderPayments->sum('amount') : 0;
     $thisOrderOldAmount = $isEdit ? round($acrylicOrder->total_amount, -3) : 0;
-    $thisOrderOldStatusWasValid = $isEdit ? !in_array($acrylicOrder->status, ['draft', 'pending', 'cancelled']) : false;
+    $thisOrderOldStatusWasValid = $isEdit ? (!in_array($acrylicOrder->status, ['draft', 'cancelled']) && ($acrylicOrder->board_return_status !== 'returned')) : false;
     // Tính toán công nợ khách hàng theo thứ tự thời gian khớp 100% với _preview_modal.blade.php và OrderController::getExportData (Phương án 2)
     $initialDebtInfo = ($isEdit && $acrylicOrder->customer) 
         ? $acrylicOrder->customer->getDebtInfoForOrder($acrylicOrder) 

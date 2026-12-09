@@ -173,7 +173,7 @@ class RevenueReportController extends Controller
         // 4. Lấy đơn hàng và thanh toán từ đầu tháng được chọn trở đi (startOfMonth)
         $monthOrders = Order::whereIn('customer_id', $customerIds)
             ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'pending', 'cancelled'])
+            ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '>=', $startOfMonth)
             ->get(['id', 'customer_id', 'total_amount', 'type', 'relation_type', 'board_return_status', 'order_date']);
 
@@ -185,7 +185,7 @@ class RevenueReportController extends Controller
         $pastLimitDate = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
         $pastOrders = Order::whereIn('customer_id', $customerIds)
             ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'pending', 'cancelled'])
+            ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '<=', $pastLimitDate)
             ->orderBy('order_date', 'desc')
             ->get(['id', 'customer_id', 'order_date']);
@@ -555,7 +555,7 @@ class RevenueReportController extends Controller
 
         $monthOrders = Order::whereIn('customer_id', $customerIds)
             ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'pending', 'cancelled'])
+            ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '>=', $startOfMonth)
             ->get(['id', 'customer_id', 'total_amount', 'type', 'relation_type', 'board_return_status', 'order_date']);
 
@@ -566,7 +566,7 @@ class RevenueReportController extends Controller
         // Lấy lịch sử đơn hàng trong quá khứ tính đến ngày muộn nhất để xét trạng thái KH
         $pastOrders = Order::whereIn('customer_id', $customerIds)
             ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'pending', 'cancelled'])
+            ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereDate('order_date', '<=', $latestDateStr)
             ->orderBy('order_date', 'desc')
             ->get(['id', 'customer_id', 'order_date']);

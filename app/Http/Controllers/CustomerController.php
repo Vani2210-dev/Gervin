@@ -308,7 +308,7 @@ class CustomerController extends Controller
         // Stats calculations
         $allOrders = $customer->orders()->with('orderPayments')->get();
         $validOrders = $allOrders->filter(function($o) {
-            return !in_array($o->status, ['draft', 'cancelled', 'pending']);
+            return !in_array($o->status, ['draft', 'cancelled']) && $o->board_return_status !== 'returned';
         });
 
         $totalOrdersCount = $validOrders->count();
@@ -386,7 +386,7 @@ class CustomerController extends Controller
 
         foreach ($orders as $o) {
             $o->paid = $o->orderPayments->sum('amount');
-            $o->debt = in_array($o->status, ['draft', 'cancelled', 'pending']) ? 0 : max(0, round($o->total_amount ?? 0, -3) - $o->paid);
+            $o->debt = (in_array($o->status, ['draft', 'cancelled']) || $o->board_return_status === 'returned') ? 0 : max(0, round($o->total_amount ?? 0, -3) - $o->paid);
         }
 
         // Customer payments with date filtering
@@ -493,7 +493,7 @@ class CustomerController extends Controller
             $activeMonths[$ym] = $ym;
 
             $isReturned = ($o->board_return_status === 'returned');
-            $addsToDebt = !in_array($o->status, ['draft', 'pending', 'cancelled']) && !$isReturned;
+            $addsToDebt = !in_array($o->status, ['draft', 'cancelled']) && !$isReturned;
             $debit = $addsToDebt ? (float) round($o->total_amount ?? 0, -3) : 0.0;
 
             $rawEntries[] = [
@@ -1313,7 +1313,7 @@ class CustomerController extends Controller
             $meters = (float) $o->total_meters;
             $amount = (float) round($o->total_amount, -3);
             $paid   = (float) $o->orderPayments->sum('amount');
-            $debt   = in_array($o->status, ['draft', 'cancelled', 'pending']) ? 0 : max(0, $amount - $paid);
+            $debt   = (in_array($o->status, ['draft', 'cancelled']) || $o->board_return_status === 'returned') ? 0 : max(0, $amount - $paid);
 
             $totalSheets += $sheets;
             $totalMeters += $meters;
@@ -1920,7 +1920,7 @@ class CustomerController extends Controller
             ->get();
 
         $validOrders = $orders->filter(function($o) {
-            return !in_array($o->status, ['draft', 'cancelled', 'pending']);
+            return !in_array($o->status, ['draft', 'cancelled']) && $o->board_return_status !== 'returned';
         });
 
         $totalOrders = $validOrders->count();
@@ -1953,7 +1953,7 @@ class CustomerController extends Controller
                 'status_label'  => $statusLabels[$o->status] ?? $o->status,
                 'total_amount'  => round($o->total_amount, -3),
                 'paid'          => $paid,
-                'debt'          => in_array($o->status, ['draft', 'cancelled', 'pending']) ? 0 : max(0, round($o->total_amount ?? 0, -3) - $paid),
+                'debt'          => (in_array($o->status, ['draft', 'cancelled']) || $o->board_return_status === 'returned') ? 0 : max(0, round($o->total_amount ?? 0, -3) - $paid),
                 'payments_count'=> $o->orderPayments->count(),
             ];
         });

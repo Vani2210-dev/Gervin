@@ -19,10 +19,10 @@ class CustomerDebtService
     {
         try {
             DB::transaction(function () use ($customer) {
-                // 1. Chỉ lấy các đơn hàng ĐÃ ĐƯỢC XÁC NHẬN cộng vào công nợ (loại trừ đơn nháp, chờ duyệt, đơn hủy, trả ván, nhập kho)
+                // 1. Lấy tất cả các đơn hàng tính công nợ (chỉ loại trừ đơn nháp, đơn hủy, trả ván, nhập kho; đơn pending cũng tính nợ ngay)
                 $orders = $customer->orders()
                     ->whereNotNhapKho()
-                    ->whereNotIn('status', ['draft', 'pending', 'cancelled'])
+                    ->whereNotIn('status', ['draft', 'cancelled'])
                     ->where(function ($q) {
                         $q->whereNull('board_return_status')->orWhere('board_return_status', '!=', 'returned');
                     })
@@ -244,9 +244,9 @@ class CustomerDebtService
         // 6. Tính toán Công nợ cũ tính đến trước đơn này ($oldDebt) từ Còn nợ hiện tại ($currentDebt)
         $oldDebt = $currentDebt;
 
-        // A. Nếu đơn hiện tại $order đang ở trạng thái ĐÃ ĐƯỢC CỘNG vào currentDebt (transferred, in_production, completed...):
+        // A. Nếu đơn hiện tại $order đang ở trạng thái ĐÃ ĐƯỢC CỘNG vào currentDebt (pending, transferred, in_production, completed...):
         // Ta trừ tiền đơn này ra khỏi oldDebt (vì oldDebt là nợ TRƯỚC đơn này)
-        $isOrderInDebt = $order && !in_array($order->status, ['draft', 'pending', 'cancelled']) && $order->board_return_status !== 'returned';
+        $isOrderInDebt = $order && !in_array($order->status, ['draft', 'cancelled']) && $order->board_return_status !== 'returned';
         if ($isOrderInDebt) {
             $oldDebt -= round($order->total_amount ?? 0, -3);
         }
@@ -254,14 +254,13 @@ class CustomerDebtService
         // B. Với các đơn SAU đơn này ($ordersAfter):
         // Nếu đã được cộng vào currentDebt, ta trừ ra khỏi oldDebt (vì khi đơn này phát sinh thì các đơn sau chưa có)
         foreach ($ordersAfter as $afterOrder) {
-            if (!in_array($afterOrder->status, ['draft', 'pending', 'cancelled']) && $afterOrder->board_return_status !== 'returned') {
+            if (!in_array($afterOrder->status, ['draft', 'cancelled']) && $afterOrder->board_return_status !== 'returned') {
                 $oldDebt -= round($afterOrder->total_amount ?? 0, -3);
             }
         }
 
-        // Lưu ý: Các đơn ở trạng thái 'pending' (Chờ xử lý / chưa duyệt) hoặc 'draft' / 'cancelled'
-        // KHÔNG được tính vào công nợ (Còn nợ hiện tại, Sổ chi tiết công nợ, Sổ công nợ theo ngày đều loại trừ),
-        // nên tuyệt đối không cộng ngược các đơn pending trước đó vào $oldDebt.
+        // Lưu ý: Các đơn ở trạng thái 'pending' đã được cộng trực tiếp vào customers.debt ($currentDebt) ngay khi tạo/chuyển từ nháp,
+        // chỉ đơn 'draft', 'cancelled' hoặc trả ván ('returned') là không tính công nợ.
 
         // D. Khoản thanh toán gắn đích danh với đơn này ($thisOrderPaid):
         // Vì khoản $thisOrderPaid này đã được trừ vào $currentDebt khi tạo phiếu thu,
