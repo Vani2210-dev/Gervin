@@ -173,6 +173,10 @@ class OrderController extends Controller
             return (float) $order->total_meters;
         });
 
+        $totalAreaSum = (float) $matchingOrders->sum(function ($order) {
+            return (float) $order->total_area;
+        });
+
         $deadlineThreshold = (int) \Illuminate\Support\Facades\Cache::get('deadline_warning_days', 0);
         
         if ($deadlineThreshold > 0) {
@@ -241,6 +245,7 @@ class OrderController extends Controller
             'totalAmountSum',
             'totalSheetsSum',
             'totalMetersSum',
+            'totalAreaSum',
             'totalPaidSum',
             'totalDebtSum',
             'customers',

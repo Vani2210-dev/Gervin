@@ -54,19 +54,19 @@
                 </div>
             </div>
 
-            <!-- Card 3: Tổng số mét -->
+            <!-- Card 3: Tổng diện tích -->
             <div class="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
                 <div class="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 text-2xl flex-shrink-0">
-                    <iconify-icon icon="solar:ruler-angular-bold-duotone"></iconify-icon>
+                    <iconify-icon icon="solar:maximize-square-3-bold-duotone"></iconify-icon>
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="text-xs text-neutral-500 font-medium mb-1 flex items-center gap-1.5 flex-wrap">
-                        <span>Tổng số mét</span>
+                        <span>Tổng diện tích</span>
                         <span class="text-[10px] font-normal text-neutral-400 capitalize whitespace-nowrap">({{ $dateLabel }})</span>
                     </div>
                     <div class="text-xl font-bold text-neutral-800">
-                        {{ floatval($totalMetersSum ?? 0) == intval($totalMetersSum ?? 0) ? number_format($totalMetersSum ?? 0, 0, ',', '.') : rtrim(rtrim(number_format($totalMetersSum ?? 0, 2, ',', '.'), '0'), ',') }}
-                        <span class="text-sm font-medium text-neutral-500">m</span>
+                        {{ number_format($totalAreaSum ?? 0, 2, ',', '.') }}
+                        <span class="text-sm font-medium text-neutral-500">m²</span>
                     </div>
                 </div>
             </div>
@@ -352,7 +352,7 @@
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 130px;">Tên công trình</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 140px;">Tên khách hàng</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 85px;">Số tấm</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 105px;">Tổng số mét</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 110px;">Tổng diện tích</th>
                                 <th scope="col" class="text-end whitespace-nowrap px-3" style="min-width: 110px;">{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 140px;">Tiến trình duyệt</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 105px;">Số điện thoại</th>
@@ -583,10 +583,9 @@
                                     @endif
                                 </td>
                                 <td class="text-center align-middle whitespace-nowrap px-3">
-                                    @if($order->total_meters > 0)
-                                        <span class="inline-flex items-center justify-center gap-1.5 font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-md text-xs border border-primary-100">
-                                            <iconify-icon icon="solar:ruler-angular-bold" class="text-primary-500 text-sm"></iconify-icon>
-                                            {{ floatval($order->total_meters) == intval($order->total_meters) ? number_format($order->total_meters, 0, ',', '.') : rtrim(rtrim(number_format($order->total_meters, 2, ',', '.'), '0'), ',') }} m
+                                    @if($order->total_area > 0)
+                                        <span class="inline-flex items-center justify-center gap-1.5 font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md text-xs border border-blue-100">
+                                            {{ number_format($order->total_area, 2, ',', '.') }} m²
                                         </span>
                                     @else
                                         <span class="text-neutral-300">—</span>

@@ -410,6 +410,39 @@ class Order extends Model
         return round($meters, 2);
     }
 
+    public function getTotalAreaAttribute()
+    {
+        if (isset($this->attributes['total_area'])) {
+            return (float) $this->attributes['total_area'];
+        }
+
+        $area = 0.0;
+        if ($this->relationLoaded('supplies')) {
+            foreach ($this->supplies as $supply) {
+                $sType = $supply->resolveSupplyType($this->type);
+                if ($sType === 'glass' && $supply->relationLoaded('glassItems')) {
+                    foreach ($supply->glassItems as $item) {
+                        $area += (float) ($item->area_m2 ?? 0);
+                    }
+                } elseif ($sType === 'min_late') {
+                    continue;
+                } elseif ($supply->relationLoaded('items')) {
+                    foreach ($supply->items as $item) {
+                        if (($item->product_name ?? '') === 'Công giả dày') {
+                            continue;
+                        }
+                        $area += (float) ($item->wing_area ?? $item->area_m2 ?? 0);
+                    }
+                }
+            }
+        } else {
+            $area = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.wing_area')
+                  + (float) $this->glassItems()->sum('glass_order_items.area_m2');
+        }
+
+        return round($area, 2);
+    }
+
     public function isNhapKho(): bool
     {
         $code = strtoupper(trim($this->customer?->customer_code ?? ''));
