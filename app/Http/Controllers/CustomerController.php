@@ -48,24 +48,12 @@ class CustomerController extends Controller
             $query->where('market_group_id', $request->filter_market_group_id);
         }
 
-        if ($startDate || $endDate) {
-            $query->where(function ($q) use ($startDate, $endDate) {
-                $q->whereHas('orders', function ($o) use ($startDate, $endDate) {
-                    if ($startDate) $o->where('order_date', '>=', $startDate . ' 00:00:00');
-                    if ($endDate) $o->where('order_date', '<=', $endDate . ' 23:59:59');
-                })->orWhereHas('customerPayments', function ($p) use ($startDate, $endDate) {
-                    if ($startDate) $p->where('payment_date', '>=', $startDate);
-                    if ($endDate) $p->where('payment_date', '<=', $endDate);
-                });
-            });
-        }
-
         if ($request->filled('filter_customer_id')) {
             $query->where('id', $request->filter_customer_id);
         }
 
         $debtLevel = $request->input('filter_debt_level');
-        if ($debtLevel) {
+        if ($debtLevel && !$endDate) {
             switch ($debtLevel) {
                 case '0-10':
                     $query->whereBetween('debt', [0, 10000000]);
@@ -190,9 +178,47 @@ class CustomerController extends Controller
         }
 
         $matchingQuery = clone $customersQuery;
-        $matchingCustomerIds = $matchingQuery->pluck('id');
+        $matchingCustomerDebts = $matchingQuery->pluck('debt', 'id')->all();
+
+        $debtAsOfDateLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d/m/Y') : null;
+        $debtAsOfByCustomer = [];
+        if ($endDate && !empty($matchingCustomerDebts)) {
+            $reconcileAtEnd = app(CustomerDebtImportService::class)->getReconciliationMap(
+                array_keys($matchingCustomerDebts),
+                $matchingCustomerDebts,
+                $endDate
+            );
+            foreach ($reconcileAtEnd as $cid => $rec) {
+                $debtAsOfByCustomer[$cid] = (float) ($rec['pm_debt_at_snapshot'] ?? 0);
+            }
+
+            if ($debtLevel) {
+                $filteredIdsByDebt = [];
+                foreach ($debtAsOfByCustomer as $cid => $val) {
+                    $pass = match ($debtLevel) {
+                        '0-10'    => $val >= 0 && $val <= 10000000,
+                        '10-30'   => $val >= 10000000 && $val <= 30000000,
+                        '30-50'   => $val >= 30000000 && $val <= 50000000,
+                        '50-100'  => $val >= 50000000 && $val <= 100000000,
+                        '100-150' => $val >= 100000000 && $val <= 150000000,
+                        '150+'    => $val > 150000000,
+                        default   => true,
+                    };
+                    if ($pass) {
+                        $filteredIdsByDebt[] = $cid;
+                    }
+                }
+                $customersQuery->whereIn('id', empty($filteredIdsByDebt) ? [-1] : $filteredIdsByDebt);
+                $debtAsOfByCustomer = array_intersect_key($debtAsOfByCustomer, array_flip($filteredIdsByDebt));
+                $matchingCustomerDebts = array_intersect_key($matchingCustomerDebts, array_flip($filteredIdsByDebt));
+            }
+        }
+
+        $matchingCustomerIds = collect(array_keys($matchingCustomerDebts));
         $totalCustomersCount = $matchingCustomerIds->count();
-        $totalDebtSum = $matchingQuery->sum('debt');
+        $totalDebtSum = $endDate
+            ? array_sum($debtAsOfByCustomer)
+            : array_sum($matchingCustomerDebts);
 
         $customers = $customersQuery->with(['marketGroup', 'users'])
             ->orderBy('id')
@@ -240,6 +266,9 @@ class CustomerController extends Controller
             $c->monthly_discount_is_active     = $calc['is_policy_active'];
             $c->monthly_discount_amount_needed = $calc['amount_needed'];
             $c->monthly_discount_next_percent  = $calc['next_tier']['percent'] ?? 0;
+            $c->display_debt                   = $endDate
+                ? ($debtAsOfByCustomer[$c->id] ?? (float) $c->total_debt)
+                : (float) $c->total_debt;
         }
 
         $allPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds);
@@ -295,6 +324,7 @@ class CustomerController extends Controller
             'totalCustomersCount', 'totalDebtSum', 'totalPeriodPaidSum',
             'lostCustomersCount', 'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
+            'startDate', 'endDate', 'debtAsOfDateLabel',
             'discountMonth', 'discountMonthLabel',
             'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus'
         ));
@@ -951,24 +981,12 @@ class CustomerController extends Controller
             $query->where('market_group_id', $request->filter_market_group_id);
         }
 
-        if ($startDate || $endDate) {
-            $query->where(function ($q) use ($startDate, $endDate) {
-                $q->whereHas('orders', function ($o) use ($startDate, $endDate) {
-                    if ($startDate) $o->where('order_date', '>=', $startDate . ' 00:00:00');
-                    if ($endDate) $o->where('order_date', '<=', $endDate . ' 23:59:59');
-                })->orWhereHas('customerPayments', function ($p) use ($startDate, $endDate) {
-                    if ($startDate) $p->where('payment_date', '>=', $startDate);
-                    if ($endDate) $p->where('payment_date', '<=', $endDate);
-                });
-            });
-        }
-
         if ($request->filled('filter_customer_id')) {
             $query->where('id', $request->filter_customer_id);
         }
 
         $debtLevel = $request->input('filter_debt_level');
-        if ($debtLevel) {
+        if ($debtLevel && !$endDate) {
             switch ($debtLevel) {
                 case '0-10':    $query->whereBetween('debt', [0, 10000000]); break;
                 case '10-30':   $query->whereBetween('debt', [10000000, 30000000]); break;
@@ -1066,6 +1084,19 @@ class CustomerController extends Controller
         $customers = $query->orderBy('id')->get();
         $customerIds = $customers->pluck('id')->all();
 
+        $debtAsOfByCustomer = [];
+        $debtAsOfDateLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d/m/Y') : null;
+        if ($endDate && !empty($customerIds)) {
+            $reconcileAtEnd = $debtImportService->getReconciliationMap(
+                $customerIds,
+                $customers->pluck('debt', 'id')->all(),
+                $endDate
+            );
+            foreach ($reconcileAtEnd as $cid => $rec) {
+                $debtAsOfByCustomer[$cid] = (float) ($rec['pm_debt_at_snapshot'] ?? 0);
+            }
+        }
+
         $reconcileMap = [];
         $hasSnapshotCols = $activeSnapshotDate !== '' && $snapshotDates->isNotEmpty();
         $snapshotDateLabel = $hasSnapshotCols ? \Carbon\Carbon::parse($activeSnapshotDate)->format('d/m/Y') : '';
@@ -1114,11 +1145,30 @@ class CustomerController extends Controller
                 continue;
             }
 
+            $rowDebt = $endDate
+                ? ($debtAsOfByCustomer[$c->id] ?? (float) $c->total_debt)
+                : (float) $c->total_debt;
+
+            if ($debtLevel && $endDate) {
+                $passDebt = match ($debtLevel) {
+                    '0-10'    => $rowDebt >= 0 && $rowDebt <= 10000000,
+                    '10-30'   => $rowDebt >= 10000000 && $rowDebt <= 30000000,
+                    '30-50'   => $rowDebt >= 30000000 && $rowDebt <= 50000000,
+                    '50-100'  => $rowDebt >= 50000000 && $rowDebt <= 100000000,
+                    '100-150' => $rowDebt >= 100000000 && $rowDebt <= 150000000,
+                    '150+'    => $rowDebt > 150000000,
+                    default   => true,
+                };
+                if (!$passDebt) {
+                    continue;
+                }
+            }
+
             $exportRows[] = [
                 'customer'  => $c,
                 'calc'      => $calc,
                 'paid'      => (float) ($paidByCustomer[$c->id] ?? 0),
-                'debt'      => (float) $c->total_debt,
+                'debt'      => $rowDebt,
                 'reconcile' => $reconcileMap[$c->id] ?? null,
             ];
         }
@@ -1160,7 +1210,7 @@ class CustomerController extends Controller
             'Trạng thái CK tháng',
             'Định mức nợ (₫)',
             'Đã thu trong kỳ (₫)',
-            'Còn nợ hiện tại (₫)',
+            $debtAsOfDateLabel ? 'Còn nợ đến ' . $debtAsOfDateLabel . ' (₫)' : 'Còn nợ hiện tại (₫)',
         ];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
         if ($hasSnapshotCols) {

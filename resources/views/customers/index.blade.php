@@ -75,7 +75,12 @@
                     <iconify-icon icon="lucide:alert-circle"></iconify-icon>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-xs text-neutral-500 font-medium mb-0.5">Tổng công nợ</div>
+                    <div class="text-xs text-neutral-500 font-medium mb-0.5">
+                        Tổng công nợ
+                        @if(!empty($debtAsOfDateLabel))
+                            <span style="font-size: 9px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</span>
+                        @endif
+                    </div>
                     <div class="text-lg font-bold text-neutral-800 truncate">{{ number_format($totalDebtSum, 0, ',', '.') }}₫</div>
                 </div>
             </div>
@@ -93,7 +98,15 @@
                         <form method="GET" action="{{ route('customers.index') }}" class="navbar-search">
                             <input type="hidden" name="per_page" value="{{ $perPage }}">
                             @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_mode" value="{{ $dateMode }}">
+                                <input type="hidden" name="date_preset" value="{{ $dateMode }}">
+                            @endif
+                            @if(!empty($startDate))
+                                <input type="hidden" name="start_date" value="{{ $startDate }}">
+                            @endif
+                            @if(!empty($endDate))
+                                <input type="hidden" name="end_date" value="{{ $endDate }}">
+                            @endif
+                            @if(!empty($dateVal))
                                 <input type="hidden" name="date_val" value="{{ $dateVal }}">
                             @endif
                             @if(request()->filled('discount_month'))
@@ -113,7 +126,7 @@
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
                             Lọc nâng cao
                         </button>
-                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || ($dateMode !== 'all' && request()->filled('date_mode')))
+                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || ($dateMode !== 'all' && request()->filled('date_mode')))
                         <a href="{{ route('customers.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -201,7 +214,15 @@
                         <form method="GET" action="{{ route('customers.index') }}" id="perPageForm">
                             <input type="hidden" name="search" value="{{ $search }}">
                             @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_mode" value="{{ $dateMode }}">
+                                <input type="hidden" name="date_preset" value="{{ $dateMode }}">
+                            @endif
+                            @if(!empty($startDate))
+                                <input type="hidden" name="start_date" value="{{ $startDate }}">
+                            @endif
+                            @if(!empty($endDate))
+                                <input type="hidden" name="end_date" value="{{ $endDate }}">
+                            @endif
+                            @if(!empty($dateVal))
                                 <input type="hidden" name="date_val" value="{{ $dateVal }}">
                             @endif
                             @if(request()->filled('discount_month'))
@@ -260,7 +281,12 @@
                                     Đã thanh toán
                                     <div style="font-size: 10px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
                                 </th>
-                                <th scope="col" class="text-right">Công nợ</th>
+                                <th scope="col" class="text-right">
+                                    Công nợ
+                                    @if(!empty($debtAsOfDateLabel))
+                                        <div style="font-size: 10px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</div>
+                                    @endif
+                                </th>
                                 <th scope="col" class="text-center">Hành động</th>
                             </tr>
                         </thead>
@@ -423,9 +449,10 @@
                                         {{ number_format($c->period_paid, 0, ',', '.') }} đ
                                     </span>
                                 </td>
+                                @php $shownDebt = $c->display_debt ?? $c->total_debt; @endphp
                                 <td class="text-right">
-                                    <span class="text-base font-bold {{ $c->total_debt > 0 ? 'text-danger-600' : 'text-success-600' }}">
-                                        {{ number_format($c->total_debt, 0, ',', '.') }} đ
+                                    <span class="text-base font-bold {{ $shownDebt > 0 ? 'text-danger-600' : 'text-success-600' }}">
+                                        {{ number_format($shownDebt, 0, ',', '.') }} đ
                                     </span>
                                 </td>
                                 <td class="text-center">

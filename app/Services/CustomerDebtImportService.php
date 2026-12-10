@@ -202,7 +202,7 @@ class CustomerDebtImportService
 
         // Thanh toán phát sinh SAU ngày chốt
         $paymentsAfterRows = CustomerPayment::whereIn('customer_id', $customerIds)
-            ->whereRaw('COALESCE(payment_date, DATE(created_at)) > ?', [$snapshotDate])
+            ->whereRaw('DATE(COALESCE(payment_date, created_at)) > ?', [$snapshotDate])
             ->selectRaw('customer_id, SUM(amount) as total_paid')
             ->groupBy('customer_id')
             ->get();
