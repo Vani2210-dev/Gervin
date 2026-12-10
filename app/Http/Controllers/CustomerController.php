@@ -189,80 +189,10 @@ class CustomerController extends Controller
             $customersQuery->whereIn('id', empty($hasPolicyActiveIds) ? [-1] : $hasPolicyActiveIds);
         }
 
-        // Lọc theo đối soát công nợ chốt ngày (snapshot_date)
-        $snapshotDates = CustomerDebtSnapshot::selectRaw('DATE(snapshot_date) as snap_date')
-            ->distinct()
-            ->orderBy('snap_date', 'desc')
-            ->pluck('snap_date')
-            ->map(fn ($d) => (string) $d)
-            ->values();
-
-        $requestedSnapshotDate = trim((string) $request->input('snapshot_date', ''));
-        $activeSnapshotDate = $requestedSnapshotDate !== ''
-            ? $requestedSnapshotDate
-            : ($snapshotDates->first() ?? '');
-        if ($activeSnapshotDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $activeSnapshotDate)) {
-            $activeSnapshotDate = $snapshotDates->first() ?? '';
-        }
-
-        $filterReconcile = $request->input('filter_reconcile', '');
-        $debtImportService = app(CustomerDebtImportService::class);
-
-        if ($activeSnapshotDate !== '' && $filterReconcile !== '') {
-            if ($filterReconcile === 'has_snapshot') {
-                $customersQuery->whereHas('debtSnapshots', function ($q) use ($activeSnapshotDate) {
-                    $q->whereDate('snapshot_date', $activeSnapshotDate);
-                });
-            } elseif ($filterReconcile === 'no_snapshot') {
-                $customersQuery->whereDoesntHave('debtSnapshots', function ($q) use ($activeSnapshotDate) {
-                    $q->whereDate('snapshot_date', $activeSnapshotDate);
-                });
-            } elseif (in_array($filterReconcile, ['diff', 'matched'], true)) {
-                $scopedDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
-                $reconcileIds = $debtImportService->getFilteredCustomerIdsForReconcile($scopedDebts, $activeSnapshotDate, $filterReconcile);
-                $customersQuery->whereIn('id', empty($reconcileIds) ? [-1] : $reconcileIds);
-            }
-        }
-
         $matchingQuery = clone $customersQuery;
-        $matchingCustomerDebts = $matchingQuery->pluck('debt', 'id')->all();
-        $matchingCustomerIds = collect(array_keys($matchingCustomerDebts));
+        $matchingCustomerIds = $matchingQuery->pluck('id');
         $totalCustomersCount = $matchingCustomerIds->count();
-        $totalDebtSum = array_sum($matchingCustomerDebts);
-
-        $snapshotSummary = [
-            'has_snapshots'           => $activeSnapshotDate !== '' && $snapshotDates->isNotEmpty(),
-            'snapshot_date'           => $activeSnapshotDate,
-            'snapshot_date_label'     => $activeSnapshotDate ? \Carbon\Carbon::parse($activeSnapshotDate)->format('d/m/Y') : '',
-            'count_with_snapshot'     => 0,
-            'total_snapshot_debt'     => 0.0,
-            'total_pm_debt_at_cutoff' => 0.0,
-            'total_diff'              => 0.0,
-            'mismatch_count'          => 0,
-            'matched_count'           => 0,
-        ];
-
-        $allMatchingReconcile = [];
-        if ($snapshotSummary['has_snapshots'] && !empty($matchingCustomerDebts)) {
-            $allMatchingReconcile = $debtImportService->getReconciliationMap(
-                array_keys($matchingCustomerDebts),
-                $matchingCustomerDebts,
-                $activeSnapshotDate
-            );
-            foreach ($allMatchingReconcile as $rec) {
-                if ($rec['snapshot'] !== null) {
-                    $snapshotSummary['count_with_snapshot']++;
-                    $snapshotSummary['total_snapshot_debt'] += (float) $rec['snapshot_debt'];
-                    $snapshotSummary['total_pm_debt_at_cutoff'] += (float) $rec['pm_debt_at_snapshot'];
-                    $snapshotSummary['total_diff'] += (float) $rec['diff'];
-                    if ($rec['is_matched']) {
-                        $snapshotSummary['matched_count']++;
-                    } else {
-                        $snapshotSummary['mismatch_count']++;
-                    }
-                }
-            }
-        }
+        $totalDebtSum = $matchingQuery->sum('debt');
 
         $customers = $customersQuery->with(['marketGroup', 'users'])
             ->orderBy('id')
@@ -310,7 +240,6 @@ class CustomerController extends Controller
             $c->monthly_discount_is_active     = $calc['is_policy_active'];
             $c->monthly_discount_amount_needed = $calc['amount_needed'];
             $c->monthly_discount_next_percent  = $calc['next_tier']['percent'] ?? 0;
-            $c->reconcile_info                 = $allMatchingReconcile[$c->id] ?? null;
         }
 
         $allPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds);
@@ -367,8 +296,7 @@ class CustomerController extends Controller
             'lostCustomersCount', 'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
             'discountMonth', 'discountMonthLabel',
-            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus',
-            'snapshotDates', 'activeSnapshotDate', 'filterReconcile', 'snapshotSummary'
+            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus'
         ));
     }
 
