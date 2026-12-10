@@ -30,6 +30,32 @@
 
 @section('content')
 
+<style>
+    /* Bỏ sticky cột cuối (Hạn giao) ở riêng trang /orders/sequence */
+    #sequenceTable th:last-child,
+    #sequenceTable td:last-child {
+        position: static !important;
+        right: auto !important;
+        z-index: auto !important;
+        background-color: transparent !important;
+    }
+    #sequenceTable th:last-child::before,
+    #sequenceTable td:last-child::before {
+        display: none !important;
+    }
+    /* Thu gọn độ rộng cột Khách hàng */
+    #sequenceTable .seq-col-customer {
+        min-width: 130px;
+        max-width: 185px;
+    }
+    @media (min-width: 640px) {
+        #sequenceTable .seq-col-customer {
+            min-width: 150px;
+            max-width: 220px;
+        }
+    }
+</style>
+
 {{-- KHỐI KPI TỔNG QUAN TIẾN ĐỘ (MINI STATS) --}}
 <div class="mb-4" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
     
@@ -178,7 +204,7 @@
                 <thead>
                     <tr class="bg-neutral-50/90 text-neutral-700 border-b border-neutral-200 whitespace-nowrap">
                         <th class="w-12 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">STT</th>
-                        <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Khách hàng</th>
+                        <th class="seq-col-customer text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Khách hàng</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã đơn</th>
                         <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã màu / Vật tư</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Tổng tấm</th>
@@ -253,13 +279,8 @@
                                 @php
                                     $custDisplayText = $item['customer_display'] ?? ($order->customer_name ?: ($order->customer?->name ?: '—'));
                                 @endphp
-                                <td class="py-2 px-4 text-xs font-semibold text-neutral-800 whitespace-nowrap">
-                                    <div class="flex items-center gap-2">
-                                        <div class="w-6 h-6 rounded-full bg-neutral-100 text-neutral-600 flex items-center justify-center text-xs font-bold uppercase shrink-0">
-                                            {{ mb_substr($custDisplayText, 0, 1) }}
-                                        </div>
-                                        <span>{{ $custDisplayText }}</span>
-                                    </div>
+                                <td class="seq-col-customer py-2 px-3 text-xs font-semibold text-neutral-800 whitespace-normal break-words leading-tight" title="{{ $custDisplayText }}">
+                                    {{ $custDisplayText }}
                                 </td>
 
                                 {{-- Mã đơn --}}
