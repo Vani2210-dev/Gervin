@@ -1876,6 +1876,11 @@ class OrderController extends Controller
                     $isNarrowWidth = $wFloat > 0 && $wFloat <= 55;
                     $wingArea = $srcItem->wing_area ?? $srcItem->area_m2 ?? ((!$isNarrowWidth && $hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : null);
                     $moldingLength = $srcItem->molding_length ?? (($isNarrowWidth && $hFloat > 0) ? round(($hFloat * $qty) / 1000, 4) : null);
+                    $srcUnitPrice = (float) ($srcItem->unit_price ?? 0);
+                    $srcTotalPrice = (float) ($srcItem->total_price ?? 0);
+                    if ($srcTotalPrice <= 0 && $srcUnitPrice > 0 && ((float) ($wingArea ?? 0) + (float) ($moldingLength ?? 0)) > 0) {
+                        $srcTotalPrice = round(((float) ($wingArea ?? 0) + (float) ($moldingLength ?? 0)) * $srcUnitPrice);
+                    }
 
                     $dstItem = \App\Models\AcrylicOrderItem::create([
                         'order_supply_id' => $supply->id,
@@ -1887,8 +1892,8 @@ class OrderController extends Controller
                         'quantity'        => $qty,
                         'wing_area'       => $wingArea,
                         'molding_length'  => $moldingLength,
-                        'unit_price'      => (float) ($srcItem->unit_price ?? 0),
-                        'total_price'     => (float) ($srcItem->total_price ?? 0),
+                        'unit_price'      => $srcUnitPrice,
+                        'total_price'     => $srcTotalPrice,
                         'notes'           => $srcItem->notes,
                         'bevel'           => $srcItem->bevel ?? null,
                         'formula'         => $srcItem->formula ?? null,
@@ -1909,6 +1914,11 @@ class OrderController extends Controller
                     ]);
                 } else {
                     $areaM2 = $srcItem->area_m2 ?? $srcItem->wing_area ?? (($hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : 0);
+                    $srcUnitPrice = (float) ($srcItem->unit_price ?? 0);
+                    $srcTotalPrice = (float) ($srcItem->total_price ?? 0);
+                    if ($srcTotalPrice <= 0 && $srcUnitPrice > 0 && (float) $areaM2 > 0) {
+                        $srcTotalPrice = round((float) $areaM2 * $srcUnitPrice);
+                    }
                     $dstItem = \App\Models\GlassOrderItem::create([
                         'order_supply_id'        => $supply->id,
                         'product_name'           => $name,
@@ -1918,8 +1928,8 @@ class OrderController extends Controller
                         'width'                  => $width !== null ? (float) $width : null,
                         'wing_quantity'          => $qty,
                         'area_m2'                => (float) $areaM2,
-                        'unit_price'             => (float) ($srcItem->unit_price ?? 0),
-                        'total_price'            => (float) ($srcItem->total_price ?? 0),
+                        'unit_price'             => $srcUnitPrice,
+                        'total_price'            => $srcTotalPrice,
                         'notes'                  => $srcItem->notes,
                         'formula'                => $srcItem->formula ?? null,
                         'old_size'               => $srcItem->old_size ?? null,

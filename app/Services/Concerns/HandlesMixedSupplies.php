@@ -96,21 +96,24 @@ trait HandlesMixedSupplies
             }
 
             foreach ($supply['items'] as $item) {
-                $rawTotal = is_string($item['total_price'] ?? null)
-                    ? str_replace('.', '', $item['total_price'])
-                    : ($item['total_price'] ?? null);
-                $rawUnitPrice = is_string($item['unit_price'] ?? null)
-                    ? str_replace('.', '', $item['unit_price'])
-                    : ($item['unit_price'] ?? 0);
+                $rawUnitPrice = $this->parseOrderMoneyValue($item['unit_price'] ?? 0);
+                $rawTotal = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
 
                 if ($sType === 'glass') {
-                    $itemTotal = ($rawTotal !== null && $rawTotal !== '')
-                        ? floatval($rawTotal)
-                        : (floatval($rawUnitPrice) * floatval($item['area_m2'] ?: ($item['wing_quantity'] ?? 0)));
+                    $height = floatval($item['height'] ?? 0);
+                    $width = floatval($item['width'] ?? 0);
+                    $wingQuantity = floatval($item['wing_quantity'] ?? ($item['quantity'] ?? 1));
+                    $areaM2 = floatval($item['area_m2'] ?? 0);
+                    if ($areaM2 <= 0 && $height > 0 && $width > 0 && $wingQuantity > 0) {
+                        $areaM2 = ($height * $width * $wingQuantity) / 1000000;
+                    }
+                    $itemTotal = ($rawTotal !== null)
+                        ? $rawTotal
+                        : round($areaM2 > 0 ? ($areaM2 * $rawUnitPrice) : ($wingQuantity * $rawUnitPrice));
                 } else {
-                    $itemTotal = ($rawTotal !== null && $rawTotal !== '')
-                        ? floatval($rawTotal)
-                        : (floatval($rawUnitPrice) * floatval($item['quantity'] ?? 0));
+                    $itemTotal = ($rawTotal !== null)
+                        ? $rawTotal
+                        : $this->computeAcrylicItemTotal($item, $rawUnitPrice);
                 }
 
                 $total += $itemTotal;
@@ -158,15 +161,19 @@ trait HandlesMixedSupplies
 
             if ($supplyType === 'glass') {
                 foreach ($supplyData['items'] as $item) {
-                    $height = $item['height'] ?? 0;
-                    $width = $item['width'] ?? 0;
-                    $wingQuantity = $item['wing_quantity'] ?? ($item['quantity'] ?? 1);
-                    $areaM2 = $item['area_m2'] ?? (($height * $width * $wingQuantity) / 1000000);
+                    $height = floatval($item['height'] ?? 0);
+                    $width = floatval($item['width'] ?? 0);
+                    $wingQuantity = floatval($item['wing_quantity'] ?? ($item['quantity'] ?? 1));
+                    $areaM2 = floatval($item['area_m2'] ?? 0);
+                    if ($areaM2 <= 0 && $height > 0 && $width > 0 && $wingQuantity > 0) {
+                        $areaM2 = ($height * $width * $wingQuantity) / 1000000;
+                    }
 
-                    $rawUnitPrice = is_string($item['unit_price'] ?? null) ? str_replace('.', '', $item['unit_price']) : ($item['unit_price'] ?? 0);
-                    $unitPrice = round(floatval($rawUnitPrice));
-                    $rawTotalPrice = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                    $totalPrice = ($rawTotalPrice !== null && $rawTotalPrice !== '') ? round(floatval($rawTotalPrice)) : round($areaM2 > 0 ? ($areaM2 * $unitPrice) : ($wingQuantity * $unitPrice));
+                    $unitPrice = round($this->parseOrderMoneyValue($item['unit_price'] ?? 0));
+                    $rawTotalPrice = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                    $totalPrice = ($rawTotalPrice !== null)
+                        ? round($rawTotalPrice)
+                        : round($areaM2 > 0 ? ($areaM2 * $unitPrice) : ($wingQuantity * $unitPrice));
 
                     $orderItem = GlassOrderItem::create([
                         'order_supply_id'        => $orderSupply->id,
@@ -244,10 +251,11 @@ trait HandlesMixedSupplies
                 }
 
                 foreach ($supplyData['items'] as $item) {
-                    $rawUnitPrice = is_string($item['unit_price'] ?? null) ? str_replace('.', '', $item['unit_price']) : ($item['unit_price'] ?? 0);
-                    $unitPrice = round(floatval($rawUnitPrice));
-                    $rawTotalPrice = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                    $totalPrice = ($rawTotalPrice !== null && $rawTotalPrice !== '') ? round(floatval($rawTotalPrice)) : round($unitPrice * floatval($item['quantity'] ?? 0));
+                    $unitPrice = round($this->parseOrderMoneyValue($item['unit_price'] ?? 0));
+                    $rawTotalPrice = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                    $totalPrice = ($rawTotalPrice !== null)
+                        ? round($rawTotalPrice)
+                        : $this->computeAcrylicItemTotal($item, $unitPrice);
 
                     $heightVal = trim((string) ($item['height'] ?? ''));
                     $grainDirection = isset($item['grain_direction']) ? trim((string) $item['grain_direction']) : '';
@@ -330,5 +338,82 @@ trait HandlesMixedSupplies
             $qty = floatval($supplyData['quantity']);
         }
         return $qty > 0 ? $qty : 1;
+    }
+
+    protected function parseOrderMoneyValue($value): float
+    {
+        if ($value === null || $value === '') {
+            return 0.0;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+        $s = trim((string) $value);
+        if ($s === '') {
+            return 0.0;
+        }
+        $s = preg_replace('/[^\d.,\-]/', '', $s);
+        if ($s === '' || $s === '-') {
+            return 0.0;
+        }
+        if (str_contains($s, '.') && str_contains($s, ',')) {
+            if (strrpos($s, '.') > strrpos($s, ',')) {
+                $s = str_replace(',', '', $s);
+            } else {
+                $s = str_replace('.', '', $s);
+                $s = str_replace(',', '.', $s);
+            }
+            return floatval($s);
+        }
+        if (str_contains($s, '.')) {
+            $parts = explode('.', $s);
+            if (count($parts) > 2 || (strlen($parts[1] ?? '') === 3 && (strlen(ltrim($parts[0], '-')) >= 2 || ($parts[1] ?? '') === '000'))) {
+                $s = str_replace('.', '', $s);
+            }
+            return floatval($s);
+        }
+        if (str_contains($s, ',')) {
+            $parts = explode(',', $s);
+            if (count($parts) > 2 || strlen($parts[1] ?? '') === 3) {
+                $s = str_replace(',', '', $s);
+            } else {
+                $s = str_replace(',', '.', $s);
+            }
+        }
+        return floatval($s);
+    }
+
+    protected function parseOrderMoneyValueOrNull($value): ?float
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_string($value) && trim($value) === '') {
+            return null;
+        }
+        return $this->parseOrderMoneyValue($value);
+    }
+
+    protected function computeAcrylicItemTotal(array $item, float $unitPrice): float
+    {
+        $wingArea = floatval(str_replace(',', '.', (string) ($item['wing_area'] ?? 0)));
+        $moldingLength = floatval(str_replace(',', '.', (string) ($item['molding_length'] ?? 0)));
+
+        if ($wingArea <= 0 && $moldingLength <= 0) {
+            $h = floatval(str_replace(',', '.', (string) ($item['height'] ?? 0)));
+            $w = floatval(str_replace(',', '.', (string) ($item['width'] ?? 0)));
+            $q = floatval(str_replace(',', '.', (string) ($item['quantity'] ?? 0)));
+            $isFakeThickness = trim((string) ($item['product_name'] ?? '')) === 'Công giả dày';
+
+            if ($isFakeThickness && $h > 0 && $q > 0) {
+                $wingArea = ($h * $q) / 1000;
+            } elseif ($w > 0 && $w <= 55 && $h > 0 && $q > 0) {
+                $moldingLength = ($h * $q) / 1000;
+            } elseif ($h > 0 && $w > 0 && $q > 0) {
+                $wingArea = ($h * $w * $q) / 1000000;
+            }
+        }
+
+        return round(($wingArea + $moldingLength) * $unitPrice);
     }
 }

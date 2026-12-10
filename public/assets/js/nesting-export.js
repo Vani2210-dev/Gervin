@@ -4,10 +4,18 @@ function isSupportedNestingType(type) {
     return ['acrylic', 'min_late', 'flywood', 'plywood', 'lic'].includes(t);
 }
 
+function getItemNoteText(item) {
+    if (!item) return '';
+    const notes = item.notes !== null && item.notes !== undefined ? String(item.notes).trim() : '';
+    if (notes !== '') return notes;
+    const cnc = item.vertical_grain_cnc !== null && item.vertical_grain_cnc !== undefined ? String(item.vertical_grain_cnc).trim() : '';
+    return cnc;
+}
+
 function isLaborItem(item) {
     if (!item) return false;
     const name = (item.product_name || item.name || '').trim().toLowerCase();
-    const notes = (item.notes || '').trim().toLowerCase();
+    const notes = getItemNoteText(item).toLowerCase();
 
     // 1. Dòng tiền công rõ ràng (Công giả dày / Bắt đầu bằng chữ "công")
     if (name === 'công giả dày' || name.startsWith('công ') || name === 'công') {
@@ -266,7 +274,7 @@ async function generateNestingWorkbook(orderData, suppliesData, filename, includ
                     millDepth2:   item.mill_depth_2,
                 };
             } else {
-                const parsed = parseMullionMillingDetails(item.notes || item.product_name || '');
+                const parsed = parseMullionMillingDetails(getItemNoteText(item) || item.product_name || '');
                 milling = {
                     ...parsed,
                     millLeft2: null, millRight2: null, millTop2: null,
@@ -298,7 +306,7 @@ async function generateNestingWorkbook(orderData, suppliesData, filename, includ
                     itemCust,                                                 // B Sản phẩm (Chỉ Tên KH)
                     itemProject,                                              // C Đơn hàng (Tên công trình)
                     sttCode,                                                  // D STT
-                    (item.notes && String(item.notes).trim() !== '') ? item.notes.trim() : '.', // E Tên (Detail Name) - Lấy từ Ghi chú (trống thì điền '.')
+                    getItemNoteText(item) || '.', // E Tên (Detail Name) - Lấy từ Ghi chú hoặc CNC (trống thì điền '.')
                     getMaterialName(supply),                                  // F Vật liệu: [Mã màu không hậu tố] [Tên vật liệu]
                     h,                                                        // G Dài
                     w,                                                        // H Rộng

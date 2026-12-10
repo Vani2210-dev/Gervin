@@ -1032,10 +1032,8 @@ function addOrderItem(button, isInitial = false, insertAfterRow = null) {
     
     bindAcrylicRowEvents(newRow);
     initBevelField(newRow);
-    
-    if (isNhapKho) {
-        calculateTotalPrice(newRow, 'unit_price');
-    }
+
+    calculateTotalPrice(newRow, 'unit_price');
     updateOrderSummary();
     updateAcrylicRowIndexes();
 
@@ -1505,7 +1503,8 @@ function calculateTotalPrice(row, sourceEvent) {
     const width = parseFn(widthInput);
     const quantity = parseFn(quantityInput);
     
-    const shouldRecalcWingArea = !sourceEvent || ['height', 'width', 'quantity', 'product_name'].includes(sourceEvent);
+    const hasNoAreaOrMoldingYet = !wingAreaInput.dataset.manual && parseFn(wingAreaInput) === 0 && parseFn(moldingLengthInput) === 0 && height > 0 && width > 0 && quantity > 0;
+    const shouldRecalcWingArea = !sourceEvent || ['height', 'width', 'quantity', 'product_name'].includes(sourceEvent) || hasNoAreaOrMoldingYet;
     if (shouldRecalcWingArea) {
         const productNameInput = row.querySelector('input[name*="[product_name]"]');
         const isFakeThickness = productNameInput && productNameInput.value.trim() === "Công giả dày";

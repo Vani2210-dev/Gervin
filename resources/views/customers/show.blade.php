@@ -120,27 +120,7 @@
                 </a>
                 @can('edit customer')
                 <button type="button" onclick="openEditCustomerModalFromBtn(this)"
-                    data-id="{{ $customer->id }}"
-                    data-code="{{ $customer->customer_code ?? '' }}"
-                    data-name="{{ $customer->name }}"
-                    data-phone="{{ $customer->phone ?? '' }}"
-                    data-address="{{ $customer->address ?? '' }}"
-                    data-latitude="{{ $customer->latitude ?? '' }}"
-                    data-longitude="{{ $customer->longitude ?? '' }}"
-                    data-province="{{ $customer->province ?? '' }}"
-                    data-ward="{{ $customer->ward ?? '' }}"
-                    data-status="{{ $customer->status ?? 'Đang đặt hàng' }}"
-                    data-partner-competitors="{{ $customer->partner_competitors ?? '' }}"
-                    data-feedback="{{ $customer->feedback ?? '' }}"
-                    data-personality="{{ $customer->personality ?? '' }}"
-                    data-workshop-scale="{{ $customer->workshop_scale ?? '' }}"
-                    data-customer-proposal="{{ $customer->customer_proposal ?? '' }}"
-                    data-sale-proposal="{{ $customer->sale_proposal ?? '' }}"
-                    data-debt="{{ $customer->debt ?? 0 }}"
-                    data-debt-limit="{{ $customer->debt_limit ?? 0 }}"
-                    data-policy="{{ $customer->policy ?? '' }}"
-                    data-photos="{{ json_encode($customer->photos ?? []) }}"
-                    data-market-group-id="{{ $customer->market_group_id ?? '' }}"
+                    @include('customers.partials._edit_button_attrs', ['customer' => $customer])
                     class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all">
                     <iconify-icon icon="lucide:edit" class="text-sm text-neutral-600"></iconify-icon>
                     Sửa thông tin
@@ -275,7 +255,9 @@
                     </div>
                 </div>
                 @can('edit customer')
-                <button type="button" onclick="openEditCustomerModalFromBtn(this)" class="btn bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                <button type="button" onclick="openEditCustomerModalFromBtn(this)"
+                    @include('customers.partials._edit_button_attrs', ['customer' => $customer])
+                    class="btn bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
                     <iconify-icon icon="lucide:edit-2" class="text-sm"></iconify-icon>
                     Cập nhật thông tin
                 </button>
@@ -1512,171 +1494,7 @@
 </x-modal>
 
 {{-- ===== MODAL: SỬA KHÁCH HÀNG ===== --}}
-@can('edit customer')
-<x-modal name="edit-customer-modal" maxWidth="7xl">
-    <div class="px-8 py-5 border-b border-neutral-200 flex items-center justify-between shrink-0 bg-white">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shadow-xs">
-                <iconify-icon icon="solar:pen-new-square-bold-duotone"></iconify-icon>
-            </div>
-            <div>
-                <h5 class="font-bold text-lg text-neutral-800 m-0">Chỉnh sửa khách hàng</h5>
-                <p class="text-xs text-neutral-400 m-0 mt-0.5">Cập nhật thông tin chi tiết và hồ sơ thị trường</p>
-            </div>
-        </div>
-        <button type="button" onclick="closeModal('edit-customer-modal')" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none w-8 h-8 flex items-center justify-center rounded-lg hover:bg-neutral-100 transition-colors">&times;</button>
-    </div>
-    <form id="edit-customer-form" action="{{ route('customers.update', $customer->id) }}" method="POST" enctype="multipart/form-data" class="flex flex-col overflow-hidden max-h-[calc(94vh-80px)]">
-        @csrf @method('PUT')
-        <div class="p-8 overflow-y-auto">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-                {{-- Cột 1: Thông tin cơ bản --}}
-                <div class="lg:col-span-6 space-y-4">
-                    <div class="border-b border-neutral-200 pb-2 flex items-center gap-2.5">
-                        <iconify-icon icon="solar:user-id-bold-duotone" class="text-primary-600 text-xl"></iconify-icon>
-                        <h6 class="font-bold text-sm uppercase tracking-wider text-neutral-800 m-0">Thông tin cơ bản & Vị trí</h6>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Mã khách hàng</label>
-                            <input type="text" id="edit_customer_code" name="customer_code" value="{{ $customer->customer_code }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường</label>
-                            <select id="edit_market_group_id" name="market_group_id" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
-                                <option value="">-- Chưa chọn nhóm --</option>
-                                @foreach($marketGroups as $mg)
-                                    <option value="{{ $mg->id }}" {{ $customer->market_group_id == $mg->id ? 'selected' : '' }}>
-                                        {{ $mg->name }} ({{ $mg->code }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Tên khách hàng <span class="text-danger-500">*</span></label>
-                            <input type="text" id="edit_name" name="name" value="{{ $customer->name }}" class="form-control rounded-xl text-sm py-2.5 px-3.5" required>
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Số điện thoại</label>
-                            <input type="text" id="edit_phone" name="phone" value="{{ $customer->phone }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Tỉnh / Thành phố</label>
-                            <input type="text" id="edit_province" name="province" value="{{ $customer->province }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Quận / Huyện / Xã</label>
-                            <input type="text" id="edit_ward" name="ward" value="{{ $customer->ward }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Địa chỉ chi tiết</label>
-                        <input type="text" id="edit_address" name="address" value="{{ $customer->address }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Vĩ độ (Latitude)</label>
-                            <input type="text" id="edit_latitude" name="latitude" value="{{ $customer->latitude }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Kinh độ (Longitude)</label>
-                            <input type="text" id="edit_longitude" name="longitude" value="{{ $customer->longitude }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Ghi chú cập nhật</label>
-                        <input type="text" name="edit_note" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: Cập nhật địa chỉ xưởng, số điện thoại...">
-                    </div>
-                </div>
-
-                {{-- Cột 2: Hồ sơ thị trường --}}
-                <div class="lg:col-span-6 space-y-4">
-                    <div class="border-b border-neutral-200 pb-2 flex items-center gap-2.5">
-                        <iconify-icon icon="solar:chart-square-bold-duotone" class="text-primary-600 text-xl"></iconify-icon>
-                        <h6 class="font-bold text-sm uppercase tracking-wider text-neutral-800 m-0">Hồ sơ thị trường & CSKH</h6>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Tình trạng hợp tác</label>
-                        <select id="edit_status" name="status" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
-                            <option value="Đang đặt hàng" {{ $customer->status == 'Đang đặt hàng' ? 'selected' : '' }}>Đang đặt hàng</option>
-                            <option value="Không đặt GERVIN" {{ $customer->status == 'Không đặt GERVIN' ? 'selected' : '' }}>Không đặt GERVIN</option>
-                            <option value="Khách hàng mới tiềm năng" {{ $customer->status == 'Khách hàng mới tiềm năng' ? 'selected' : '' }}>Khách hàng mới tiềm năng</option>
-                            <option value="Tạm dừng hợp tác" {{ $customer->status == 'Tạm dừng hợp tác' ? 'selected' : '' }}>Tạm dừng hợp tác</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Đối tác KH đang hợp tác</label>
-                        <input type="text" id="edit_partner_competitors" name="partner_competitors" value="{{ $customer->partner_competitors }}" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Ví dụ: ALD, LIVAS, GERVIN...">
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Quy mô xưởng</label>
-                            <input type="text" id="edit_workshop_scale" name="workshop_scale" value="{{ $customer->workshop_scale }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Tính cách khách hàng</label>
-                            <input type="text" id="edit_personality" name="personality" value="{{ $customer->personality }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Phản ánh khách hàng về Gervin</label>
-                        <textarea id="edit_feedback" name="feedback" rows="2" class="form-control rounded-xl text-sm py-2 px-3.5">{{ $customer->feedback }}</textarea>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Đề xuất Khách hàng (nếu có)</label>
-                        <textarea id="edit_customer_proposal" name="customer_proposal" rows="2" class="form-control rounded-xl text-sm py-2 px-3.5">{{ $customer->customer_proposal }}</textarea>
-                    </div>
-
-                    <div>
-                        <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Đề xuất Sale (CSKH / kéo khách / mở mới)</label>
-                        <textarea id="edit_sale_proposal" name="sale_proposal" rows="2" class="form-control rounded-xl text-sm py-2 px-3.5">{{ $customer->sale_proposal }}</textarea>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Định mức công nợ (₫)</label>
-                            <input type="number" id="edit_debt_limit" name="debt_limit" value="{{ $customer->debt_limit }}" min="0" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                        <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Chính sách khách hàng</label>
-                            <input type="text" id="edit_policy" name="policy" value="{{ $customer->policy }}" class="form-control rounded-xl text-sm py-2.5 px-3.5">
-                        </div>
-                    </div>
-
-                    <div class="p-3 bg-amber-50/80 rounded-xl border border-amber-200 flex items-center justify-between">
-                        <div>
-                            <label for="show_edit_is_retail" class="font-bold text-xs text-amber-900 block cursor-pointer">Khách lẻ (Thu tiền theo đơn)</label>
-                            <span class="text-[11px] text-amber-700 block">Khách thanh toán từng đơn, xem trước không cộng dồn công nợ cũ</span>
-                        </div>
-                        <input type="checkbox" id="show_edit_is_retail" name="is_retail" value="1" {{ $customer->is_retail ? 'checked' : '' }} class="rounded text-amber-600 focus:ring-amber-500 border-neutral-300 w-5 h-5 cursor-pointer">
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="px-8 py-4 border-t border-neutral-200 flex justify-end gap-3.5 shrink-0 bg-white">
-            <button type="button" onclick="closeModal('edit-customer-modal')" class="btn btn-neutral px-6 py-2.5 text-xs rounded-xl font-semibold">Hủy</button>
-            <button type="submit" class="btn btn-primary px-7 py-2.5 text-xs rounded-xl font-semibold flex items-center gap-2 shadow-sm">
-                <iconify-icon icon="lucide:check" class="text-base"></iconify-icon> Cập nhật thông tin
-            </button>
-        </div>
-    </form>
-</x-modal>
-@endcan
+@include('customers.partials._edit_modal', ['marketGroups' => $marketGroups])
 
 {{-- ===== MODAL: LỊCH SỬ CHỈNH SỬA ===== --}}
 <x-modal name="customer-history-modal" maxWidth="4xl">
@@ -1986,10 +1804,6 @@ function openEditCustPaymentModal(id, date, amount, method, note, orderId) {
         document.getElementById('epm-order').value = orderId || '';
     }
     openModal('edit-payment-modal');
-}
-
-function openEditCustomerModalFromBtn(btn) {
-    openModal('edit-customer-modal');
 }
 
 function openImageLightbox(src, caption) {

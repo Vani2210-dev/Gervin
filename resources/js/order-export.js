@@ -44,10 +44,18 @@ function getMaterialName(supply) {
     return colorCode || name || '';
 }
 
+function getItemNoteText(item) {
+    if (!item) return '';
+    const notes = item.notes !== null && item.notes !== undefined ? String(item.notes).trim() : '';
+    if (notes !== '') return notes;
+    const cnc = item.vertical_grain_cnc !== null && item.vertical_grain_cnc !== undefined ? String(item.vertical_grain_cnc).trim() : '';
+    return cnc;
+}
+
 function isLaborItem(item) {
     if (!item) return false;
     const name = (item.product_name || item.name || '').trim().toLowerCase();
-    const notes = (item.notes || '').trim().toLowerCase();
+    const notes = getItemNoteText(item).toLowerCase();
 
     // 1. Dòng tiền công rõ ràng (Công giả dày / Bắt đầu bằng chữ "công")
     if (name === 'công giả dày' || name.startsWith('công ') || name === 'công') {
@@ -397,7 +405,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(12).numFmt = '#,##0';
                     itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(13).value = item.notes || '';
+                    itemRow.getCell(13).value = getItemNoteText(item);
                     itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     for (let c = 1; c <= 13; c++) {
@@ -512,7 +520,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(13).value = parseFloat(item.total_price) || 0;
                     itemRow.getCell(13).numFmt = '#,##0';
                     itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-                    itemRow.getCell(14).value = item.notes || '';
+                    itemRow.getCell(14).value = getItemNoteText(item);
                     itemRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
                     for (let c = 1; c <= 14; c++) {
                         const cell = itemRow.getCell(c);
@@ -625,7 +633,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(14).value = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
                     itemRow.getCell(15).value = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
                     itemRow.getCell(16).value = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
-                    itemRow.getCell(17).value = item.notes || '';
+                    itemRow.getCell(17).value = getItemNoteText(item);
                     itemRow.getCell(18).value = item.direction || 0;
                     itemRow.getCell(19).value = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
                     itemRow.getCell(20).value = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
@@ -992,7 +1000,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(12).numFmt = '#,##0';
                     itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(13).value = item.notes || '';
+                    itemRow.getCell(13).value = getItemNoteText(item);
                     itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     for (let c = 1; c <= 13; c++) {
@@ -1337,7 +1345,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(2).value = 'ACRILYC';                        // Đơn hàng
                     row.getCell(3).value = customerLabel;                    // Sản phẩm (tên KH)
                     row.getCell(4).value = item.product_code || '';          // STT / mã SP
-                    row.getCell(5).value = (item.notes && String(item.notes).trim() !== '') ? item.notes.trim() : '.'; // Tên chi tiết (Detail Name) - Lấy từ Ghi chú (trống thì điền '.')
+                    row.getCell(5).value = getItemNoteText(item) || '.'; // Tên chi tiết (Detail Name) - Lấy từ Ghi chú hoặc CNC (trống thì điền '.')
                     row.getCell(6).value = getMaterialName(supply);          // Vật liệu: [Mã màu không hậu tố] [Tên vật liệu]
                     row.getCell(7).value = parseFloat((parseFloat(item.height) || 0).toFixed(2));    // Dài
                     row.getCell(8).value = parseFloat((parseFloat(item.width) || 0).toFixed(2));     // Rộng
@@ -1574,7 +1582,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(13).numFmt = '#,##0';
                     itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(14).value = item.notes || '';
+                    itemRow.getCell(14).value = getItemNoteText(item);
                     itemRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     for (let c = 1; c <= 14; c++) {
@@ -2080,7 +2088,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(9).value = parseFloat(newArea.toFixed(2));
                     itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(10).value = item.notes || '';
+                    itemRow.getCell(10).value = getItemNoteText(item);
                     itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     for (let c = 1; c <= 10; c++) {
@@ -2350,7 +2358,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(14).value = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
                     itemRow.getCell(15).value = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
                     itemRow.getCell(16).value = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
-                    itemRow.getCell(17).value = item.notes || '';
+                    itemRow.getCell(17).value = getItemNoteText(item);
                     itemRow.getCell(18).value = item.direction || 0;
                     itemRow.getCell(19).value = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
                     itemRow.getCell(20).value = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));

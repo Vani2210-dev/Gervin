@@ -210,18 +210,20 @@
                     <span class="text-xs font-extrabold text-purple-800">{{ number_format($tSum['lic_excl_special'], 0, ',', '.') }} đ</span>
                 </div>
             </div>
-            <div class="text-[10px] text-neutral-500 mt-1 pt-1 border-t border-neutral-100 flex items-center justify-between">
-                <span>{{ number_format($tSum['lic_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['lic_area'], 2, ',', '.') }} m²</span>
+            <div class="text-[10px] text-neutral-500 mt-1 pt-1 border-t border-neutral-100 flex items-center justify-between gap-1 flex-wrap">
+                <span>Chính: <strong>{{ number_format($tSum['lic_chinh'], 0, ',', '.') }}</strong> • BS: <strong>{{ number_format($tSum['lic_bs'], 0, ',', '.') }}</strong></span>
                 @if($tSum['lic_special'] > 0)
                     <span class="text-purple-600 font-semibold">(-{{ number_format($tSum['lic_special'], 0, ',', '.') }} đ ĐB)</span>
                 @endif
             </div>
+            <div class="text-[10px] text-neutral-400 mt-0.5">{{ number_format($tSum['lic_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['lic_area'], 2, ',', '.') }} m²</div>
         </button>
 
         <button type="button" onclick="filterTrackingBucket('glass_main')" class="text-left card border border-neutral-200 hover:border-cyan-400 rounded-xl bg-white p-3 transition-all cursor-pointer">
             <div class="text-[10px] font-bold uppercase text-neutral-500">2. Doanh số Cánh Kính</div>
             <div class="text-sm font-extrabold text-cyan-700 mt-0.5">{{ number_format($tSum['glass'], 0, ',', '.') }} đ</div>
-            <div class="text-[10px] text-neutral-500 mt-0.5">{{ number_format($tSum['glass_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['glass_area'], 2, ',', '.') }} m²</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Chính: <strong>{{ number_format($tSum['glass_chinh'], 0, ',', '.') }}</strong> • BS: <strong>{{ number_format($tSum['glass_bs'], 0, ',', '.') }}</strong></div>
+            <div class="text-[10px] text-neutral-400 mt-0.5">{{ number_format($tSum['glass_sheets'], 0, ',', '.') }} cánh • {{ number_format($tSum['glass_area'], 2, ',', '.') }} m²</div>
         </button>
 
         <button type="button" onclick="filterTrackingBucket('lic_discount_no_kd')" class="text-left card border border-neutral-200 hover:border-amber-400 rounded-xl bg-white p-3 transition-all cursor-pointer">

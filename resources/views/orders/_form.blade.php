@@ -908,6 +908,9 @@ async function previewOrder() {
         }
 
         // Đóng gói danh sách vật tư vào supplies_json
+        if (typeof window.flushPendingOrderCalculations === 'function') {
+            window.flushPendingOrderCalculations();
+        }
         if (typeof window.serializeSupplies === 'function') {
             const supplies = window.serializeSupplies();
             if (supplies) {
@@ -1271,9 +1274,21 @@ function _doUpdateOrderSummary() {
                     inp.value = evaluated;
                     inp.setAttribute('data-exact-value', evaluated);
                     inp.title = `Công thức: ${f} = ${evaluated}`;
-                    const row = inp.closest('tr.payment-detail-row');
-                    if (row && typeof calculatePaymentDetailRowTotal === 'function') {
-                        calculatePaymentDetailRowTotal(row);
+                    const pdRow = inp.closest('tr.payment-detail-row');
+                    if (pdRow && typeof calculatePaymentDetailRowTotal === 'function') {
+                        calculatePaymentDetailRowTotal(pdRow);
+                    }
+                    const itemRow = inp.closest('tr.order-item-row');
+                    if (itemRow) {
+                        const supRow = itemRow.closest('.order-supply-row');
+                        const sType = supRow ? (supRow.dataset.supplyType || 'acrylic') : 'acrylic';
+                        if (sType === 'glass' && typeof calculateGlassTotalPrice === 'function') {
+                            calculateGlassTotalPrice(itemRow, 'area');
+                        } else if (sType === 'min_late' && typeof calculateMinLateTotalPrice === 'function') {
+                            calculateMinLateTotalPrice(itemRow);
+                        } else if (typeof calculateTotalPrice === 'function') {
+                            calculateTotalPrice(itemRow, 'wing_area');
+                        }
                     }
                 }
             }
@@ -3080,6 +3095,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 try { calculateMinLateTotalPrice(row); } catch(err) {}
             }
         } else {
+            if (typeof applyNarrowWidthRule === 'function') {
+                try { applyNarrowWidthRule(row, false); } catch(err) {}
+            }
             if (typeof calculateTotalPrice === 'function') {
                 try { calculateTotalPrice(row); } catch(err) {}
             }
@@ -3583,6 +3601,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (e.defaultPrevented) return;
 
         try {
+            if (typeof window.flushPendingOrderCalculations === 'function') {
+                window.flushPendingOrderCalculations();
+            }
             // Serialize supplies & items into JSON
             const supplies = serializeSupplies();
             if (supplies) {
@@ -5070,10 +5091,21 @@ function submitQuickCreateCustomer(e) {
                     inp.dispatchEvent(new Event('input', { bubbles: true }));
                     inp.dispatchEvent(new Event('change', { bubbles: true }));
                     const tr = inp.closest('tr');
+                    if (typeof window.processFormulaForInput === 'function' && String(inp.value || '').trim().startsWith('=')) {
+                        try { window.processFormulaForInput(inp, false); } catch(err) {}
+                    }
                     if (tr) {
                         if (typeof calculateMinLateRowStats === 'function') calculateMinLateRowStats(tr);
-                        if (typeof calculateTotalPrice === 'function') calculateTotalPrice(tr);
-                        if (typeof calculateGlassTotalPrice === 'function') calculateGlassTotalPrice(tr);
+                        const supRow = tr.closest('.order-supply-row');
+                        const sType = supRow ? (supRow.dataset.supplyType || 'acrylic') : 'acrylic';
+                        if (sType === 'glass' && typeof calculateGlassTotalPrice === 'function') {
+                            calculateGlassTotalPrice(tr);
+                        } else if (sType === 'min_late' && typeof calculateMinLateTotalPrice === 'function') {
+                            calculateMinLateTotalPrice(tr);
+                        } else {
+                            if (typeof applyNarrowWidthRule === 'function') applyNarrowWidthRule(tr, false);
+                            if (typeof calculateTotalPrice === 'function') calculateTotalPrice(tr);
+                        }
                         if (typeof calculatePaymentDetailRowTotal === 'function' && tr.classList.contains('payment-detail-row')) {
                             calculatePaymentDetailRowTotal(tr);
                         }
@@ -5884,6 +5916,45 @@ function submitQuickCreateCustomer(e) {
     window.evaluateExcelFormula = evaluateExcelFormula;
     window.processFormulaForInput = processFormulaForInput;
     window.convertTableNumberInputsToText = convertTableNumberInputsToText;
+
+    window.flushPendingOrderCalculations = function() {
+        // 1. Hoàn tất ngay các công thức đang mở hoặc mới nhập dạng =...
+        document.querySelectorAll('tr.order-item-row input, tr.payment-detail-row input, .order-supply-row input[name*="[quantity]"]:not([name*="items"])').forEach(inp => {
+            if (inp.dataset.isEditing === '1' || (typeof inp.value === 'string' && inp.value.trim().startsWith('='))) {
+                processFormulaForInput(inp, false);
+                delete inp.dataset.isEditing;
+            }
+        });
+        document.querySelectorAll('tr.order-item-row, tr.payment-detail-row, .order-supply-row').forEach(row => {
+            syncRowFormulasToHiddenInput(row);
+        });
+
+        // 2. Xử lý ngay width timeout đang chờ (rộng <= 55mm) & tính lại thành tiền cho dòng chưa tính (hoặc vừa đổi)
+        document.querySelectorAll('tr.order-item-row').forEach(row => {
+            const widthInput = row.querySelector('input[name*="[width]"]');
+            if (widthInput && widthInput.narrowTimeout) {
+                clearTimeout(widthInput.narrowTimeout);
+                widthInput.narrowTimeout = null;
+                if (typeof applyNarrowWidthRule === 'function') {
+                    applyNarrowWidthRule(row, true);
+                }
+            }
+            const totalInp = row.querySelector('input[name*="[total_price]"]');
+            if (!totalInp) return;
+            const rawTotal = String(totalInp.value || '').trim();
+            if (rawTotal === '') {
+                const supRow = row.closest('.order-supply-row');
+                const sType = supRow ? (supRow.dataset.supplyType || 'acrylic') : 'acrylic';
+                if (sType === 'glass' && typeof calculateGlassTotalPrice === 'function') {
+                    calculateGlassTotalPrice(row, 'unit_price');
+                } else if (sType === 'min_late' && typeof calculateMinLateTotalPrice === 'function') {
+                    calculateMinLateTotalPrice(row);
+                } else if (typeof calculateTotalPrice === 'function') {
+                    calculateTotalPrice(row, 'unit_price');
+                }
+            }
+        });
+    };
 
     window.clearExcelRowSelection = clearExcelRowSelection;
     window.deleteExcelSelectedRows = deleteSelectedRows;

@@ -297,8 +297,11 @@ class AcrylicOrderService
             foreach ($supplies as $supply) {
                 if (!isset($supply['items']) || !is_array($supply['items'])) continue;
                 foreach ($supply['items'] as $item) {
-                    $rawTotal = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                    $itemTotal = ($rawTotal !== null && $rawTotal !== '') ? floatval($rawTotal) : ((floatval($item['unit_price'] ?? 0)) * (floatval($item['quantity'] ?? 0)));
+                    $rawTotal = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                    $rawUnitPrice = $this->parseOrderMoneyValue($item['unit_price'] ?? 0);
+                    $itemTotal = ($rawTotal !== null)
+                        ? $rawTotal
+                        : $this->computeAcrylicItemTotal($item, $rawUnitPrice);
                     $total += $itemTotal;
                 }
             }
@@ -361,10 +364,11 @@ class AcrylicOrderService
 
             if (!isset($supplyData['items']) || !is_array($supplyData['items'])) continue;
             foreach ($supplyData['items'] as $item) {
-                $rawUnitPrice = is_string($item['unit_price'] ?? null) ? str_replace('.', '', $item['unit_price']) : ($item['unit_price'] ?? 0);
-                $unitPrice = round(floatval($rawUnitPrice));
-                $rawTotalPrice = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                $totalPrice = ($rawTotalPrice !== null && $rawTotalPrice !== '') ? round(floatval($rawTotalPrice)) : round($unitPrice * (floatval($item['quantity'] ?? 0)));
+                $unitPrice = round($this->parseOrderMoneyValue($item['unit_price'] ?? 0));
+                $rawTotalPrice = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                $totalPrice = ($rawTotalPrice !== null)
+                    ? round($rawTotalPrice)
+                    : $this->computeAcrylicItemTotal($item, $unitPrice);
                 
                 $heightVal = trim((string)($item['height'] ?? ''));
                 $grainDirection = isset($item['grain_direction']) ? trim((string)$item['grain_direction']) : '';

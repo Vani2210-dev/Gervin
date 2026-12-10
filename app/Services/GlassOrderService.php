@@ -280,9 +280,16 @@ class GlassOrderService
             foreach ($supplies as $supply) {
                 if (!isset($supply['items']) || !is_array($supply['items'])) continue;
                 foreach ($supply['items'] as $item) {
-                    $rawTotal = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                    $rawUnitPrice = is_string($item['unit_price'] ?? null) ? str_replace('.', '', $item['unit_price']) : ($item['unit_price'] ?? 0);
-                    $itemTotal = ($rawTotal !== null && $rawTotal !== '') ? floatval($rawTotal) : (floatval($rawUnitPrice) * (floatval($item['area_m2'] ?: ($item['wing_quantity'] ?? 0))));
+                    $height = floatval($item['height'] ?? 0);
+                    $width = floatval($item['width'] ?? 0);
+                    $wingQuantity = floatval($item['wing_quantity'] ?? 1);
+                    $areaM2 = floatval($item['area_m2'] ?? 0);
+                    if ($areaM2 <= 0 && $height > 0 && $width > 0 && $wingQuantity > 0) {
+                        $areaM2 = ($height * $width * $wingQuantity) / 1000000;
+                    }
+                    $rawTotal = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                    $rawUnitPrice = $this->parseOrderMoneyValue($item['unit_price'] ?? 0);
+                    $itemTotal = ($rawTotal !== null) ? $rawTotal : round($areaM2 > 0 ? ($areaM2 * $rawUnitPrice) : ($wingQuantity * $rawUnitPrice));
                     $total += $itemTotal;
                 }
             }
@@ -370,15 +377,17 @@ class GlassOrderService
 
             if (!isset($supplyData['items']) || !is_array($supplyData['items'])) continue;
             foreach ($supplyData['items'] as $item) {
-                $height = $item['height'] ?? 0;
-                $width = $item['width'] ?? 0;
-                $wingQuantity = $item['wing_quantity'] ?? 1;
-                $areaM2 = $item['area_m2'] ?? (($height * $width * $wingQuantity) / 1000000);
-                
-                $rawUnitPrice = is_string($item['unit_price'] ?? null) ? str_replace('.', '', $item['unit_price']) : ($item['unit_price'] ?? 0);
-                $unitPrice = round(floatval($rawUnitPrice));
-                $rawTotalPrice = is_string($item['total_price'] ?? null) ? str_replace('.', '', $item['total_price']) : ($item['total_price'] ?? null);
-                $totalPrice = ($rawTotalPrice !== null && $rawTotalPrice !== '') ? round(floatval($rawTotalPrice)) : round($areaM2 > 0 ? ($areaM2 * $unitPrice) : ($wingQuantity * $unitPrice));
+                $height = floatval($item['height'] ?? 0);
+                $width = floatval($item['width'] ?? 0);
+                $wingQuantity = floatval($item['wing_quantity'] ?? 1);
+                $areaM2 = floatval($item['area_m2'] ?? 0);
+                if ($areaM2 <= 0 && $height > 0 && $width > 0 && $wingQuantity > 0) {
+                    $areaM2 = ($height * $width * $wingQuantity) / 1000000;
+                }
+
+                $unitPrice = round($this->parseOrderMoneyValue($item['unit_price'] ?? 0));
+                $rawTotalPrice = $this->parseOrderMoneyValueOrNull($item['total_price'] ?? null);
+                $totalPrice = ($rawTotalPrice !== null) ? round($rawTotalPrice) : round($areaM2 > 0 ? ($areaM2 * $unitPrice) : ($wingQuantity * $unitPrice));
 
                 $orderItem = GlassOrderItem::create([
                     'order_supply_id'        => $orderSupply->id,

@@ -1427,7 +1427,7 @@ class RevenueReportController extends Controller
         $orderCode = trim((string) ($order->order_code ?? ''));
         $isSupplementary = in_array($order->relation_type, ['additional', 'rework', 'warranty'], true)
             || !empty($order->parent_id)
-            || ($orderCode !== '' && preg_match('/-\d+$/', $orderCode) === 1);
+            || ($orderCode !== '' && (preg_match('/-\d+$/', $orderCode) === 1 || preg_match('/^\d+\.\d+\.\d+$/', $orderCode) === 1));
 
         $isGlass = ($order->type === 'glass');
         $isWarranty = in_array($order->relation_type, ['warranty', 'rework'], true);
@@ -1860,13 +1860,17 @@ class RevenueReportController extends Controller
                 'debt_revenue'       => $debtTableRevenue,
                 'diff_vs_debt'       => $totalRevenue - $debtTableRevenue,
                 'lic'                       => $sumLic,
+                'lic_chinh'                 => $licMainTotals['lic_main'],
+                'lic_bs'                    => $licBsTotals['lic_main'],
                 'lic_special'               => $sumLicSpecial,
                 'lic_excl_special'          => $sumLicExclSpecial,
                 'lic_sheets'                => $licMainTotals['sheets'] + $licBsTotals['sheets'],
                 'lic_area'                  => round($licMainTotals['area'] + $licBsTotals['area'], 3),
                 'lic_excl_special_sheets'   => max(0, ($licMainTotals['sheets'] + $licBsTotals['sheets']) - $sumLicSpecialSheets),
                 'lic_excl_special_area'     => max(0, round(($licMainTotals['area'] + $licBsTotals['area']) - $sumLicSpecialArea, 3)),
-                'glass'              => $sumGlass,
+                'glass'                     => $sumGlass,
+                'glass_chinh'               => $glassMainTotals['glass_main'],
+                'glass_bs'                  => $glassBsTotals['glass_main'],
                 'glass_sheets'       => $glassMainTotals['sheets'] + $glassBsTotals['sheets'],
                 'glass_area'         => round($glassMainTotals['area'] + $glassBsTotals['area'], 3),
                 'discount_no_kd'     => $sumDiscountNoKd,
