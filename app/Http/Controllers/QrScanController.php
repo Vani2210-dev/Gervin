@@ -557,8 +557,8 @@ class QrScanController extends Controller
         ]);
 
         DB::transaction(function () use ($request) {
-            QrConfigCommand::truncate();
-            foreach ($request->commands as $idx => $cmdData) {
+            QrConfigCommand::query()->delete();
+            foreach (array_values($request->commands) as $idx => $cmdData) {
                 $stepNumber = $idx + 1;
                 QrConfigCommand::create([
                     'step'       => $stepNumber,
@@ -583,7 +583,7 @@ class QrScanController extends Controller
     public function resetConfigCommands()
     {
         DB::transaction(function () {
-            QrConfigCommand::truncate();
+            QrConfigCommand::query()->delete();
             foreach (QrConfigCommand::defaultCommands() as $cmd) {
                 QrConfigCommand::create($cmd);
             }

@@ -335,7 +335,7 @@
                     <span class="text-xs font-extrabold uppercase text-neutral-900">{{ $licBlock['title'] }}</span>
                     <span class="text-xs font-bold text-neutral-700">{{ count($licBlock['rows']) }} đơn</span>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive revenue-sticky-wrap revenue-sticky-wrap--tracking">
                     <table class="table-excel mb-0">
                         <thead>
                             <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
@@ -357,6 +357,8 @@
                                 <th class="w-24 bg-blue-50">LIC</th>
                                 <th class="w-24 bg-blue-50">MIN/LATE</th>
                             </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
                             <tr class="row-total-day font-bold text-[11px]">
                                 <td class="text-center">—</td>
                                 <td class="text-center">—</td>
@@ -373,8 +375,6 @@
                                 <td class="text-right">{{ $licBlock['totals']['lic_may_house_lic'] > 0 ? number_format($licBlock['totals']['lic_may_house_lic'], 0, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $licBlock['totals']['lic_may_house_min_late'] > 0 ? number_format($licBlock['totals']['lic_may_house_min_late'], 0, ',', '.') : '-' }}</td>
                             </tr>
-                        </thead>
-                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
                             @forelse($licBlock['rows'] as $r)
                                 <tr class="tracking-order-row bg-white hover:bg-neutral-50" data-bucket="{{ $r['bucket'] }}">
                                     <td class="text-center">{{ $r['order_date'] }}</td>
@@ -422,7 +422,7 @@
                     <span class="text-xs font-extrabold uppercase text-neutral-900">{{ $glassBlock['title'] }}</span>
                     <span class="text-xs font-bold text-neutral-700">{{ count($glassBlock['rows']) }} đơn</span>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive revenue-sticky-wrap revenue-sticky-wrap--tracking">
                     <table class="table-excel mb-0">
                         <thead>
                             <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
@@ -435,6 +435,8 @@
                                 <th class="w-32">Gia công cho May House</th>
                                 <th class="w-28">ĐH Bảo hành</th>
                             </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
                             <tr class="row-total-day font-bold text-[11px]">
                                 <td class="text-center">—</td>
                                 <td class="text-center">—</td>
@@ -445,8 +447,6 @@
                                 <td class="text-right">{{ $glassBlock['totals']['glass_may_house'] > 0 ? number_format($glassBlock['totals']['glass_may_house'], 0, ',', '.') : '-' }}</td>
                                 <td class="text-right">{{ $glassBlock['totals']['glass_warranty'] > 0 ? number_format($glassBlock['totals']['glass_warranty'], 0, ',', '.') : '-' }}</td>
                             </tr>
-                        </thead>
-                        <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
                             @forelse($glassBlock['rows'] as $r)
                                 <tr class="tracking-order-row bg-white hover:bg-neutral-50" data-bucket="{{ $r['bucket'] }}">
                                     <td class="text-center">{{ $r['order_date'] }}</td>
@@ -534,7 +534,7 @@
 
     {{-- Bảng Báo Cáo Doanh Thu Bám Sát File Excel --}}
     <div class="card border border-neutral-300 rounded-xl shadow-sm bg-white overflow-hidden mb-6">
-        <div class="table-responsive">
+        <div class="table-responsive revenue-sticky-wrap revenue-sticky-wrap--main">
             <table class="table-excel mb-0">
                 <thead>
                     {{-- Dòng Header Cột Bảng (Khaki/Grey Rows) --}}
@@ -578,7 +578,10 @@
                         <th class="w-28 border-r border-neutral-400 font-black text-emerald-900 bg-stone-300">
                             {{ number_format($debtVsPolicyPercent, 0) }}%</th>
                     </tr>
+                </thead>
 
+                {{-- DANH SÁCH KHÁCH HÀNG (Rows) --}}
+                <tbody class="divide-y divide-neutral-300 text-[11px] text-neutral-800">
                     {{-- DÒNG MÀU VÀNG NHẠT TỔNG CỘNG (Soft Light Yellow Total Row) --}}
                     <tr class="row-total-day font-bold text-xs">
                         <td class="text-center py-2">—</td>
@@ -588,6 +591,7 @@
                         </td>
                         <td class="py-2 pr-2 text-right font-black">
                             {{ $displayStartMonthDebt > 0 ? number_format($displayStartMonthDebt, 0, ',', '.') : '-' }}
+                        </td>
                         <td class="py-2 pr-2 text-right font-black">
                             {{ $displayPolicyDebt > 0 ? number_format($displayPolicyDebt, 0, ',', '.') : '-' }}
                         </td>
@@ -636,10 +640,6 @@
                             {{ $displayFlywoodCommercial > 0 ? number_format($displayFlywoodCommercial, 0, ',', '.') : '-' }}
                         </td>
                     </tr>
-                </thead>
-
-                {{-- DANH SÁCH KHÁCH HÀNG (Rows) --}}
-                <tbody class="divide-y divide-neutral-300 text-[11px] text-neutral-800">
                     @forelse($tableRows as $idx => $row)
                         @php
                             $rowStaffName = !empty($row['users']) && $row['users']->isNotEmpty() ? $row['users']->pluck('name')->implode(', ') : null;
@@ -1625,27 +1625,74 @@
 
         .table-excel {
             width: 100%;
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
             font-family: inherit;
         }
 
         .table-excel th,
         .table-excel td {
-            border: 1px solid #d1d5db;
+            border-right: 1px solid #d1d5db;
+            border-bottom: 1px solid #d1d5db;
             padding: 6px 8px;
             white-space: nowrap;
+        }
+
+        .table-excel thead tr:first-child > th:last-child,
+        .table-excel tbody tr > td:last-child {
+            border-right: 0;
+        }
+
+        .revenue-sticky-wrap {
+            overflow: auto;
+            position: relative;
+        }
+
+        .revenue-sticky-wrap--main {
+            max-height: calc(100vh - 125px);
+        }
+
+        .revenue-sticky-wrap--tracking {
+            max-height: 60vh;
+        }
+
+        .revenue-sticky-wrap .table-excel thead {
+            position: -webkit-sticky;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
         }
 
         .table-excel thead th {
             vertical-align: middle;
             white-space: normal !important;
             line-height: 1.3 !important;
+            border-right-color: #a8a29e;
+            border-bottom-color: #a8a29e;
         }
 
         .header-khaki-row th,
         .header-khaki-sub-row th {
             background-color: #e7e5e4;
             color: #1c1917;
+        }
+
+        .header-khaki-row th.bg-stone-300,
+        .header-khaki-sub-row th.bg-stone-300 {
+            background-color: #d6d3d1;
+        }
+
+        .header-khaki-row th.bg-amber-100 {
+            background-color: #fef3c7;
+        }
+
+        .header-khaki-row th.bg-blue-100 {
+            background-color: #dbeafe;
+        }
+
+        .header-khaki-sub-row th.bg-blue-50 {
+            background-color: #eff6ff;
         }
 
         .row-total-day td {
