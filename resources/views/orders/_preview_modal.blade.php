@@ -136,7 +136,7 @@
 
         <!-- Body (scrollable) -->
         <div class="flex-1 overflow-y-auto p-3 md:p-4 bg-neutral-100/50" style="min-height:0;" id="preview-order-scroll-container">
-            <div id="preview-order-capture-area" class="bg-white p-3 space-y-2 rounded-xl border border-neutral-300 shadow-sm w-full mx-auto" style="max-width: 1460px;">
+            <div id="preview-order-capture-area" class="bg-white p-2.5 space-y-2 rounded-xl border border-neutral-300 shadow-sm w-full mx-auto" style="max-width: 1460px;">
                 <!-- Header trên ảnh khi xuất -->
                 <div class="border-b-2 border-primary-500 pb-2 flex items-start justify-between gap-4">
                     <div class="flex items-center gap-3">
@@ -172,13 +172,7 @@
                     $fullCustomerDisplay = $acrylicOrder->full_customer_display;
                 @endphp
                 <!-- Thông tin chung (Gọn gàng, tối ưu diện tích in ấn) -->
-                <div class="border border-neutral-300 rounded-lg overflow-hidden bg-white shadow-2xs">
-                    <div class="bg-neutral-100/80 px-3 py-1 border-b border-neutral-200 flex items-center justify-between">
-                        <div class="flex items-center gap-1.5 font-bold text-xs text-neutral-800 uppercase tracking-wide">
-                            <iconify-icon icon="lucide:info" class="text-primary-600 text-sm"></iconify-icon>
-                            <span>Thông tin chung</span>
-                        </div>
-                    </div>
+                <div class="border border-neutral-300 rounded-lg overflow-hidden bg-white">
                     <table style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
                         <tbody>
                             <tr style="border-bottom: 1px solid #cbd5e1;">
@@ -231,12 +225,7 @@
 
                 <!-- Danh sách Vật tư & Sản phẩm -->
                 @if($acrylicOrder->supplies && $acrylicOrder->supplies->count() > 0)
-                    <div class="bg-white border border-neutral-300 rounded-xl p-3 shadow-sm">
-                        <div class="flex items-center gap-2 mb-3 pb-2 border-b border-neutral-200">
-                            <iconify-icon icon="lucide:package-open" class="text-lg text-primary-600"></iconify-icon>
-                            <h6 class="font-black text-sm text-neutral-900 m-0 uppercase tracking-tight">Danh sách Vật tư & Sản phẩm</h6>
-                        </div>
-
+                    <div class="space-y-2">
                         @foreach($acrylicOrder->supplies as $sIdx => $supply)
                             @php
                                 $hasPvc = (stripos($supply->order_supply_code ?? '', 'PVC') !== false) 
@@ -258,14 +247,12 @@
                                     }
                                 }
                             @endphp
-                            <div class="mb-4">
-                                <div class="flex items-center gap-3 mb-2 pb-2 border-b border-neutral-200">
-                                    <div class="p-2 {{ $hasPvc ? 'bg-emerald-100 text-emerald-800' : 'bg-primary-100 text-primary-700' }} rounded-lg flex items-center justify-center font-bold">
-                                        <iconify-icon icon="lucide:clipboard-list" class="text-base"></iconify-icon>
-                                    </div>
-                                    <span class="font-extrabold text-sm {{ $hasPvc ? 'text-emerald-800' : 'text-neutral-800' }}" {!! $hasPvc ? 'style="color: #166534 !important;"' : '' !!}>{{ $supply->order_supply_code ? '[' . $supply->order_supply_code . '] ' : '' }}{{ $supply->supply_name ?: 'Vật tư ' . ($sIdx + 1) }}</span>
+                            <div>
+                                <div class="flex items-center gap-2 mb-1">
+                                    <iconify-icon icon="lucide:clipboard-list" class="text-sm {{ $hasPvc ? 'text-emerald-700' : 'text-primary-600' }}"></iconify-icon>
+                                    <span class="font-extrabold text-xs uppercase tracking-tight {{ $hasPvc ? 'text-emerald-800' : 'text-neutral-800' }}" {!! $hasPvc ? 'style="color: #166534 !important;"' : '' !!}>{{ $supply->order_supply_code ? '[' . $supply->order_supply_code . '] ' : '' }}{{ $supply->supply_name ?: 'Vật tư ' . ($sIdx + 1) }}</span>
                                     @if($supply->quantity)
-                                        <span class="text-xs {{ $hasPvc ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-primary-50 text-primary-700 border-primary-200' }} border px-2 py-1 rounded-full font-bold">SL tấm: {{ floatval($supply->quantity) == intval($supply->quantity) ? number_format($supply->quantity, 0, ',', '.') : number_format($supply->quantity, 2, ',', '.') }}</span>
+                                        <span class="text-xs {{ $hasPvc ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-primary-50 text-primary-700 border-primary-200' }} border px-2 py-0.5 rounded-full font-bold">SL tấm: {{ floatval($supply->quantity) == intval($supply->quantity) ? number_format($supply->quantity, 0, ',', '.') : number_format($supply->quantity, 2, ',', '.') }}</span>
                                     @endif
                                 </div>
 
@@ -540,12 +527,7 @@
                         $hasPreviewPriceOnly = in_array($acrylicOrder->type, ['acrylic', 'glass', 'min_late', 'Flywood', 'flywood', 'lic', 'service'])
                             || $previewPaymentDetails->contains(fn($d) => floatval(is_object($d) ? ($d->price_only ?? 0) : ($d['price_only'] ?? 0)) > 0);
                     @endphp
-                    <div class="bg-white border border-neutral-200 rounded-xl p-5 shadow-sm">
-                        <div class="flex items-center gap-2 mb-4 pb-3 border-b border-neutral-100">
-                            <iconify-icon icon="lucide:receipt" class="text-lg text-primary-500"></iconify-icon>
-                            <h6 class="font-bold text-sm text-neutral-800 m-0">Chi tiết hóa đơn dịch vụ & Vật tư bổ sung</h6>
-                        </div>
-                        <div class="w-full rounded-lg border border-neutral-200 overflow-hidden">
+                    <div class="w-full rounded-lg border border-neutral-300 overflow-hidden">
                             <table class="w-full" style="border-collapse: collapse; width: 100%; table-layout: fixed;">
                                 <thead>
                                     <tr style="background-color: #f1f5f9;">
@@ -598,24 +580,19 @@
                                     </tr>
                                 </tfoot>
                             </table>
-                        </div>
                     </div>
                 @endif
 
-                <!-- Tóm tắt đơn hàng (Gọn gàng, hẹp) -->
-                <div class="bg-neutral-50 border border-neutral-300 rounded-lg p-3">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <iconify-icon icon="lucide:receipt-text" class="text-base text-primary-600"></iconify-icon>
-                            <span class="font-bold text-xs text-neutral-800 uppercase tracking-wide">Tóm tắt đơn hàng</span>
-                        </div>
-                        @if($acrylicOrder->isNhapKho())
-                            <span class="text-xs font-bold text-primary-700 bg-primary-100 px-2 py-1 rounded border border-primary-200">
+                <!-- Tóm tắt đơn hàng (Gọn gàng, không bọc card thừa) -->
+                <div class="space-y-1.5">
+                    @if($acrylicOrder->isNhapKho())
+                        <div class="flex justify-end">
+                            <span class="text-xs font-bold text-primary-700 bg-primary-100 px-2 py-0.5 rounded border border-primary-200">
                                 Lệnh sản xuất nội bộ (Không tính tiền)
                             </span>
-                        @endif
-                    </div>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 preview-summary-grid">
+                        </div>
+                    @endif
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 preview-summary-grid">
                         <div class="text-center py-1 px-2 bg-white rounded border border-neutral-200">
                             <div class="text-[11px] text-neutral-500 font-medium">Số sản phẩm</div>
                             <div class="text-base font-bold text-neutral-800">{{ $totalItems }}</div>
@@ -634,47 +611,41 @@
                         </div>
                     </div>
                     @if(!$acrylicOrder->isNhapKho())
-                        <div class="preview-price-block">
+                        <div class="preview-price-block space-y-1.5">
+                        <div class="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-1.5">
                         @if($acrylicOrder->discount_percent > 0)
-                            <div class="mt-1 text-xs text-right font-medium text-danger-600">
+                            <div class="text-xs text-right font-medium text-danger-600">
                                 Chiết khấu ({{ (float)$acrylicOrder->discount_percent }}%): -{{ number_format(round($discountAmt, -3), 0, ',', '.') }} đ
                             </div>
                         @endif
                         @if(($acrylicOrder->additional_discount_percent ?? 0) > 0)
-                            <div class="mt-1 text-xs text-right font-medium text-danger-600">
+                            <div class="mt-0.5 text-xs text-right font-medium text-danger-600">
                                 Chiết khấu thêm ({{ (float)$acrylicOrder->additional_discount_percent }}%): -{{ number_format(round($additionalDiscountAmt, -3), 0, ',', '.') }} đ
                             </div>
                         @endif
-                        <div class="mt-1 text-xs text-right font-medium text-neutral-700">
+                        <div class="mt-0.5 text-xs text-right font-medium text-neutral-700">
                             VAT ({{ (float)($acrylicOrder->vat_percent ?? 0) }}%): +{{ number_format(round($vatAmt ?? 0, -3), 0, ',', '.') }} đ
                         </div>
-                        <div class="mt-2 pt-2 border-t border-neutral-200 flex items-center justify-between">
+                        <div class="mt-1 pt-1 border-t border-neutral-200 flex items-center justify-between">
                             <span class="font-bold text-xs text-neutral-800">Tổng thanh toán:</span>
                             <span class="text-lg font-extrabold text-primary-700">{{ number_format(round($acrylicOrder->total_amount, -3), 0, ',', '.') }} VNĐ</span>
                         </div>
 
                         @if($orderPaidAmt > 0 || ($acrylicOrder->customer && $acrylicOrder->customer->is_retail))
-                            <div class="mt-2 pt-2 border-t border-dashed border-neutral-200 flex items-center justify-between text-xs">
+                            <div class="mt-1 pt-1 border-t border-dashed border-neutral-200 flex items-center justify-between text-xs">
                                 <span class="text-neutral-600 font-medium">Đã thanh toán:</span>
                                 <span class="font-bold text-emerald-600 font-mono">{{ number_format(round($orderPaidAmt, -3), 0, ',', '.') }} đ</span>
                             </div>
-                            <div class="mt-1 flex items-center justify-between text-xs">
+                            <div class="mt-0.5 flex items-center justify-between text-xs">
                                 <span class="text-neutral-700 font-bold">Còn lại:</span>
                                 <span class="font-bold text-rose-600 font-mono text-sm">{{ number_format(round($orderRemainingAmt, -3), 0, ',', '.') }} đ</span>
                             </div>
                         @endif
+                        </div>
 
                         {{-- Khối thông tin công nợ khách hàng (chỉ áp dụng cho khách đại lý/công nợ tích luỹ; khách lẻ trả theo đơn nên không hiển thị công nợ cũ) --}}
                         @if(!empty($debtInfo) && empty($debtInfo['is_retail']) && empty($acrylicOrder->customer?->is_retail))
-                            <div class="mt-3 pt-2.5 border-t-2 border-neutral-200">
-                                <div class="text-xs sm:text-sm font-bold text-neutral-800 mb-1.5 flex items-center justify-between">
-                                    <span class="flex items-center gap-1.5 text-primary-700">
-                                        <iconify-icon icon="lucide:wallet" class="text-base text-primary-600"></iconify-icon>
-                                        <span class="uppercase tracking-wide text-xs sm:text-sm font-bold">Công nợ khách hàng</span>
-                                    </span>
-                                    <span class="text-[11px] font-normal text-neutral-400 italic">(đồng bộ với file excel)</span>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 preview-debt-grid">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 preview-debt-grid">
                                     <div class="bg-white py-2 px-3 rounded-lg border border-neutral-300 flex items-center justify-between">
                                         <span class="text-neutral-600 text-xs sm:text-sm font-medium">Công nợ cũ:</span>
                                         <span class="font-bold text-neutral-800 font-mono text-sm sm:text-base">
@@ -694,14 +665,13 @@
                                         </span>
                                     </div>
                                 </div>
-                            </div>
                         @endif
                         </div>
                     @endif
                 </div>
 
                 <!-- Khối Lưu ý, Xác nhận chữ ký 3 bên & Điều khoản báo giá (Gọn gàng) -->
-                <div class="mt-3 pt-3 border-t-2 border-neutral-300 space-y-2 text-neutral-800 preview-terms-signatures-block avoid-break">
+                <div class="mt-2 pt-2 border-t-2 border-neutral-300 space-y-2 text-neutral-800 preview-terms-signatures-block avoid-break">
                     <!-- 1. Lưu ý nhận hàng -->
                     <div class="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950 leading-relaxed preview-note-box">
                         <div class="font-bold text-xs mb-1 text-amber-900 flex items-center gap-1">
