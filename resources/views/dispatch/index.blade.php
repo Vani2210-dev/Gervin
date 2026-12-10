@@ -7,6 +7,7 @@
         || request()->filled('range')
         || request()->filled('date_from')
         || request()->filled('date_to')
+        || request()->filled('per_page')
         || request()->has('page');
 @endphp
 
@@ -243,10 +244,29 @@
     <div id="listTabHistory" class="{{ $isHistoryTab ? 'block' : 'hidden' }}">
         <div class="p-4 border-b border-neutral-100 flex flex-wrap items-center justify-between gap-3">
             <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-2">
+                <input type="hidden" name="per_page" value="{{ $perPage }}">
+                @if(request()->filled('date_preset'))<input type="hidden" name="date_preset" value="{{ request('date_preset') }}">@endif
+                @if(request()->filled('start_date'))<input type="hidden" name="start_date" value="{{ request('start_date') }}">@endif
+                @if(request()->filled('end_date'))<input type="hidden" name="end_date" value="{{ request('end_date') }}">@endif
                 <input type="text" name="search" value="{{ $search }}" placeholder="Tìm mã kiện, mã đơn, tên khách, SĐT, địa chỉ..." class="form-control text-xs py-1.5 px-3 rounded-lg w-72">
                 <button type="submit" class="btn btn-sm bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">Tìm kiếm</button>
             </form>
-            <x-date-filter :action="route('processes.dispatch')" />
+            <div class="flex flex-wrap items-center gap-3">
+                <x-date-filter :action="route('processes.dispatch')" />
+                <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-1.5">
+                    @foreach(request()->except(['per_page', 'page']) as $k => $v)
+                        @if(is_scalar($v) && $v !== '')
+                            <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                        @endif
+                    @endforeach
+                    <span class="text-xs text-neutral-500">Hiển thị</span>
+                    <select name="per_page" onchange="this.form.submit()" class="form-select form-select-sm text-xs rounded-lg border-neutral-200 py-1 px-2 w-auto">
+                        @foreach([15, 25, 50, 100] as $opt)
+                            <option value="{{ $opt }}" {{ (int)$perPage === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
         </div>
         <div class="table-responsive overflow-x-auto">
             <table class="table w-full text-xs text-left">

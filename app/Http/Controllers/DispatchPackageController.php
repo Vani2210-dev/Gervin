@@ -35,8 +35,8 @@ class DispatchPackageController extends Controller
     {
         $range = $request->input('range', 'all');
         $search = trim($request->input('search', ''));
-        $perPage = (int) $request->input('per_page', 15);
-        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $perPage = (int) $request->input('per_page', 50);
+        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 50;
         $activeMode = 'delivery';
 
         // 1. Lịch sử kiện đã nhận hàng
@@ -105,8 +105,8 @@ class DispatchPackageController extends Controller
         $package->load(['packer', 'vehicle', 'items.itemCode']);
         $this->loadMorphCodeRelations($package->items->map(fn ($item) => $item->itemCode)->filter());
 
-        $perPage = (int) $request->input('per_page', 15);
-        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $perPage = (int) $request->input('per_page', 50);
+        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 50;
         $page = max((int) $request->input('page', 1), 1);
 
         $previewData = $this->buildPreviewData($package, $perPage, $page);
@@ -200,8 +200,8 @@ class DispatchPackageController extends Controller
         $package->load(['packer', 'vehicle', 'items.itemCode']);
         $this->loadMorphCodeRelations($package->items->map(fn ($item) => $item->itemCode)->filter());
 
-        $perPage = (int) ($validated['per_page'] ?? 15);
-        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $perPage = (int) ($validated['per_page'] ?? 50);
+        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 50;
         $page = max((int) ($validated['page'] ?? 1), 1);
         $historyRows = $this->buildHistoryRows(collect([$package]));
 
@@ -484,7 +484,7 @@ class DispatchPackageController extends Controller
         ];
     }
 
-    private function buildPreviewData(PackingPackage $package, int $perPage = 15, int $page = 1): array
+    private function buildPreviewData(PackingPackage $package, int $perPage = 50, int $page = 1): array
     {
         $package->loadMissing(['packer', 'vehicle', 'items.itemCode']);
         $this->loadMorphCodeRelations($package->items->map(fn ($item) => $item->itemCode)->filter());
@@ -533,7 +533,7 @@ class DispatchPackageController extends Controller
 
     private function paginatePackageItems(Collection $items, int $perPage, int $page): LengthAwarePaginator
     {
-        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 50;
         $page = max($page, 1);
         $total = $items->count();
         $lastPage = max((int) ceil($total / $perPage), 1);
