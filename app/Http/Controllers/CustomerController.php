@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerDebtSnapshot;
 use App\Models\MarketGroup;
+use App\Services\CustomerDebtImportService;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -187,10 +189,80 @@ class CustomerController extends Controller
             $customersQuery->whereIn('id', empty($hasPolicyActiveIds) ? [-1] : $hasPolicyActiveIds);
         }
 
+        // Lọc theo đối soát công nợ chốt ngày (snapshot_date)
+        $snapshotDates = CustomerDebtSnapshot::selectRaw('DATE(snapshot_date) as snap_date')
+            ->distinct()
+            ->orderBy('snap_date', 'desc')
+            ->pluck('snap_date')
+            ->map(fn ($d) => (string) $d)
+            ->values();
+
+        $requestedSnapshotDate = trim((string) $request->input('snapshot_date', ''));
+        $activeSnapshotDate = $requestedSnapshotDate !== ''
+            ? $requestedSnapshotDate
+            : ($snapshotDates->first() ?? '');
+        if ($activeSnapshotDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $activeSnapshotDate)) {
+            $activeSnapshotDate = $snapshotDates->first() ?? '';
+        }
+
+        $filterReconcile = $request->input('filter_reconcile', '');
+        $debtImportService = app(CustomerDebtImportService::class);
+
+        if ($activeSnapshotDate !== '' && $filterReconcile !== '') {
+            if ($filterReconcile === 'has_snapshot') {
+                $customersQuery->whereHas('debtSnapshots', function ($q) use ($activeSnapshotDate) {
+                    $q->whereDate('snapshot_date', $activeSnapshotDate);
+                });
+            } elseif ($filterReconcile === 'no_snapshot') {
+                $customersQuery->whereDoesntHave('debtSnapshots', function ($q) use ($activeSnapshotDate) {
+                    $q->whereDate('snapshot_date', $activeSnapshotDate);
+                });
+            } elseif (in_array($filterReconcile, ['diff', 'matched'], true)) {
+                $scopedDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+                $reconcileIds = $debtImportService->getFilteredCustomerIdsForReconcile($scopedDebts, $activeSnapshotDate, $filterReconcile);
+                $customersQuery->whereIn('id', empty($reconcileIds) ? [-1] : $reconcileIds);
+            }
+        }
+
         $matchingQuery = clone $customersQuery;
-        $matchingCustomerIds = $matchingQuery->pluck('id');
+        $matchingCustomerDebts = $matchingQuery->pluck('debt', 'id')->all();
+        $matchingCustomerIds = collect(array_keys($matchingCustomerDebts));
         $totalCustomersCount = $matchingCustomerIds->count();
-        $totalDebtSum = $matchingQuery->sum('debt');
+        $totalDebtSum = array_sum($matchingCustomerDebts);
+
+        $snapshotSummary = [
+            'has_snapshots'           => $activeSnapshotDate !== '' && $snapshotDates->isNotEmpty(),
+            'snapshot_date'           => $activeSnapshotDate,
+            'snapshot_date_label'     => $activeSnapshotDate ? \Carbon\Carbon::parse($activeSnapshotDate)->format('d/m/Y') : '',
+            'count_with_snapshot'     => 0,
+            'total_snapshot_debt'     => 0.0,
+            'total_pm_debt_at_cutoff' => 0.0,
+            'total_diff'              => 0.0,
+            'mismatch_count'          => 0,
+            'matched_count'           => 0,
+        ];
+
+        $allMatchingReconcile = [];
+        if ($snapshotSummary['has_snapshots'] && !empty($matchingCustomerDebts)) {
+            $allMatchingReconcile = $debtImportService->getReconciliationMap(
+                array_keys($matchingCustomerDebts),
+                $matchingCustomerDebts,
+                $activeSnapshotDate
+            );
+            foreach ($allMatchingReconcile as $rec) {
+                if ($rec['snapshot'] !== null) {
+                    $snapshotSummary['count_with_snapshot']++;
+                    $snapshotSummary['total_snapshot_debt'] += (float) $rec['snapshot_debt'];
+                    $snapshotSummary['total_pm_debt_at_cutoff'] += (float) $rec['pm_debt_at_snapshot'];
+                    $snapshotSummary['total_diff'] += (float) $rec['diff'];
+                    if ($rec['is_matched']) {
+                        $snapshotSummary['matched_count']++;
+                    } else {
+                        $snapshotSummary['mismatch_count']++;
+                    }
+                }
+            }
+        }
 
         $customers = $customersQuery->with(['marketGroup', 'users'])
             ->orderBy('id')
@@ -238,6 +310,7 @@ class CustomerController extends Controller
             $c->monthly_discount_is_active     = $calc['is_policy_active'];
             $c->monthly_discount_amount_needed = $calc['amount_needed'];
             $c->monthly_discount_next_percent  = $calc['next_tier']['percent'] ?? 0;
+            $c->reconcile_info                 = $allMatchingReconcile[$c->id] ?? null;
         }
 
         $allPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds);
@@ -294,7 +367,8 @@ class CustomerController extends Controller
             'lostCustomersCount', 'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
             'discountMonth', 'discountMonthLabel',
-            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus'
+            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus',
+            'snapshotDates', 'activeSnapshotDate', 'filterReconcile', 'snapshotSummary'
         ));
     }
 
@@ -421,6 +495,34 @@ class CustomerController extends Controller
             $status
         );
 
+        // Đối soát công nợ chốt theo ngày đã import
+        $debtImportService = app(CustomerDebtImportService::class);
+        $customerSnapshots = $customer->debtSnapshots()->with('importer')->orderBy('snapshot_date', 'desc')->get();
+        $snapshotReconciliations = [];
+        foreach ($customerSnapshots as $snap) {
+            $snapDate = $snap->snapshot_date->format('Y-m-d');
+            $recMap = $debtImportService->getReconciliationMap(
+                [$customer->id],
+                [$customer->id => (float) ($customer->debt ?? 0)],
+                $snapDate
+            );
+            $rec = $recMap[$customer->id] ?? null;
+            if ($rec) {
+                $snapshotReconciliations[] = [
+                    'snapshot'              => $snap,
+                    'snapshot_date_display' => $snap->snapshot_date->format('d/m/Y'),
+                    'snapshot_debt'         => (float) $rec['snapshot_debt'],
+                    'orders_after'          => (float) $rec['orders_after'],
+                    'payments_after'        => (float) $rec['payments_after'],
+                    'current_debt'          => (float) $rec['current_debt'],
+                    'pm_debt_at_snapshot'   => (float) $rec['pm_debt_at_snapshot'],
+                    'expected_current_debt' => (float) $rec['expected_current_debt'],
+                    'diff'                  => (float) $rec['diff'],
+                    'is_matched'            => (bool) $rec['is_matched'],
+                ];
+            }
+        }
+
         $activeTab = $request->input('tab', 'info');
         if ($activeTab === 'payments') {
             $activeTab = 'orders';
@@ -458,7 +560,8 @@ class CustomerController extends Controller
             'selectedDiscountMonth',
             'monthlyDiscountCalc',
             'dailyDebts',
-            'ledgerStatement'
+            'ledgerStatement',
+            'snapshotReconciliations'
         ));
     }
 
@@ -1003,8 +1106,45 @@ class CustomerController extends Controller
         $discountMonthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
         $discountMonthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
 
+        $snapshotDates = CustomerDebtSnapshot::selectRaw('DATE(snapshot_date) as snap_date')
+            ->distinct()
+            ->orderBy('snap_date', 'desc')
+            ->pluck('snap_date')
+            ->map(fn ($d) => (string) $d)
+            ->values();
+        $activeSnapshotDate = trim((string) $request->input('snapshot_date', ''));
+        if ($activeSnapshotDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $activeSnapshotDate)) {
+            $activeSnapshotDate = $snapshotDates->first() ?? '';
+        }
+        $filterReconcile = $request->input('filter_reconcile', '');
+        $debtImportService = app(CustomerDebtImportService::class);
+
+        if ($activeSnapshotDate !== '' && $filterReconcile !== '') {
+            if ($filterReconcile === 'has_snapshot') {
+                $query->whereHas('debtSnapshots', function ($q) use ($activeSnapshotDate) {
+                    $q->whereDate('snapshot_date', $activeSnapshotDate);
+                });
+            } elseif ($filterReconcile === 'no_snapshot') {
+                $query->whereDoesntHave('debtSnapshots', function ($q) use ($activeSnapshotDate) {
+                    $q->whereDate('snapshot_date', $activeSnapshotDate);
+                });
+            } elseif (in_array($filterReconcile, ['diff', 'matched'], true)) {
+                $scopedDebts = (clone $query)->pluck('debt', 'id')->all();
+                $reconcileIds = $debtImportService->getFilteredCustomerIdsForReconcile($scopedDebts, $activeSnapshotDate, $filterReconcile);
+                $query->whereIn('id', empty($reconcileIds) ? [-1] : $reconcileIds);
+            }
+        }
+
         $customers = $query->orderBy('id')->get();
         $customerIds = $customers->pluck('id')->all();
+
+        $reconcileMap = [];
+        $hasSnapshotCols = $activeSnapshotDate !== '' && $snapshotDates->isNotEmpty();
+        $snapshotDateLabel = $hasSnapshotCols ? \Carbon\Carbon::parse($activeSnapshotDate)->format('d/m/Y') : '';
+        if ($hasSnapshotCols && !empty($customerIds)) {
+            $debtsById = $customers->pluck('debt', 'id')->all();
+            $reconcileMap = $debtImportService->getReconciliationMap($customerIds, $debtsById, $activeSnapshotDate);
+        }
 
         // Batch-load đơn Acrylic mã GV cho toàn bộ danh sách xuất
         $acrylicOrdersByCustomer = empty($customerIds)
@@ -1047,10 +1187,11 @@ class CustomerController extends Controller
             }
 
             $exportRows[] = [
-                'customer' => $c,
-                'calc'     => $calc,
-                'paid'     => (float) ($paidByCustomer[$c->id] ?? 0),
-                'debt'     => (float) $c->total_debt,
+                'customer'  => $c,
+                'calc'      => $calc,
+                'paid'      => (float) ($paidByCustomer[$c->id] ?? 0),
+                'debt'      => (float) $c->total_debt,
+                'reconcile' => $reconcileMap[$c->id] ?? null,
             ];
         }
 
@@ -1058,7 +1199,7 @@ class CustomerController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Danh_sach_khach_hang');
 
-        $lastCol = 'T';
+        $lastCol = $hasSnapshotCols ? 'W' : 'T';
 
         // Banner Title
         $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG, DOANH THU ACRYLIC, CHIẾT KHẤU & CÔNG NỢ');
@@ -1094,6 +1235,12 @@ class CustomerController extends Controller
             'Còn nợ hiện tại (₫)',
         ];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
+        if ($hasSnapshotCols) {
+            $headers[] = 'Công nợ chốt ' . $snapshotDateLabel . ' (₫)';
+            $headers[] = 'Nợ PM tại ' . $snapshotDateLabel . ' (₫)';
+            $headers[] = 'Chênh lệch đối soát (₫)';
+            array_push($cols, 'U', 'V', 'W');
+        }
         foreach ($headers as $idx => $h) {
             $sheet->setCellValue($cols[$idx] . '4', $h);
         }
@@ -1118,12 +1265,16 @@ class CustomerController extends Controller
         $totalDiscountAmountSum = 0;
         $totalPaidSum           = 0;
         $totalDebtSum           = 0;
+        $totalSnapshotDebtSum   = 0;
+        $totalPmAtCutoffSum     = 0;
+        $totalReconcileDiffSum  = 0;
 
         foreach ($exportRows as $i => $item) {
             $c    = $item['customer'];
             $calc = $item['calc'];
             $paid = $item['paid'];
             $debt = $item['debt'];
+            $rec  = $item['reconcile'];
 
             $fullAddress = implode(', ', array_filter([$c->address, $c->ward, $c->province]));
 
@@ -1168,6 +1319,22 @@ class CustomerController extends Controller
             $sheet->setCellValue('S' . $row, $paid);
             $sheet->setCellValue('T' . $row, $debt);
 
+            if ($hasSnapshotCols) {
+                $hasSnap = $rec && $rec['snapshot'] !== null;
+                if ($hasSnap) {
+                    $sheet->setCellValue('U' . $row, (float) $rec['snapshot_debt']);
+                    $sheet->setCellValue('V' . $row, (float) $rec['pm_debt_at_snapshot']);
+                    $sheet->setCellValue('W' . $row, (float) $rec['diff']);
+                    $totalSnapshotDebtSum  += (float) $rec['snapshot_debt'];
+                    $totalPmAtCutoffSum    += (float) $rec['pm_debt_at_snapshot'];
+                    $totalReconcileDiffSum += (float) $rec['diff'];
+                } else {
+                    $sheet->setCellValue('U' . $row, '');
+                    $sheet->setCellValue('V' . $row, (float) ($rec['pm_debt_at_snapshot'] ?? $debt));
+                    $sheet->setCellValue('W' . $row, '');
+                }
+            }
+
             $row++;
         }
 
@@ -1182,6 +1349,11 @@ class CustomerController extends Controller
         $sheet->setCellValue('R' . $row, '');
         $sheet->setCellValue('S' . $row, $totalPaidSum);
         $sheet->setCellValue('T' . $row, $totalDebtSum);
+        if ($hasSnapshotCols) {
+            $sheet->setCellValue('U' . $row, $totalSnapshotDebtSum);
+            $sheet->setCellValue('V' . $row, $totalPmAtCutoffSum);
+            $sheet->setCellValue('W' . $row, $totalReconcileDiffSum);
+        }
 
         $lastRow = $row;
 
@@ -1197,13 +1369,13 @@ class CustomerController extends Controller
             $sheet->getStyle("O5:O{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("P5:P{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             $sheet->getStyle("Q5:Q{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("R5:T{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("R5:{$lastCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
 
         // Number formats
         $sheet->getStyle("N5:N{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("P5:P{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("R5:T{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("R5:{$lastCol}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 
         $sheet->getStyle("A{$lastRow}:{$lastCol}{$lastRow}")->applyFromArray([
             'font' => ['bold' => true],
@@ -2103,6 +2275,100 @@ class CustomerController extends Controller
         }
 
         return $code;
+    }
+
+    /**
+     * Import khách hàng + công nợ chốt đến ngày đối soát từ Excel/CSV.
+     * Công nợ hiện tại (customers.debt) của khách hàng đã tồn tại tuyệt đối KHÔNG thay đổi.
+     */
+    public function import(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->can('add customer') || $user->can('edit customer') || $user->hasRole('Admin')), 403);
+
+        $request->validate([
+            'file'                   => 'required|file|mimes:xlsx,xls,csv|max:25600',
+            'snapshot_date'          => 'required|date',
+            'init_new_customer_debt' => 'nullable|boolean',
+            'update_existing_info'   => 'nullable|boolean',
+            'note'                   => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $stats = app(CustomerDebtImportService::class)->importFromFile(
+                $request->file('file'),
+                $request->input('snapshot_date'),
+                [
+                    'init_new_customer_debt' => $request->boolean('init_new_customer_debt', true),
+                    'update_existing_info'   => $request->boolean('update_existing_info', true),
+                    'user_id'                => $user->id,
+                    'note'                   => $request->input('note'),
+                ]
+            );
+
+            $dateLabel = \Carbon\Carbon::parse($stats['snapshot_date'])->format('d/m/Y');
+            $totalStr = number_format($stats['total_snapshot_debt'], 0, ',', '.');
+            $msg = "Import công nợ chốt ngày {$dateLabel} thành công (Sheet: {$stats['sheet_title']})! "
+                . "Tạo mới: {$stats['created']} KH | Đã có trên PM: {$stats['updated']} KH (giữ nguyên công nợ hiện tại) | "
+                . "Lưu đối soát: {$stats['snapshots_saved']} KH (Tổng chốt: {$totalStr}₫).";
+            if ($stats['groups_created'] > 0) {
+                $msg .= " Tự động tạo {$stats['groups_created']} nhóm thị trường mới.";
+            }
+
+            return redirect()
+                ->route('customers.index', ['snapshot_date' => $stats['snapshot_date']])
+                ->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()
+                ->route('customers.index')
+                ->with('error', 'Lỗi import file Excel: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Tải file Excel mẫu chuẩn cho import khách hàng & công nợ chốt ngày.
+     */
+    public function downloadImportTemplate()
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->can('view customer') || $user->can('add customer') || $user->hasRole('Admin')), 403);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('CONG_NO_CHOT');
+
+        $sheet->setCellValue('B1', 'MẪU IMPORT KHÁCH HÀNG & CÔNG NỢ CHỐT NGÀY ĐỐI SOÁT');
+        $sheet->getStyle('B1')->getFont()->setBold(true)->setSize(12);
+
+        $headers = ['MÃ KH', 'TÊN KH', 'NHÓM KH', 'CÔNG NỢ', 'ĐỊNH MỨC CN'];
+        foreach ($headers as $idx => $h) {
+            $col = ['A', 'B', 'C', 'D', 'E'][$idx];
+            $sheet->setCellValue($col . '2', $h);
+            $sheet->getStyle($col . '2')->getFont()->setBold(true);
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $samples = [
+            ['KH0590', 'CÔNG TY CỔ PHẦN THỰC PHẨM SẠCH BÌNH AN', 'NHOM CT', 257854876, 0],
+            ['KH0001', 'XƯỞNG NỘI THẤT MẪU', 'NHOM A', 45000000, 100000000],
+            ['JOIN HOME', 'JOIN HOME', 'NHOM CT', -100000000, 0],
+        ];
+        foreach ($samples as $idx => $rowData) {
+            $r = 3 + $idx;
+            $sheet->setCellValueExplicit('A' . $r, $rowData[0], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B' . $r, $rowData[1], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C' . $r, $rowData[2], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('D' . $r, $rowData[3]);
+            $sheet->setCellValue('E' . $r, $rowData[4]);
+            $sheet->getStyle("D{$r}:E{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        }
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, 'Mau_Import_Khach_Hang_Cong_No_Chot.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 }
 

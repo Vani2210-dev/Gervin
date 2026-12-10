@@ -118,6 +118,11 @@ class Customer extends Model
         return $this->hasMany(CustomerDailyDebt::class, 'customer_id')->orderBy('date', 'desc');
     }
 
+    public function debtSnapshots()
+    {
+        return $this->hasMany(CustomerDebtSnapshot::class, 'customer_id')->orderBy('snapshot_date', 'desc');
+    }
+
     public function careLogs()
     {
         return $this->hasMany(CustomerCareLog::class, 'customer_id')->orderBy('visit_date', 'desc')->orderBy('id', 'desc');

@@ -102,6 +102,12 @@
                             @if(!empty($filterDiscountStatus))
                                 <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
                             @endif
+                            @if(!empty($activeSnapshotDate))
+                                <input type="hidden" name="snapshot_date" value="{{ $activeSnapshotDate }}">
+                            @endif
+                            @if(!empty($filterReconcile))
+                                <input type="hidden" name="filter_reconcile" value="{{ $filterReconcile }}">
+                            @endif
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
                                 <input type="text" name="search" class="form-control form-control-sm border-neutral-200 rounded-lg pl-9 pr-3 w-60 md:w-72" placeholder="Tìm kiếm tên, SĐT, mã..." value="{{ $search }}">
@@ -113,7 +119,7 @@
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
                             Lọc nâng cao
                         </button>
-                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || ($dateMode !== 'all' && request()->filled('date_mode')))
+                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || request()->filled('filter_reconcile') || ($dateMode !== 'all' && request()->filled('date_mode')))
                         <a href="{{ route('customers.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -121,7 +127,15 @@
                         @endif
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        @if(auth()->user()->can('add customer') || auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                        <button type="button" onclick="openModal('import-customer-debt-modal')"
+                            class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
+                            title="Import danh sách khách hàng & công nợ chốt ngày để đối soát">
+                            <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
+                            <span>Import Công nợ chốt</span>
+                        </button>
+                        @endif
                         <a href="{{ route('customers.export', request()->query()) }}"
                             class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
                             title="Xuất danh sách khách hàng & công nợ ra file Excel">
@@ -185,6 +199,49 @@
                                 @endif
                             @endcan
                         </div>
+
+                        @if($snapshotSummary['has_snapshots'] ?? false)
+                        {{-- Thanh đối soát công nợ chốt theo ngày --}}
+                        <div class="flex items-center flex-wrap gap-2 bg-indigo-50/70 border border-indigo-200 rounded-xl px-2.5 py-1.5">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-indigo-800 whitespace-nowrap">Đối soát chốt:</span>
+                                <select onchange="updateCustomerQueryParam('snapshot_date', this.value)"
+                                    class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-indigo-200 font-bold text-indigo-900 cursor-pointer w-auto">
+                                    @foreach($snapshotDates as $sDate)
+                                        <option value="{{ $sDate }}" {{ $activeSnapshotDate === $sDate ? 'selected' : '' }}>
+                                            {{ \Carbon\Carbon::parse($sDate)->format('d/m/Y') }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <select onchange="updateCustomerQueryParam('filter_reconcile', this.value)"
+                                class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-indigo-200 text-neutral-700 font-medium w-auto cursor-pointer">
+                                <option value="" {{ empty($filterReconcile) ? 'selected' : '' }}>Tất cả đối soát</option>
+                                <option value="has_snapshot" {{ ($filterReconcile ?? '') === 'has_snapshot' ? 'selected' : '' }}>Có công nợ chốt</option>
+                                <option value="diff" {{ ($filterReconcile ?? '') === 'diff' ? 'selected' : '' }}>Chênh lệch (!= 0)</option>
+                                <option value="matched" {{ ($filterReconcile ?? '') === 'matched' ? 'selected' : '' }}>Khớp (= 0)</option>
+                                <option value="no_snapshot" {{ ($filterReconcile ?? '') === 'no_snapshot' ? 'selected' : '' }}>Chưa có dữ liệu chốt</option>
+                            </select>
+
+                            <div class="flex items-center gap-2 text-[11px] font-semibold px-1">
+                                <span class="text-indigo-800" title="Tổng công nợ chốt trong file import ({{ $snapshotSummary['count_with_snapshot'] }} KH)">
+                                    Tổng chốt: <strong>{{ number_format($snapshotSummary['total_snapshot_debt'], 0, ',', '.') }}₫</strong>
+                                </span>
+                                @if($snapshotSummary['count_with_snapshot'] > 0)
+                                    @if($snapshotSummary['mismatch_count'] > 0)
+                                        <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                                            Lệch {{ $snapshotSummary['mismatch_count'] }} KH ({{ $snapshotSummary['total_diff'] >= 0 ? '+' : '' }}{{ number_format($snapshotSummary['total_diff'], 0, ',', '.') }}₫)
+                                        </span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                            Khớp {{ $snapshotSummary['matched_count'] }}/{{ $snapshotSummary['count_with_snapshot'] }} KH
+                                        </span>
+                                    @endif
+                                @endif
+                            </div>
+                        </div>
+                        @endif
                     </div>
 
                     {{-- Per page --}}
@@ -201,6 +258,12 @@
                             @endif
                             @if(!empty($filterDiscountStatus))
                                 <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
+                            @endif
+                            @if(!empty($activeSnapshotDate))
+                                <input type="hidden" name="snapshot_date" value="{{ $activeSnapshotDate }}">
+                            @endif
+                            @if(!empty($filterReconcile))
+                                <input type="hidden" name="filter_reconcile" value="{{ $filterReconcile }}">
                             @endif
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
@@ -252,7 +315,13 @@
                                     Đã thanh toán
                                     <div style="font-size: 10px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
                                 </th>
-                                <th scope="col" class="text-right">Công nợ</th>
+                                @if($snapshotSummary['has_snapshots'] ?? false)
+                                <th scope="col" class="text-right whitespace-nowrap">
+                                    Chốt {{ $snapshotSummary['snapshot_date_label'] }}
+                                    <div style="font-size: 10px;" class="font-normal text-indigo-500">Đối soát PM</div>
+                                </th>
+                                @endif
+                                <th scope="col" class="text-right">Công nợ hiện tại</th>
                                 <th scope="col" class="text-center">Hành động</th>
                             </tr>
                         </thead>
@@ -415,6 +484,38 @@
                                         {{ number_format($c->period_paid, 0, ',', '.') }} đ
                                     </span>
                                 </td>
+                                @if($snapshotSummary['has_snapshots'] ?? false)
+                                <td class="text-right whitespace-nowrap">
+                                    @php $rec = $c->reconcile_info ?? null; @endphp
+                                    @if($rec && $rec['snapshot'] !== null)
+                                        <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'orders']) }}"
+                                            class="block hover:opacity-85 transition-opacity"
+                                            title="File chốt {{ $snapshotSummary['snapshot_date_label'] }}: {{ number_format($rec['snapshot_debt'], 0, ',', '.') }}đ&#10;Đơn sau chốt: +{{ number_format($rec['orders_after'], 0, ',', '.') }}đ | TT sau chốt: -{{ number_format($rec['payments_after'], 0, ',', '.') }}đ&#10;Nợ PM tại ngày chốt: {{ number_format($rec['pm_debt_at_snapshot'], 0, ',', '.') }}đ&#10;Chênh lệch: {{ ($rec['diff'] >= 0 ? '+' : '') . number_format($rec['diff'], 0, ',', '.') }}đ">
+                                            <span class="text-sm font-bold text-indigo-700">
+                                                {{ number_format($rec['snapshot_debt'], 0, ',', '.') }} đ
+                                            </span>
+                                            @if($rec['orders_after'] != 0 || $rec['payments_after'] != 0)
+                                                <div class="text-[10px] text-neutral-500">
+                                                    PM {{ $snapshotSummary['snapshot_date_label'] }}: {{ number_format($rec['pm_debt_at_snapshot'], 0, ',', '.') }} đ
+                                                </div>
+                                            @endif
+                                            <div class="mt-0.5">
+                                                @if($rec['is_matched'])
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                        Khớp
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                                        Lệch {{ $rec['diff'] >= 0 ? '+' : '' }}{{ number_format($rec['diff'], 0, ',', '.') }} đ
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        </a>
+                                    @else
+                                        <span class="text-xs text-neutral-400">—</span>
+                                    @endif
+                                </td>
+                                @endif
                                 <td class="text-right">
                                     <span class="text-base font-bold {{ $c->total_debt > 0 ? 'text-danger-600' : 'text-success-600' }}">
                                         {{ number_format($c->total_debt, 0, ',', '.') }} đ
@@ -458,7 +559,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="14" class="text-center text-neutral-400 py-8">
+                                <td colspan="{{ ($snapshotSummary['has_snapshots'] ?? false) ? 15 : 14 }}" class="text-center text-neutral-400 py-8">
                                     Không tìm thấy khách hàng nào.
                                 </td>
                             </tr>
@@ -931,6 +1032,29 @@ function previewCustomerPhotos(photos, custName) {
                 <label class="form-label font-semibold text-sm text-neutral-600">Tháng xét chiết khấu</label>
                 <input type="month" name="discount_month" class="form-control rounded-lg" value="{{ $discountMonth }}">
             </div>
+
+            @if($snapshotSummary['has_snapshots'] ?? false)
+            <div class="form-group">
+                <label class="form-label font-semibold text-sm text-neutral-600">Ngày chốt đối soát</label>
+                <select name="snapshot_date" class="form-select rounded-lg">
+                    @foreach($snapshotDates as $sDate)
+                        <option value="{{ $sDate }}" {{ $activeSnapshotDate === $sDate ? 'selected' : '' }}>
+                            {{ \Carbon\Carbon::parse($sDate)->format('d/m/Y') }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label font-semibold text-sm text-neutral-600">Trạng thái đối soát</label>
+                <select name="filter_reconcile" class="form-select rounded-lg">
+                    <option value="">Tất cả</option>
+                    <option value="has_snapshot" {{ ($filterReconcile ?? '') === 'has_snapshot' ? 'selected' : '' }}>Có công nợ chốt</option>
+                    <option value="diff" {{ ($filterReconcile ?? '') === 'diff' ? 'selected' : '' }}>Chênh lệch (!= 0)</option>
+                    <option value="matched" {{ ($filterReconcile ?? '') === 'matched' ? 'selected' : '' }}>Khớp (= 0)</option>
+                    <option value="no_snapshot" {{ ($filterReconcile ?? '') === 'no_snapshot' ? 'selected' : '' }}>Chưa có dữ liệu chốt</option>
+                </select>
+            </div>
+            @endif
             
             <div class="form-group">
                 <label class="form-label font-semibold text-sm text-neutral-600">Tên khách hàng</label>
@@ -1864,6 +1988,118 @@ select.tomselected {
     overflow: hidden !important;
 }
 </style>
+
+{{-- Modal Import Khách hàng & Công nợ chốt ngày --}}
+@if(auth()->user()->can('add customer') || auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+<x-modal name="import-customer-debt-modal" maxWidth="2xl">
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-white">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl">
+                <iconify-icon icon="solar:file-send-bold-duotone"></iconify-icon>
+            </div>
+            <div>
+                <h5 class="font-bold text-base text-neutral-800 m-0">Import Khách hàng &amp; Công nợ chốt ngày</h5>
+                <p class="text-xs text-neutral-500 m-0 mt-0.5">Lưu công nợ tại ngày chốt để đối soát, giữ nguyên công nợ hiện tại của KH đã có</p>
+            </div>
+        </div>
+        <button type="button" onclick="closeModal('import-customer-debt-modal')" class="text-neutral-400 hover:text-neutral-600 text-2xl leading-none">&times;</button>
+    </div>
+
+    <form method="POST" action="{{ route('customers.import') }}" enctype="multipart/form-data"
+        onsubmit="const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<iconify-icon icon=&quot;lucide:loader-2&quot; class=&quot;animate-spin text-base&quot;></iconify-icon> Đang import...';">
+        @csrf
+        <div class="p-6 space-y-4">
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 space-y-1">
+                <div class="font-bold flex items-center gap-1.5">
+                    <iconify-icon icon="solar:shield-check-bold" class="text-base text-emerald-600"></iconify-icon>
+                    Cam kết an toàn dữ liệu công nợ hiện tại:
+                </div>
+                <ul class="list-disc pl-5 m-0 space-y-0.5 text-emerald-800">
+                    <li><strong>Khách hàng đã có trên phần mềm:</strong> Công nợ hiện tại được <strong>GIỮ NGUYÊN 100%</strong>, chỉ lưu thêm mốc công nợ chốt ngày để đối soát.</li>
+                    <li><strong>Khách hàng chưa có trên phần mềm:</strong> Tự động tạo mới với Mã KH, Tên KH và Nhóm thị trường (<code>A, B, C, CT, D, E, NO XAU...</code>).</li>
+                    <li>Hỗ trợ trực tiếp file Excel nhiều sheet dạng <em>CÔNG NỢ T11.2026 / Theo dõi CN hàng ngày tháng</em> (tự bỏ qua dòng tổng cộng / tiêu đề nhóm).</li>
+                </ul>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">
+                        Ngày chốt công nợ trong file <span class="text-danger-600">*</span>
+                    </label>
+                    <input type="date" name="snapshot_date" id="import_snapshot_date"
+                        value="2026-11-30" required
+                        class="form-control rounded-xl border-neutral-300 text-sm font-bold text-neutral-800">
+                    <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                        <button type="button" onclick="document.getElementById('import_snapshot_date').value = '2026-11-30'"
+                            class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200">
+                            30/11/2026
+                        </button>
+                        <button type="button" onclick="document.getElementById('import_snapshot_date').value = '{{ now()->subMonth()->endOfMonth()->format('Y-m-d') }}'"
+                            class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200">
+                            Cuối tháng trước
+                        </button>
+                        <button type="button" onclick="document.getElementById('import_snapshot_date').value = '{{ now()->format('Y-m-d') }}'"
+                            class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200">
+                            Hôm nay
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="form-label font-semibold text-xs text-neutral-700 m-0">
+                            Chọn file Excel / CSV <span class="text-danger-600">*</span>
+                        </label>
+                        <a href="{{ route('customers.import-template') }}" class="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1">
+                            <iconify-icon icon="solar:download-minimalistic-bold"></iconify-icon>
+                            Tải file mẫu
+                        </a>
+                    </div>
+                    <input type="file" name="file" accept=".xlsx,.xls,.csv" required
+                        class="form-control rounded-xl border-neutral-300 text-xs py-2">
+                    <div class="text-[11px] text-neutral-500 mt-1">
+                        Cột chuẩn: <strong>MÃ KH | TÊN KH | NHÓM KH | CÔNG NỢ | ĐỊNH MỨC CN</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-2.5 bg-neutral-50 border border-neutral-200 rounded-xl p-3.5 text-xs">
+                <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input type="checkbox" name="init_new_customer_debt" value="1" checked
+                        class="mt-0.5 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                    <div>
+                        <span class="font-bold text-neutral-800 block">Khởi tạo công nợ cho khách hàng tạo mới</span>
+                        <span class="text-neutral-500">Nếu KH chưa từng có trên phần mềm, đặt công nợ ban đầu bằng số nợ chốt trong file (khách cũ giữ nguyên). Bỏ chọn nếu muốn KH mới tạo có công nợ = 0₫.</span>
+                    </div>
+                </label>
+
+                <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input type="checkbox" name="update_existing_info" value="1" checked
+                        class="mt-0.5 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                    <div>
+                        <span class="font-bold text-neutral-800 block">Đồng bộ Tên KH, Nhóm thị trường &amp; Định mức CN cho khách đã có</span>
+                        <span class="text-neutral-500">Cập nhật nhóm (<code>NHOM CT, A, B, C, D, E, NO XAU</code>) và định mức theo file nếu có thay đổi (không đụng vào công nợ hiện tại).</span>
+                    </div>
+                </label>
+            </div>
+
+            <div>
+                <label class="form-label font-semibold text-xs text-neutral-700 mb-1 block">Ghi chú đợt đối soát (tùy chọn)</label>
+                <input type="text" name="note" placeholder="VD: Chốt công nợ tháng 11/2026 từ file kế toán"
+                    class="form-control rounded-xl border-neutral-300 text-xs">
+            </div>
+        </div>
+
+        <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/70 flex justify-end gap-2.5">
+            <button type="button" onclick="closeModal('import-customer-debt-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Hủy</button>
+            <button type="submit" class="btn bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm">
+                <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
+                Bắt đầu Import &amp; Lưu đối soát
+            </button>
+        </div>
+    </form>
+</x-modal>
+@endif
 
 {{-- ===== IMAGE LIGHTBOX MODAL ===== --}}
 <div id="image-lightbox-modal" class="hidden fixed inset-0 z-[3000] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4" onclick="closeImageLightbox()">
