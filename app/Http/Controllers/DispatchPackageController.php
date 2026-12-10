@@ -413,10 +413,29 @@ class DispatchPackageController extends Controller
                 $row['vehicle_plate'] ?? '',
                 $row['notes'] ?? '',
                 $row['customer_name'] ?? '',
+                $row['customer_phone'] ?? '',
+                $row['delivery_address'] ?? '',
             ]));
 
-            return str_contains($haystack, $needle);
+            $normHaystack = $this->normalizeSearchStr($haystack);
+            $normNeedle = $this->normalizeSearchStr($needle);
+
+            return str_contains($haystack, $needle) || ($normNeedle !== '' && str_contains($normHaystack, $normNeedle));
         });
+    }
+
+    private function normalizeSearchStr(string $str): string
+    {
+        $map = [
+            'à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a','ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a',
+            'è'=>'e','é'=>'e','ẹ'=>'e','ẻ'=>'e','ẽ'=>'e','ê'=>'e','ề'=>'e','ế'=>'e','ệ'=>'e','ể'=>'e','ễ'=>'e',
+            'ì'=>'i','í'=>'i','ị'=>'i','ỉ'=>'i','ĩ'=>'i',
+            'ò'=>'o','ó'=>'o','ọ'=>'o','ỏ'=>'o','õ'=>'o','ô'=>'o','ồ'=>'o','ố'=>'o','ộ'=>'o','ổ'=>'o','ỗ'=>'o','ơ'=>'o','ờ'=>'o','ớ'=>'o','ợ'=>'o','ở'=>'o','ỡ'=>'o',
+            'ù'=>'u','ú'=>'u','ụ'=>'u','ủ'=>'u','ũ'=>'u','ư'=>'u','ừ'=>'u','ứ'=>'u','ự'=>'u','ử'=>'u','ữ'=>'u',
+            'ỳ'=>'y','ý'=>'y','ỵ'=>'y','ỷ'=>'y','ỹ'=>'y',
+            'đ'=>'d',
+        ];
+        return strtr(mb_strtolower(trim($str)), $map);
     }
 
     private function paginateHistoryRows(Collection $rows, int $perPage, Request $request): LengthAwarePaginator
@@ -452,6 +471,7 @@ class DispatchPackageController extends Controller
             'package_name'     => $package->name,
             'order_code'       => $packageOrder?->order_code ?? '-',
             'customer_name'    => $packageOrder?->customer_name ?? '-',
+            'customer_phone'   => $packageOrder?->phone ?? '-',
             'delivery_address' => $packageOrder?->address ?? '-',
             'total_items'      => $effectiveItems->count(),
             'vehicle_plate'    => $package->vehicle?->plate_number ?? '-',

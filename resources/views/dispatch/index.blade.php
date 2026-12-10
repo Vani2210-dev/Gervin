@@ -44,8 +44,8 @@
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    {{-- Left column: Nhận hàng (col-span-8) --}}
-    <div class="lg:col-span-8 flex flex-col gap-6">
+    {{-- Left column: Nhận hàng (full width) --}}
+    <div class="lg:col-span-12 flex flex-col gap-6">
         <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
             <div class="card-body p-4 sm:p-6 flex flex-col gap-6">
 
@@ -68,13 +68,6 @@
 
                 {{-- NHẬN HÀNG --}}
                 <div id="sectionDeliveryMode" class="flex flex-col gap-5">
-                    <div class="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 rounded-xl text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-3">
-                        <iconify-icon icon="lucide:info" class="text-lg text-emerald-600 dark:text-emerald-400 mt-0.5 flex-shrink-0"></iconify-icon>
-                        <div>
-                            <strong>Chế độ NHẬN HÀNG:</strong> Quét mã kiện đã đóng gói hoàn tất để xác nhận bàn giao cho khách/công trình. Khi <strong>tất cả các kiện trong đơn đã nhận đủ</strong>, hệ thống sẽ <strong>tự động đổi trạng thái đơn hàng sang Hoàn thành</strong>!
-                        </div>
-                    </div>
-
                     {{-- QR scan input --}}
                     <div>
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -140,38 +133,6 @@
             </div>
         </div>
     </div>
-
-    {{-- Right column: Stats & Guide Cards (col-span-4) --}}
-    <div class="lg:col-span-4 flex flex-col gap-4">
-        {{-- Stats Grid --}}
-        <div class="grid grid-cols-2 gap-4">
-            <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-sm flex flex-col justify-between">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center text-lg">
-                        <iconify-icon icon="lucide:check-circle-2"></iconify-icon>
-                    </span>
-                    <span class="text-[10px] uppercase font-bold tracking-wider opacity-80">Hôm nay</span>
-                </div>
-                <div>
-                    <div id="statTodayDelivery" class="text-2xl font-black">{{ $todayDeliveryCount }}</div>
-                    <div class="text-xs text-emerald-100 font-semibold">Kiện đã nhận xong</div>
-                </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-blue-600 text-white shadow-sm flex flex-col justify-between">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center text-lg">
-                        <iconify-icon icon="lucide:package"></iconify-icon>
-                    </span>
-                    <span class="text-[10px] uppercase font-bold tracking-wider opacity-80">Chờ nhận</span>
-                </div>
-                <div>
-                    <div id="statPendingDelivery" class="text-2xl font-black">{{ $pendingDeliveryCount }}</div>
-                    <div class="text-xs text-blue-100 font-semibold">Kiện chờ nhận hàng</div>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
 {{-- ======================================================== --}}
@@ -204,6 +165,24 @@
 
     {{-- TAB 1: Danh sách kiện chờ nhận hàng --}}
     <div id="listTabPendingDelivery" class="{{ $isHistoryTab ? 'hidden' : 'block' }}">
+        <div class="p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-neutral-900">
+            <div class="flex items-center gap-2 flex-1 min-w-[260px] max-w-xl">
+                <div class="relative flex-1">
+                    <iconify-icon icon="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base pointer-events-none"></iconify-icon>
+                    <input type="text" id="pendingDeliverySearch"
+                        oninput="filterPendingDeliveryRows()"
+                        placeholder="Tìm theo mã kiện, mã đơn, tên khách, SĐT, địa chỉ..."
+                        class="form-control text-xs py-2 pl-9 pr-8 rounded-lg w-full border border-neutral-300 dark:border-neutral-700">
+                    <button type="button" id="btnClearPendingSearch" onclick="clearPendingDeliverySearch()"
+                        class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700">
+                        <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
+                    </button>
+                </div>
+            </div>
+            <div class="text-xs text-neutral-500 font-medium">
+                Hiển thị <strong id="pendingDeliveryVisibleCount" class="text-neutral-800 dark:text-neutral-200">{{ count($pendingDeliveryRows) }}</strong> / {{ count($pendingDeliveryRows) }} kiện
+            </div>
+        </div>
         <div class="table-responsive overflow-x-auto">
             <table class="table w-full text-xs text-left">
                 <thead class="bg-neutral-100 text-neutral-600 uppercase font-bold text-[11px]">
@@ -219,9 +198,18 @@
                         <th class="p-3 text-center">Thao tác</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-neutral-100">
+                <tbody id="pendingDeliveryTbody" class="divide-y divide-neutral-100">
                     @forelse($pendingDeliveryRows as $row)
-                    <tr class="hover:bg-neutral-50">
+                    @php
+                        $searchBlob = implode(' ', [
+                            $row['package_code'] ?? '',
+                            $row['order_code'] ?? '',
+                            $row['customer_name'] ?? '',
+                            $row['customer_phone'] ?? '',
+                            $row['delivery_address'] ?? '',
+                        ]);
+                    @endphp
+                    <tr class="pending-delivery-row hover:bg-neutral-50" data-search="{{ mb_strtolower($searchBlob) }}">
                         <td class="p-3 text-center">
                             <input type="checkbox" class="delivery-checkbox rounded" value="{{ $row['package_id'] }}" onchange="updateDeliverySelectedCount()">
                         </td>
@@ -243,6 +231,9 @@
                         <td colspan="9" class="p-8 text-center text-neutral-400">Không có kiện nào đang chờ nhận hàng.</td>
                     </tr>
                     @endforelse
+                    <tr id="pendingDeliveryNoMatchRow" class="hidden">
+                        <td colspan="9" class="p-8 text-center text-neutral-400">Không tìm thấy kiện nào phù hợp với từ khóa.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -252,7 +243,7 @@
     <div id="listTabHistory" class="{{ $isHistoryTab ? 'block' : 'hidden' }}">
         <div class="p-4 border-b border-neutral-100 flex flex-wrap items-center justify-between gap-3">
             <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-2">
-                <input type="text" name="search" value="{{ $search }}" placeholder="Tìm theo mã kiện, mã đơn, khách..." class="form-control text-xs py-1.5 px-3 rounded-lg w-64">
+                <input type="text" name="search" value="{{ $search }}" placeholder="Tìm mã kiện, mã đơn, tên khách, SĐT, địa chỉ..." class="form-control text-xs py-1.5 px-3 rounded-lg w-72">
                 <button type="submit" class="btn btn-sm bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">Tìm kiếm</button>
             </form>
             <x-date-filter :action="route('processes.dispatch')" />
@@ -475,8 +466,62 @@
         triggerScanCheck(code);
     }
 
+    function normalizeSearchText(str) {
+        return (str || '')
+            .toString()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd')
+            .trim();
+    }
+
+    function filterPendingDeliveryRows() {
+        const input = document.getElementById('pendingDeliverySearch');
+        const clearBtn = document.getElementById('btnClearPendingSearch');
+        const countEl = document.getElementById('pendingDeliveryVisibleCount');
+        const noMatchRow = document.getElementById('pendingDeliveryNoMatchRow');
+        const checkAll = document.getElementById('checkAllDelivery');
+        const rows = document.querySelectorAll('.pending-delivery-row');
+
+        const rawQuery = input ? input.value : '';
+        const query = normalizeSearchText(rawQuery);
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', rawQuery.trim() === '');
+        }
+
+        let visibleCount = 0;
+        rows.forEach(row => {
+            const hay = normalizeSearchText(row.dataset.search || row.textContent || '');
+            const matched = query === '' || hay.includes(query);
+            row.classList.toggle('hidden', !matched);
+            if (!matched) {
+                const cb = row.querySelector('.delivery-checkbox');
+                if (cb && cb.checked) cb.checked = false;
+            } else {
+                visibleCount++;
+            }
+        });
+
+        if (countEl) countEl.textContent = visibleCount;
+        if (noMatchRow) {
+            noMatchRow.classList.toggle('hidden', !(rows.length > 0 && visibleCount === 0));
+        }
+        if (checkAll) checkAll.checked = false;
+        updateDeliverySelectedCount();
+    }
+
+    function clearPendingDeliverySearch() {
+        const input = document.getElementById('pendingDeliverySearch');
+        if (input) {
+            input.value = '';
+            filterPendingDeliveryRows();
+            input.focus();
+        }
+    }
+
     function toggleSelectAllDelivery(master) {
-        document.querySelectorAll('.delivery-checkbox').forEach(cb => cb.checked = master.checked);
+        document.querySelectorAll('.pending-delivery-row:not(.hidden) .delivery-checkbox').forEach(cb => cb.checked = master.checked);
         updateDeliverySelectedCount();
     }
 
