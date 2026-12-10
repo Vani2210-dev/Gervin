@@ -157,10 +157,10 @@
                                     $currentUser = auth()->user();
                                     if ($currentUser && !$currentUser->canViewAllMarketGroups()) {
                                         $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
-                                        $allowedCustomers = \App\Models\Customer::with('marketGroup')->whereIn('market_group_id', $userMarketGroupIds)->orderBy('name')->get();
+                                        $allowedCustomers = \App\Models\Customer::with(['marketGroup', 'marketGroups'])->whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
                                         $availableMarketGroups = $currentUser->marketGroups()->orderBy('name')->get();
                                     } else {
-                                        $allowedCustomers = \App\Models\Customer::with('marketGroup')->orderBy('name')->get();
+                                        $allowedCustomers = \App\Models\Customer::with(['marketGroup', 'marketGroups'])->orderBy('name')->get();
                                         $availableMarketGroups = \App\Models\MarketGroup::orderBy('name')->get();
                                     }
 
@@ -179,8 +179,9 @@
                                 <select name="customer_id" id="customer-select" class="" onchange="fillCustomerInfo(this.value)">
                                     <option value="">-- Chọn khách hàng --</option>
                                     @foreach($allowedCustomers as $customer)
+                                    @php $mgLabelStr = $customer->effective_market_groups->pluck('name')->implode(', '); @endphp
                                     <option value="{{ $customer->id }}" data-market-group-id="{{ $customer->market_group_id }}" data-default-discount="{{ (float)($customer->default_discount_percent ?? 0) }}" {{ isset($acrylicOrder) && $acrylicOrder?->customer_id == $customer->id ? 'selected' : '' }}>
-                                        {{ $customer->customer_code }} - {{ $customer->name }} {{ $customer->marketGroup ? '('.$customer->marketGroup->name.')' : '' }}
+                                        {{ $customer->customer_code }} - {{ $customer->name }} {{ $mgLabelStr !== '' ? '('.$mgLabelStr.')' : '' }}
                                     </option>
                                     @endforeach
                                 </select>

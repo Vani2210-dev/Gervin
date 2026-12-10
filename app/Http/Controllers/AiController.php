@@ -358,7 +358,7 @@ class AiController extends Controller
         // 2. KHÁCH HÀNG & CÔNG NỢ (/customers)
         // =========================================================================
         if (str_contains($q, 'khách') || str_contains($q, 'khach') || str_contains($q, 'nợ') || str_contains($q, 'no') || str_contains($q, 'công nợ') || str_contains($q, 'thị trường') || str_contains($q, 'thi truong') || str_contains($q, 'chiết khấu') || str_contains($q, 'customers')) {
-            $custQuery = Customer::query()->with('marketGroup:id,name');
+            $custQuery = Customer::query()->with(['marketGroup:id,name', 'marketGroups:id,name']);
 
             $custQuery->where(function($sq) use ($query) {
                 $sq->where('name', 'like', "%{$query}%")
@@ -371,7 +371,9 @@ class AiController extends Controller
                 'code'             => $c->customer_code,
                 'name'             => $c->name,
                 'phone'            => $c->phone,
-                'market_group'     => $c->marketGroup?->name ?? '---',
+                'market_group'     => $c->effective_market_groups->isNotEmpty()
+                    ? $c->effective_market_groups->pluck('name')->implode(', ')
+                    : '---',
                 'current_debt'     => floatval($c->debt ?? 0),
                 'debt_limit'       => floatval($c->debt_limit ?? 0),
                 'default_discount' => floatval($c->default_discount_percent ?? 0) . '%',
@@ -708,7 +710,7 @@ class AiController extends Controller
         $totalDebt = Customer::sum('debt');
 
         $topDebtCustomers = Customer::where('debt', '>', 0)
-            ->with('marketGroup:id,name')
+            ->with(['marketGroup:id,name', 'marketGroups:id,name'])
             ->orderByDesc('debt')
             ->take(8)
             ->get(['id', 'customer_code', 'name', 'phone', 'debt', 'debt_limit', 'market_group_id'])
@@ -718,7 +720,9 @@ class AiController extends Controller
                 'phone'        => $c->phone,
                 'debt'         => floatval($c->debt ?? 0),
                 'debt_limit'   => floatval($c->debt_limit ?? 0),
-                'market_group' => $c->marketGroup?->name ?? 'Chưa phân nhóm',
+                'market_group' => $c->effective_market_groups->isNotEmpty()
+                    ? $c->effective_market_groups->pluck('name')->implode(', ')
+                    : 'Chưa phân nhóm',
             ])->toArray();
 
         // 3. Thống kê Nhà cung cấp & Công nợ phải trả

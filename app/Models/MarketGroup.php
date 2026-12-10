@@ -19,6 +19,6 @@ class MarketGroup extends Model
 
     public function customers()
     {
-        return $this->hasMany(Customer::class, 'market_group_id');
+        return $this->belongsToMany(Customer::class, 'customer_market_group')->withTimestamps();
     }
 }

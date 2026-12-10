@@ -8,6 +8,21 @@
     flex-direction: column !important;
     overflow: hidden !important;
 }
+.ts-wrapper.form-select.multi .ts-control {
+    min-height: 42px !important;
+    border-radius: 0.75rem !important;
+    padding: 5px 10px !important;
+    border-color: #d1d5db !important;
+}
+.ts-wrapper.form-select.multi .ts-control .item {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #bfdbfe !important;
+    border-radius: 0.5rem !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 2px 6px !important;
+}
 </style>
 @endonce
 
@@ -43,9 +58,11 @@
                             <input type="text" id="edit_customer_code" name="customer_code" class="form-control rounded-xl text-sm py-2.5 px-3.5">
                         </div>
                         <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường</label>
-                            <select id="edit_market_group_id" name="market_group_id" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
-                                <option value="">-- Chưa chọn nhóm --</option>
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường <span class="text-[11px] font-normal text-neutral-400">(chọn nhiều)</span></label>
+                            <input type="hidden" name="has_market_group_ids" value="1">
+                            <select id="edit_market_group_ids" name="market_group_ids[]" multiple
+                                class="form-select rounded-xl text-sm py-2 px-3 w-full"
+                                placeholder="Chọn một hoặc nhiều nhóm thị trường...">
                                 @foreach($marketGroups as $mg)
                                     <option value="{{ $mg->id }}">
                                         {{ $mg->name }} ({{ $mg->code }})
@@ -386,6 +403,19 @@ function openEditCustomerModalFromBtn(btn) {
     const debtLimit = btn.getAttribute('data-debt-limit') || 0;
     const policy = btn.getAttribute('data-policy') || '';
     const marketGroupId = btn.getAttribute('data-market-group-id') || '';
+    let marketGroupIds = [];
+    try {
+        const rawIds = btn.getAttribute('data-market-group-ids');
+        if (rawIds) {
+            const parsed = JSON.parse(rawIds);
+            if (Array.isArray(parsed)) {
+                marketGroupIds = parsed.map(v => String(v)).filter(Boolean);
+            }
+        }
+    } catch (e) {}
+    if (marketGroupIds.length === 0 && marketGroupId) {
+        marketGroupIds = [String(marketGroupId)];
+    }
 
     document.getElementById('edit-customer-form').action = '/customers/' + id;
     document.getElementById('edit_customer_code').value = code;
@@ -421,9 +451,23 @@ function openEditCustomerModalFromBtn(btn) {
         editSpecialCheckbox.checked = (isSpecial === '1' || isSpecial === 1 || isSpecial === 'true');
     }
 
-    const mgSelect = document.getElementById('edit_market_group_id');
+    const mgSelect = document.getElementById('edit_market_group_ids');
     if (mgSelect) {
-        mgSelect.value = marketGroupId || '';
+        if (typeof TomSelect !== 'undefined' && !mgSelect.tomselect) {
+            new TomSelect(mgSelect, {
+                plugins: ['remove_button'],
+                maxOptions: null,
+                placeholder: 'Chọn một hoặc nhiều nhóm...',
+                dropdownParent: 'body',
+            });
+        }
+        if (mgSelect.tomselect) {
+            mgSelect.tomselect.setValue(marketGroupIds, true);
+        } else {
+            Array.from(mgSelect.options).forEach(opt => {
+                opt.selected = marketGroupIds.includes(String(opt.value));
+            });
+        }
     }
 
     // Reset and populate existing photos in edit modal

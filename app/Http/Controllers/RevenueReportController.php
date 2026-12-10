@@ -148,7 +148,7 @@ class RevenueReportController extends Controller
         } else {
             if ($currentUser) {
                 $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
-                $customerQuery->whereIn('market_group_id', $userMarketGroupIds);
+                $customerQuery->whereInMarketGroups($userMarketGroupIds);
                 $marketGroups = MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get(['id', 'name']);
             } else {
                 $marketGroups = collect();
@@ -601,7 +601,7 @@ class RevenueReportController extends Controller
         } else {
             if ($currentUser) {
                 $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
-                $customerQuery->whereIn('market_group_id', $userMarketGroupIds);
+                $customerQuery->whereInMarketGroups($userMarketGroupIds);
             }
         }
 
@@ -1563,7 +1563,7 @@ class RevenueReportController extends Controller
             $customerQuery->where('id', $filters['filter_customer_id']);
         }
         if ($filters['filter_market_group_id'] !== '') {
-            $customerQuery->where('market_group_id', $filters['filter_market_group_id']);
+            $customerQuery->whereInMarketGroups([$filters['filter_market_group_id']]);
         }
     }
 

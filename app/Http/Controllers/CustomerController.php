@@ -41,11 +41,11 @@ class CustomerController extends Controller
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $query->whereIn('market_group_id', $userMarketGroupIds);
+            $query->whereInMarketGroups($userMarketGroupIds);
         }
 
         if ($request->filled('filter_market_group_id')) {
-            $query->where('market_group_id', $request->filter_market_group_id);
+            $query->whereInMarketGroups([$request->filter_market_group_id]);
         }
 
         if ($request->filled('filter_customer_id')) {
@@ -126,7 +126,7 @@ class CustomerController extends Controller
         $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $policyScopeQuery->whereIn('market_group_id', $userMarketGroupIds);
+            $policyScopeQuery->whereInMarketGroups($userMarketGroupIds);
         }
         $policyCustomers = $policyScopeQuery->get();
         $policyCustomerIds = $policyCustomers->pluck('id')->all();
@@ -220,7 +220,7 @@ class CustomerController extends Controller
             ? array_sum($debtAsOfByCustomer)
             : array_sum($matchingCustomerDebts);
 
-        $customers = $customersQuery->with(['marketGroup', 'users'])
+        $customers = $customersQuery->with(['marketGroup', 'marketGroups', 'users'])
             ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
@@ -279,7 +279,7 @@ class CustomerController extends Controller
         $baseScopedQuery = Customer::query();
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $baseScopedQuery->whereIn('market_group_id', $userMarketGroupIds);
+            $baseScopedQuery->whereInMarketGroups($userMarketGroupIds);
         }
 
         $lostCustomersCount = (clone $baseScopedQuery)->whereHas('orders')
@@ -311,7 +311,7 @@ class CustomerController extends Controller
         $filterQuery = Customer::query();
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $filterQuery->whereIn('market_group_id', $userMarketGroupIds);
+            $filterQuery->whereInMarketGroups($userMarketGroupIds);
             $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
         } else {
             $marketGroups = \App\Models\MarketGroup::orderBy('name')->get();
@@ -335,7 +335,7 @@ class CustomerController extends Controller
         $user = auth()->user();
         abort_unless($customer->isAccessibleBy($user), 403, 'Bạn không có quyền xem thông tin khách hàng này.');
 
-        $customer->load(['marketGroup', 'users']);
+        $customer->load(['marketGroup', 'marketGroups', 'users']);
 
         // Stats calculations
         $allOrders = $customer->orders()->with('orderPayments')->get();
@@ -871,7 +871,7 @@ class CustomerController extends Controller
         $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
         if (!$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $policyScopeQuery->whereIn('market_group_id', $userMarketGroupIds);
+            $policyScopeQuery->whereInMarketGroups($userMarketGroupIds);
         }
 
         $policyCustomers = $policyScopeQuery->get();
@@ -970,15 +970,15 @@ class CustomerController extends Controller
         $dateLabel  = $dateFilter['label'];
         $dateMode   = $dateFilter['preset'];
 
-        $query = Customer::query()->with(['marketGroup', 'users']);
+        $query = Customer::query()->with(['marketGroup', 'marketGroups', 'users']);
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $query->whereIn('market_group_id', $userMarketGroupIds);
+            $query->whereInMarketGroups($userMarketGroupIds);
         }
 
         if ($request->filled('filter_market_group_id')) {
-            $query->where('market_group_id', $request->filter_market_group_id);
+            $query->whereInMarketGroups([$request->filter_market_group_id]);
         }
 
         if ($request->filled('filter_customer_id')) {
@@ -1282,7 +1282,10 @@ class CustomerController extends Controller
             $sheet->setCellValue('D' . $row, $c->is_retail ? 'Khách lẻ' : 'Đại lý');
             $sheet->setCellValueExplicit('E' . $row, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $row, $fullAddress ?: '—');
-            $sheet->setCellValue('G' . $row, $c->marketGroup ? $c->marketGroup->name : 'Chưa phân nhóm');
+            $groupNamesText = $c->effective_market_groups->isNotEmpty()
+                ? $c->effective_market_groups->pluck('name')->implode(', ')
+                : 'Chưa phân nhóm';
+            $sheet->setCellValue('G' . $row, $groupNamesText);
             $sheet->setCellValue('H' . $row, $c->users && $c->users->count() ? $c->users->pluck('name')->implode(', ') : '—');
             $sheet->setCellValue('I' . $row, $c->status ?: '—');
             $sheet->setCellValue('J' . $row, $c->policy ?: '—');
@@ -1652,7 +1655,9 @@ class CustomerController extends Controller
             'is_retail'           => 'nullable|boolean',
             'is_special'          => 'nullable|boolean',
             'default_discount_percent' => 'nullable|numeric|min:0|max:100',
-            'market_group_id'     => 'nullable|exists:market_groups,id',
+            'market_group_id'          => 'nullable|exists:market_groups,id',
+            'market_group_ids'         => 'nullable|array',
+            'market_group_ids.*'       => 'exists:market_groups,id',
         ]);
 
         // Use provided code or auto-generate KH00001, KH00002, etc.
@@ -1672,15 +1677,18 @@ class CustomerController extends Controller
         $user = auth()->user();
         $userMarketGroupIds = ($user && !$user->canViewAllMarketGroups()) ? $user->marketGroups()->pluck('market_groups.id') : null;
 
-        $targetMarketGroupId = $request->market_group_id;
+        $targetGroupIds = $this->extractMarketGroupIdsFromRequest($request);
         if ($userMarketGroupIds !== null) {
-            if ($targetMarketGroupId && !$userMarketGroupIds->contains($targetMarketGroupId)) {
-                abort(403, 'Bạn chỉ có thể thêm khách hàng vào nhóm thị trường của mình.');
+            foreach ($targetGroupIds as $gid) {
+                if (!$userMarketGroupIds->contains($gid)) {
+                    abort(403, 'Bạn chỉ có thể thêm khách hàng vào nhóm thị trường của mình.');
+                }
             }
-            if (!$targetMarketGroupId && $userMarketGroupIds->isNotEmpty()) {
-                $targetMarketGroupId = $userMarketGroupIds->first();
+            if (empty($targetGroupIds) && $userMarketGroupIds->isNotEmpty()) {
+                $targetGroupIds = [(int) $userMarketGroupIds->first()];
             }
         }
+        $targetMarketGroupId = $targetGroupIds[0] ?? null;
 
         $customer = Customer::create([
             'customer_code'       => $customerCode,
@@ -1707,6 +1715,8 @@ class CustomerController extends Controller
             'photos'              => $photos,
             'market_group_id'     => $targetMarketGroupId,
         ]);
+
+        $customer->syncMarketGroups($targetGroupIds, true);
 
         if ($user) {
             if ($user->can('assign customer') || $user->hasRole('Admin')) {
@@ -1761,7 +1771,9 @@ class CustomerController extends Controller
             'is_retail'           => 'nullable|boolean',
             'is_special'          => 'nullable|boolean',
             'default_discount_percent' => 'nullable|numeric|min:0|max:100',
-            'market_group_id'     => 'nullable|exists:market_groups,id',
+            'market_group_id'          => 'nullable|exists:market_groups,id',
+            'market_group_ids'         => 'nullable|array',
+            'market_group_ids.*'       => 'exists:market_groups,id',
         ]);
 
         $partnerCompetitors = $request->partner_competitors;
@@ -1772,12 +1784,25 @@ class CustomerController extends Controller
         $user = auth()->user();
         abort_unless($customer->isAccessibleBy($user), 403, 'Bạn không có quyền cập nhật khách hàng này.');
 
-        if ($user && !$user->canViewAllMarketGroups() && $request->filled('market_group_id')) {
+        $hasGroupInput = $request->boolean('has_market_group_ids')
+            || $request->has('market_group_ids')
+            || $request->has('market_group_id');
+        $targetGroupIds = $hasGroupInput
+            ? $this->extractMarketGroupIdsFromRequest($request)
+            : $customer->getAllMarketGroupIds();
+
+        if ($user && !$user->canViewAllMarketGroups() && $hasGroupInput) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            if (!$userMarketGroupIds->contains($request->market_group_id)) {
-                abort(403, 'Bạn không thể chuyển khách sang nhóm thị trường khác nhóm của mình.');
+            foreach ($targetGroupIds as $gid) {
+                if (!$userMarketGroupIds->contains($gid)) {
+                    abort(403, 'Bạn không thể chuyển khách sang nhóm thị trường khác nhóm của mình.');
+                }
             }
         }
+
+        $oldGroupIdsSorted = $customer->getAllMarketGroupIds();
+        sort($oldGroupIdsSorted);
+        $oldGroupNamesText = $customer->effective_market_groups->pluck('name')->implode(', ');
 
         $oldAttributes = [
             'name'                => $customer->name,
@@ -1821,7 +1846,7 @@ class CustomerController extends Controller
             'is_special'          => $request->boolean('is_special'),
             'default_discount_percent' => $request->has('default_discount_percent') ? (float)$request->default_discount_percent : $customer->default_discount_percent,
             'photos'              => $photos,
-            'market_group_id'     => $request->market_group_id ?? $customer->market_group_id,
+            'market_group_id'     => $hasGroupInput ? ($targetGroupIds[0] ?? null) : $customer->market_group_id,
         ];
         
         if ($request->has('initial_debt')) {
@@ -1834,6 +1859,10 @@ class CustomerController extends Controller
 
         $debtChanged = isset($updateData['debt']) && (float) $updateData['debt'] != (float) $customer->debt;
         $customer->update($updateData);
+
+        if ($hasGroupInput) {
+            $customer->syncMarketGroups($targetGroupIds, true);
+        }
 
         if ($debtChanged) {
             \App\Services\CustomerDebtService::syncCustomerDailyDebts($customer);
@@ -1861,7 +1890,6 @@ class CustomerController extends Controller
             'sale_proposal'       => 'Đề xuất Sale',
             'debt_limit'          => 'Định mức nợ',
             'policy'              => 'Chính sách',
-            'market_group_id'     => 'Nhóm thị trường',
         ];
 
         $changes = [];
@@ -1880,6 +1908,19 @@ class CustomerController extends Controller
                 ];
                 $changedLabels[] = $label;
             }
+        }
+
+        $newGroupIdsSorted = $customer->getAllMarketGroupIds();
+        sort($newGroupIdsSorted);
+        if ($oldGroupIdsSorted !== $newGroupIdsSorted) {
+            $newGroupNamesText = $customer->effective_market_groups->pluck('name')->implode(', ');
+            $changes[] = [
+                'field' => 'market_group_ids',
+                'label' => 'Nhóm thị trường',
+                'old'   => $oldGroupNamesText ?: '—',
+                'new'   => $newGroupNamesText ?: '—',
+            ];
+            $changedLabels[] = 'Nhóm thị trường';
         }
 
         $newPhotos = array_values(array_diff($photos, $oldPhotos));
@@ -2019,9 +2060,11 @@ class CustomerController extends Controller
             'customer_code'   => 'nullable|string|max:100|unique:customers,customer_code',
             'phone'           => 'nullable|string|max:20',
             'address'         => 'nullable|string',
-            'market_group_id' => 'nullable|exists:market_groups,id',
-            'debt'            => 'nullable|numeric',
-            'policy'          => 'nullable|string',
+            'market_group_id'    => 'nullable|exists:market_groups,id',
+            'market_group_ids'   => 'nullable|array',
+            'market_group_ids.*' => 'exists:market_groups,id',
+            'debt'               => 'nullable|numeric',
+            'policy'             => 'nullable|string',
         ], [
             'name.required'        => 'Vui lòng nhập tên khách hàng.',
             'customer_code.unique' => 'Mã khách hàng "' . $request->customer_code . '" đã tồn tại trong hệ thống. Vui lòng chọn mã khác!',
@@ -2041,15 +2084,19 @@ class CustomerController extends Controller
             $customerCode = $this->generateNextCustomerCode();
         }
 
+        $targetGroupIds = $this->extractMarketGroupIdsFromRequest($request);
+
         $customer = Customer::create([
             'customer_code'   => $customerCode,
             'name'            => trim($request->name),
             'phone'           => $request->phone,
             'address'         => $request->address,
-            'market_group_id' => $request->market_group_id ?: null,
+            'market_group_id' => $targetGroupIds[0] ?? null,
             'debt'            => $request->debt ?? 0,
             'policy'          => $request->policy,
         ]);
+
+        $customer->syncMarketGroups($targetGroupIds, true);
 
         $user = auth()->user();
         if ($user) {
@@ -2058,14 +2105,28 @@ class CustomerController extends Controller
             }
         }
 
-        $customer->load('marketGroup');
+        $customer->load(['marketGroup', 'marketGroups']);
 
         return response()->json([
             'success'           => true,
             'customer'          => $customer,
             'label'             => $customer->customer_code . ' - ' . $customer->name,
-            'market_group_name' => $customer->marketGroup?->name ?? 'Chưa phân nhóm',
+            'market_group_name' => $customer->effective_market_groups->isNotEmpty()
+                ? $customer->effective_market_groups->pluck('name')->implode(', ')
+                : 'Chưa phân nhóm',
         ]);
+    }
+
+    private function extractMarketGroupIdsFromRequest(Request $request): array
+    {
+        $ids = [];
+        if ($request->has('market_group_ids')) {
+            $ids = (array) $request->input('market_group_ids', []);
+        } elseif ($request->filled('market_group_id')) {
+            $ids = [$request->input('market_group_id')];
+        }
+
+        return array_values(array_unique(array_filter(array_map('intval', $ids))));
     }
 
     public function overview(Request $request, Customer $customer)

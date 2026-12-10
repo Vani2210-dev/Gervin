@@ -233,7 +233,13 @@ class ProductionPlanController extends Controller
                     $uq->whereIn(DB::raw("UPPER(COALESCE(c.customer_code, ''))"), ['NK', 'NHAPKHO'])
                         ->orWhereIn(DB::raw("LOWER(TRIM(COALESCE(c.name, '')))"), ['nhập kho', 'nhap kho']);
                     if (! empty($userMarketGroupIds)) {
-                        $uq->orWhereIn('c.market_group_id', $userMarketGroupIds);
+                        $uq->orWhereIn('c.market_group_id', $userMarketGroupIds)
+                           ->orWhereExists(function ($sub) use ($userMarketGroupIds) {
+                               $sub->select(DB::raw(1))
+                                   ->from('customer_market_group as cmg')
+                                   ->whereColumn('cmg.customer_id', 'c.id')
+                                   ->whereIn('cmg.market_group_id', $userMarketGroupIds);
+                           });
                     }
                 });
         }

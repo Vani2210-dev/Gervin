@@ -132,11 +132,11 @@ class NotificationService
     {
         $recipientUserIds = [];
 
-        // 1. Nhân viên thuộc nhóm thị trường của khách hàng
-        $marketGroupId = $order->customer?->market_group_id;
-        if ($marketGroupId) {
+        // 1. Nhân viên thuộc tất cả các nhóm thị trường của khách hàng
+        $marketGroupIds = $order->customer?->getAllMarketGroupIds() ?? [];
+        if (!empty($marketGroupIds)) {
             $mgUsers = DB::table('market_group_user')
-                ->where('market_group_id', $marketGroupId)
+                ->whereIn('market_group_id', $marketGroupIds)
                 ->pluck('user_id')
                 ->all();
             $recipientUserIds = array_merge($recipientUserIds, $mgUsers);

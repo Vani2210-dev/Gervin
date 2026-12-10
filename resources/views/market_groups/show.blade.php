@@ -441,6 +441,7 @@
                                 data-policy="{{ $c->policy ?? '' }}"
                                 data-photos="{{ json_encode($photos) }}"
                                 data-market-group-id="{{ $c->market_group_id ?? $marketGroup->id }}"
+                                data-market-group-ids="{{ json_encode($c->getAllMarketGroupIds() ?: [$marketGroup->id]) }}"
                                 onclick="openEditCustomerModalFromBtn(this)">
                                 <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon>
                             </button>
@@ -525,8 +526,9 @@
                             <input type="text" name="customer_code" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Tự sinh nếu để trống">
                         </div>
                         <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường</label>
-                            <select name="market_group_id" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường <span class="text-[11px] font-normal text-neutral-400">(chọn nhiều)</span></label>
+                            <input type="hidden" name="has_market_group_ids" value="1">
+                            <select name="market_group_ids[]" multiple class="form-select rounded-xl text-sm py-2 px-3 w-full">
                                 @foreach($marketGroups as $mg)
                                     <option value="{{ $mg->id }}" {{ $mg->id == $marketGroup->id ? 'selected' : '' }}>
                                         {{ $mg->name }} ({{ $mg->code }})
@@ -738,9 +740,9 @@
                             <input type="text" id="edit_customer_code" name="customer_code" class="form-control rounded-xl text-sm py-2.5 px-3.5">
                         </div>
                         <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường</label>
-                            <select id="edit_market_group_id" name="market_group_id" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
-                                <option value="">-- Chưa chọn nhóm --</option>
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường <span class="text-[11px] font-normal text-neutral-400">(chọn nhiều)</span></label>
+                            <input type="hidden" name="has_market_group_ids" value="1">
+                            <select id="edit_market_group_ids" name="market_group_ids[]" multiple class="form-select rounded-xl text-sm py-2 px-3 w-full">
                                 @foreach($marketGroups as $mg)
                                     <option value="{{ $mg->id }}">
                                         {{ $mg->name }} ({{ $mg->code }})
@@ -1266,6 +1268,19 @@ function openEditCustomerModalFromBtn(btn) {
     const debtLimit = btn.getAttribute('data-debt-limit') || 0;
     const policy = btn.getAttribute('data-policy') || '';
     const marketGroupId = btn.getAttribute('data-market-group-id') || '';
+    let marketGroupIds = [];
+    try {
+        const rawIds = btn.getAttribute('data-market-group-ids');
+        if (rawIds) {
+            const parsed = JSON.parse(rawIds);
+            if (Array.isArray(parsed)) {
+                marketGroupIds = parsed.map(v => String(v)).filter(Boolean);
+            }
+        }
+    } catch (e) {}
+    if (marketGroupIds.length === 0 && marketGroupId) {
+        marketGroupIds = [String(marketGroupId)];
+    }
 
     document.getElementById('edit-customer-form').action = '/customers/' + id;
     document.getElementById('edit_customer_code').value = code;
@@ -1287,9 +1302,23 @@ function openEditCustomerModalFromBtn(btn) {
     document.getElementById('edit_debt_limit').value = debtLimit;
     document.getElementById('edit_policy').value = policy;
     
-    const mgSelect = document.getElementById('edit_market_group_id');
+    const mgSelect = document.getElementById('edit_market_group_ids');
     if (mgSelect) {
-        mgSelect.value = marketGroupId;
+        if (typeof TomSelect !== 'undefined' && !mgSelect.tomselect) {
+            new TomSelect(mgSelect, {
+                plugins: ['remove_button'],
+                maxOptions: null,
+                placeholder: 'Chọn một hoặc nhiều nhóm...',
+                dropdownParent: 'body',
+            });
+        }
+        if (mgSelect.tomselect) {
+            mgSelect.tomselect.setValue(marketGroupIds, true);
+        } else {
+            Array.from(mgSelect.options).forEach(opt => {
+                opt.selected = marketGroupIds.includes(String(opt.value));
+            });
+        }
     }
 
     // Reset and populate existing photos in edit modal

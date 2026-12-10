@@ -87,13 +87,12 @@ class CustomerDebtImportService
                 $snapshotDebt = (float) $row['debt'];
                 $debtLimit = $row['debt_limit'];
 
-                $marketGroupId = null;
+                $marketGroupIds = [];
                 if ($rawGroup !== '') {
-                    [$marketGroupId, $createdGroup] = $this->resolveOrCreateMarketGroup($rawGroup, $groupLookup);
-                    if ($createdGroup) {
-                        $stats['groups_created']++;
-                    }
+                    [$marketGroupIds, $createdGroups] = $this->resolveOrCreateMarketGroups($rawGroup, $groupLookup);
+                    $stats['groups_created'] += $createdGroups;
                 }
+                $primaryGroupId = $marketGroupIds[0] ?? null;
 
                 if (isset($existingByCode[$codeKey])) {
                     /** @var Customer $customer */
@@ -105,19 +104,18 @@ class CustomerDebtImportService
                         if ($name !== '' && $customer->name !== $name) {
                             $updates['name'] = $name;
                         }
-                        if ($marketGroupId && (int) $customer->market_group_id !== (int) $marketGroupId) {
-                            $updates['market_group_id'] = $marketGroupId;
-                        }
                         if ($debtLimit !== null && (float) $customer->debt_limit !== (float) $debtLimit) {
                             $updates['debt_limit'] = (float) $debtLimit;
                         }
-                    } elseif (!$customer->market_group_id && $marketGroupId) {
-                        $updates['market_group_id'] = $marketGroupId;
                     }
 
                     // CHÚ Ý: Không bao giờ thay đổi cột `debt` của khách hàng đã tồn tại!
                     if (!empty($updates)) {
                         $customer->update($updates);
+                    }
+
+                    if (!empty($marketGroupIds)) {
+                        $customer->syncMarketGroups($marketGroupIds, $updateExistingInfo);
                     }
 
                     $stats['updated']++;
@@ -132,8 +130,12 @@ class CustomerDebtImportService
                         'is_retail'                => false,
                         'is_special'               => false,
                         'default_discount_percent' => 0,
-                        'market_group_id'          => $marketGroupId,
+                        'market_group_id'          => $primaryGroupId,
                     ]);
+
+                    if (!empty($marketGroupIds)) {
+                        $customer->syncMarketGroups($marketGroupIds, true);
+                    }
 
                     $existingByCode[$codeKey] = $customer;
                     $pmDebtBefore = (float) $customer->debt;
@@ -460,9 +462,12 @@ class CustomerDebtImportService
         return $lookup;
     }
 
-    private function resolveOrCreateMarketGroup(string $rawGroup, array &$lookup): array
+    private function resolveOrCreateMarketGroups(string $rawGroup, array &$lookup): array
     {
         $parts = preg_split('/[;,\/]+/', $rawGroup) ?: [$rawGroup];
+        $groupIds = [];
+        $createdCount = 0;
+
         foreach ($parts as $part) {
             $token = $this->normalizeGroupToken($part);
             if ($token === '') {
@@ -470,7 +475,8 @@ class CustomerDebtImportService
             }
 
             if (isset($lookup[$token])) {
-                return [$lookup[$token], false];
+                $groupIds[] = $lookup[$token];
+                continue;
             }
 
             // Tự tạo nhóm mới nếu hệ thống chưa có (VD: CT, NO XAU)
@@ -484,13 +490,16 @@ class CustomerDebtImportService
                 ['name' => $displayName]
             );
 
+            if ($mg->wasRecentlyCreated) {
+                $createdCount++;
+            }
+
             $lookup[$token] = $mg->id;
             $lookup[$this->normalizeGroupToken($mg->name)] = $mg->id;
-
-            return [$mg->id, $mg->wasRecentlyCreated];
+            $groupIds[] = $mg->id;
         }
 
-        return [null, false];
+        return [array_values(array_unique($groupIds)), $createdCount];
     }
 
     private function normalizeGroupToken(string $val): string

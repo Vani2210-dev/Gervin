@@ -34,6 +34,7 @@ class OrderSequenceController extends Controller
 
         $withRelations = [
             'customer:id,customer_code,name,market_group_id',
+            'customer.marketGroups:id',
             'supplies:id,order_id,supply_type,order_supply_code,supply_name,inventory_action',
         ];
         if (!$canViewAll) {
@@ -50,7 +51,7 @@ class OrderSequenceController extends Controller
         if (!$canViewAll) {
             $query->whereHas('customer', function ($uq) use ($user, $userMarketGroupIds) {
                 $uq->where(function ($sub) use ($user, $userMarketGroupIds) {
-                    $sub->whereIn('market_group_id', $userMarketGroupIds)
+                    $sub->whereInMarketGroups($userMarketGroupIds)
                         ->orWhereHas('users', fn($u) => $u->where('users.id', $user->id));
                 });
             });
@@ -292,7 +293,7 @@ class OrderSequenceController extends Controller
                 $cCodeUpper = strtoupper(trim((string) ($cust->customer_code ?? '')));
                 $isSpecialNK = in_array($cCodeUpper, ['NK', 'NHAPKHO'], true) || in_array($cNameLower, ['nhập kho', 'nhap kho'], true);
                 if (!$isSpecialNK) {
-                    $mgMatch = $cust->market_group_id && in_array((int) $cust->market_group_id, $userMarketGroupIds, true);
+                    $mgMatch = !empty(array_intersect($cust->getAllMarketGroupIds(), $userMarketGroupIds));
                     $userMatch = $cust->relationLoaded('users') && $cust->users->contains('id', $user->id);
                     if (!$mgMatch && !$userMatch) {
                         continue;

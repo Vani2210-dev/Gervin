@@ -71,12 +71,12 @@
                                 Khách lẻ (Thu theo đơn)
                             </span>
                         @endif
-                        @if($customer->marketGroup)
+                        @foreach($customer->effective_market_groups as $cg)
                             <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200 flex items-center gap-1">
                                 <iconify-icon icon="solar:users-group-two-rounded-bold" class="text-sm"></iconify-icon>
-                                {{ $customer->marketGroup->name }}
+                                {{ $cg->name }}
                             </span>
-                        @endif
+                        @endforeach
                     </div>
                     <div class="flex items-center gap-4 mt-2 text-xs text-neutral-500 flex-wrap">
                         @if($customer->phone)
@@ -293,9 +293,18 @@
 
                 <div class="bg-neutral-50/80 p-3.5 rounded-xl border border-neutral-200/70">
                     <span class="text-neutral-400 block mb-1">Nhóm thị trường:</span>
-                    <span class="font-bold text-primary-700">
-                        {{ $customer->marketGroup ? $customer->marketGroup->name : 'Chưa phân nhóm' }}
-                    </span>
+                    @php $custShowGroups = $customer->effective_market_groups; @endphp
+                    @if($custShowGroups->isNotEmpty())
+                        <div class="flex flex-wrap gap-1.5 mt-0.5">
+                            @foreach($custShowGroups as $cg)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200">
+                                    {{ $cg->name }}
+                                </span>
+                            @endforeach
+                        </div>
+                    @else
+                        <span class="font-bold text-neutral-400 italic">Chưa phân nhóm</span>
+                    @endif
                 </div>
 
                 <div class="bg-neutral-50/80 p-3.5 rounded-xl border border-neutral-200/70">

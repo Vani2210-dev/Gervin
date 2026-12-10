@@ -151,7 +151,7 @@ class OrderController extends Controller
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $customers = \App\Models\Customer::whereIn('market_group_id', $userMarketGroupIds)->orderBy('name')->get();
+            $customers = \App\Models\Customer::whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
             $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
         } else {
             $customers = \App\Models\Customer::orderBy('name')->get();
@@ -163,7 +163,7 @@ class OrderController extends Controller
             ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
                 $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
-                    $cq->whereIn('market_group_id', $userMarketGroupIds);
+                    $cq->whereInMarketGroups($userMarketGroupIds);
                 });
             })
             ->count();
@@ -172,7 +172,7 @@ class OrderController extends Controller
             ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
                 $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
-                    $cq->whereIn('market_group_id', $userMarketGroupIds);
+                    $cq->whereInMarketGroups($userMarketGroupIds);
                 });
             })
             ->count();
@@ -215,7 +215,7 @@ class OrderController extends Controller
         $query->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
                 $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
-                    $cq->whereIn('market_group_id', $userMarketGroupIds);
+                    $cq->whereInMarketGroups($userMarketGroupIds);
                 });
             })
             ->when($isViewingNhapKho, function ($q) {
@@ -242,7 +242,7 @@ class OrderController extends Controller
             })
             ->when($request->filled('filter_market_group_id'), function ($q) use ($request) {
                 $q->whereHas('customer', function ($cq) use ($request) {
-                    $cq->where('market_group_id', $request->filter_market_group_id);
+                    $cq->whereInMarketGroups([$request->filter_market_group_id]);
                 });
             })
             ->when($request->filled('filter_status'), function ($q) use ($request) {

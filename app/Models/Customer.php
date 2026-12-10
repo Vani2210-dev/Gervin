@@ -58,6 +58,95 @@ class Customer extends Model
         return $this->belongsTo(MarketGroup::class, 'market_group_id');
     }
 
+    public function marketGroups()
+    {
+        return $this->belongsToMany(MarketGroup::class, 'customer_market_group')->withTimestamps();
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Customer $customer) {
+            if ($customer->market_group_id && ($customer->wasRecentlyCreated || $customer->wasChanged('market_group_id'))) {
+                $customer->marketGroups()->syncWithoutDetaching([(int) $customer->market_group_id]);
+            }
+        });
+    }
+
+    /**
+     * Đồng bộ nhiều nhóm thị trường cho khách hàng và giữ market_group_id đồng bộ với nhóm đầu tiên.
+     */
+    public function syncMarketGroups(array $groupIds, bool $replace = true): void
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $groupIds))));
+
+        if ($replace) {
+            $this->marketGroups()->sync($cleanIds);
+            $primaryId = $cleanIds[0] ?? null;
+        } else {
+            if (!empty($cleanIds)) {
+                $this->marketGroups()->syncWithoutDetaching($cleanIds);
+            }
+            $primaryId = $this->market_group_id ?: ($cleanIds[0] ?? null);
+        }
+
+        if ((int) ($this->market_group_id ?? 0) !== (int) ($primaryId ?? 0)) {
+            $this->market_group_id = $primaryId;
+            $this->saveQuietly();
+        }
+        $this->unsetRelation('marketGroups');
+        $this->unsetRelation('marketGroup');
+    }
+
+    /**
+     * Lấy tất cả ID nhóm thị trường của khách hàng (kết hợp bảng pivot và cột market_group_id cũ).
+     */
+    public function getAllMarketGroupIds(): array
+    {
+        $ids = $this->relationLoaded('marketGroups')
+            ? $this->marketGroups->pluck('id')->all()
+            : $this->marketGroups()->pluck('market_groups.id')->all();
+
+        if ($this->market_group_id && !in_array((int) $this->market_group_id, array_map('intval', $ids), true)) {
+            $ids[] = (int) $this->market_group_id;
+        }
+
+        return array_values(array_unique(array_filter(array_map('intval', $ids))));
+    }
+
+    /**
+     * Danh sách collection các MarketGroup hiệu lực (hỗ trợ cả bản ghi cũ chưa đồng bộ pivot).
+     */
+    public function getEffectiveMarketGroupsAttribute()
+    {
+        $groups = $this->relationLoaded('marketGroups')
+            ? $this->marketGroups
+            : $this->marketGroups()->orderBy('name')->get();
+
+        if ($groups->isEmpty() && $this->market_group_id) {
+            $primary = $this->relationLoaded('marketGroup') ? $this->marketGroup : $this->marketGroup()->first();
+            if ($primary) {
+                return collect([$primary]);
+            }
+        }
+
+        return $groups;
+    }
+
+    public function scopeWhereInMarketGroups($query, $groupIds)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', collect($groupIds)->all()))));
+        if (empty($ids)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function ($q) use ($ids) {
+            $q->whereIn('customers.market_group_id', $ids)
+              ->orWhereHas('marketGroups', function ($mq) use ($ids) {
+                  $mq->whereIn('market_groups.id', $ids);
+              });
+        });
+    }
+
     public function isAccessibleBy($user)
     {
         if (!$user) {
@@ -69,10 +158,11 @@ class Customer extends Model
         if (in_array(strtoupper($this->customer_code ?? ''), ['NK', 'NHAPKHO'], true) || in_array(mb_strtolower(trim($this->name ?? '')), ['nhập kho', 'nhap kho'], true)) {
             return true;
         }
-        if (!$this->market_group_id) {
+        $customerGroupIds = $this->getAllMarketGroupIds();
+        if (empty($customerGroupIds)) {
             return false;
         }
-        return $user->marketGroups()->where('market_groups.id', $this->market_group_id)->exists();
+        return $user->marketGroups()->whereIn('market_groups.id', $customerGroupIds)->exists();
     }
 
     public static function getNhapKhoCustomer(): ?self

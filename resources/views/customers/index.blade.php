@@ -379,11 +379,16 @@
                                     </label>
                                 </td>
                                 <td>
-                                    @if($c->marketGroup)
-                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200">
-                                            <iconify-icon icon="solar:users-group-two-rounded-bold" class="mr-1 text-sm"></iconify-icon>
-                                            {{ $c->marketGroup->name }}
-                                        </span>
+                                    @php $custGroups = $c->effective_market_groups; @endphp
+                                    @if($custGroups->isNotEmpty())
+                                        <div class="flex flex-wrap gap-1">
+                                            @foreach($custGroups as $cg)
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200">
+                                                    <iconify-icon icon="solar:users-group-two-rounded-bold" class="mr-1 text-xs"></iconify-icon>
+                                                    {{ $cg->name }}
+                                                </span>
+                                            @endforeach
+                                        </div>
                                     @else
                                         <span class="text-xs text-neutral-400 italic">Chưa phân nhóm</span>
                                     @endif
@@ -543,11 +548,14 @@
                             <input type="text" name="customer_code" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Tự sinh nếu để trống" value="{{ old('customer_code') }}">
                         </div>
                         <div>
-                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường</label>
-                            <select name="market_group_id" id="create_market_group_id" class="form-select rounded-xl text-sm py-2.5 px-3.5 w-full">
-                                <option value="">-- Chọn nhóm --</option>
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">Nhóm thị trường <span class="text-[11px] font-normal text-neutral-400">(chọn nhiều)</span></label>
+                            <input type="hidden" name="has_market_group_ids" value="1">
+                            <select name="market_group_ids[]" id="create_market_group_ids" multiple
+                                class="form-select rounded-xl text-sm py-2 px-3 w-full"
+                                placeholder="Chọn một hoặc nhiều nhóm...">
+                                @php $oldMgIds = array_map('intval', (array) old('market_group_ids', old('market_group_id') ? [old('market_group_id')] : [])); @endphp
                                 @foreach($marketGroups as $mg)
-                                    <option value="{{ $mg->id }}" {{ old('market_group_id') == $mg->id ? 'selected' : '' }}>
+                                    <option value="{{ $mg->id }}" {{ in_array((int)$mg->id, $oldMgIds, true) ? 'selected' : '' }}>
                                         {{ $mg->name }} ({{ $mg->code }})
                                     </option>
                                 @endforeach
@@ -1657,6 +1665,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const overviewId = urlParams.get('overview_id');
     if (overviewId) {
         window.location.href = `/customers/${overviewId}`;
+        const createMgEl = document.getElementById("create_market_group_ids");
+        if (createMgEl && !createMgEl.tomselect) {
+            new TomSelect(createMgEl, {
+                plugins: ["remove_button"],
+                maxOptions: null,
+                placeholder: "Chọn một hoặc nhiều nhóm...",
+                dropdownParent: "body"
+            });
+        }
     }
 });
 
@@ -1771,6 +1788,15 @@ document.addEventListener("DOMContentLoaded", function() {
             });
         }
 
+        const createMgEl = document.getElementById("create_market_group_ids");
+        if (createMgEl && !createMgEl.tomselect) {
+            new TomSelect(createMgEl, {
+                plugins: ["remove_button"],
+                maxOptions: null,
+                placeholder: "Chọn một hoặc nhiều nhóm...",
+                dropdownParent: "body"
+            });
+        }
     }
 });
 

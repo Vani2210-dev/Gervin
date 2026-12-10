@@ -45,27 +45,35 @@ class MarketGroupController extends Controller
         $marketGroups = $groupsQuery->get();
         $marketGroupIds = $marketGroups->pluck('id');
 
-        // 1. Tính tổng công nợ theo từng nhóm
-        $debtsByGroup = Customer::whereIn('market_group_id', $marketGroupIds)
-            ->groupBy('market_group_id')
-            ->selectRaw('market_group_id, sum(debt) as total_debt')
-            ->pluck('total_debt', 'market_group_id');
+        // 1. Tính tổng công nợ theo từng nhóm (qua bảng trung gian customer_market_group để hỗ trợ 1 KH nhiều nhóm)
+        $debtsByGroup = \Illuminate\Support\Facades\DB::table('customer_market_group')
+            ->join('customers', 'customer_market_group.customer_id', '=', 'customers.id')
+            ->whereIn('customer_market_group.market_group_id', $marketGroupIds)
+            ->groupBy('customer_market_group.market_group_id')
+            ->selectRaw('customer_market_group.market_group_id as mg_id, sum(customers.debt) as total_debt')
+            ->pluck('total_debt', 'mg_id');
 
         // 2. Tính số tiền thanh toán theo từng nhóm trong kỳ lọc
-        $paidByGroup = \App\Models\CustomerPayment::join('customers', 'customer_payments.customer_id', '=', 'customers.id')
-            ->whereIn('customers.market_group_id', $marketGroupIds)
+        $paidByGroup = \App\Models\CustomerPayment::join('customer_market_group', 'customer_payments.customer_id', '=', 'customer_market_group.customer_id')
+            ->whereIn('customer_market_group.market_group_id', $marketGroupIds)
             ->when($startDate && $endDate, function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('customer_payments.payment_date', [$startDate, $endDate]);
             })
-            ->groupBy('customers.market_group_id')
-            ->selectRaw('customers.market_group_id, sum(customer_payments.amount) as total_paid')
-            ->pluck('total_paid', 'customers.market_group_id');
+            ->groupBy('customer_market_group.market_group_id')
+            ->selectRaw('customer_market_group.market_group_id as mg_id, sum(customer_payments.amount) as total_paid')
+            ->pluck('total_paid', 'mg_id');
 
         // 3. Tính số lượt cập nhật theo từng nhóm trong kỳ lọc
         $updatesByGroup = \App\Models\CustomerHistory::leftJoin('customers', 'customer_histories.customer_id', '=', 'customers.id')
             ->where(function ($q) use ($marketGroupIds) {
                 $q->whereIn('customer_histories.market_group_id', $marketGroupIds)
-                  ->orWhereIn('customers.market_group_id', $marketGroupIds);
+                  ->orWhereIn('customers.market_group_id', $marketGroupIds)
+                  ->orWhereExists(function ($sub) use ($marketGroupIds) {
+                      $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                          ->from('customer_market_group')
+                          ->whereColumn('customer_market_group.customer_id', 'customers.id')
+                          ->whereIn('customer_market_group.market_group_id', $marketGroupIds);
+                  });
             })
             ->when($startDate && $endDate, function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('customer_histories.created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
@@ -81,16 +89,25 @@ class MarketGroupController extends Controller
             $group->period_updates_count = (int)($updatesByGroup[$group->id] ?? 0);
         }
 
-        // Tổng hợp toàn bộ các nhóm
-        $totalCustomers = $marketGroups->sum('customers_count');
-        $totalDebt = $marketGroups->sum('total_debt');
+        // Tổng hợp toàn bộ các nhóm (tránh đếm trùng KH thuộc nhiều nhóm)
+        $totalCustomers = \Illuminate\Support\Facades\DB::table('customer_market_group')
+            ->whereIn('market_group_id', $marketGroupIds)
+            ->distinct('customer_id')
+            ->count('customer_id');
+        $totalDebt = Customer::whereInMarketGroups($marketGroupIds)->sum('debt');
         $totalPaid = $marketGroups->sum('period_paid');
         $totalCustomerUpdates = $marketGroups->sum('period_updates_count');
         
         $updatedCustomersCount = \App\Models\CustomerHistory::leftJoin('customers', 'customer_histories.customer_id', '=', 'customers.id')
             ->where(function ($q) use ($marketGroupIds) {
                 $q->whereIn('customer_histories.market_group_id', $marketGroupIds)
-                  ->orWhereIn('customers.market_group_id', $marketGroupIds);
+                  ->orWhereIn('customers.market_group_id', $marketGroupIds)
+                  ->orWhereExists(function ($sub) use ($marketGroupIds) {
+                      $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                          ->from('customer_market_group')
+                          ->whereColumn('customer_market_group.customer_id', 'customers.id')
+                          ->whereIn('customer_market_group.market_group_id', $marketGroupIds);
+                  });
             })
             ->when($startDate && $endDate, function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('customer_histories.created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
@@ -218,6 +235,7 @@ class MarketGroupController extends Controller
 
         $query = $marketGroup->customers()
             ->with([
+                'marketGroups',
                 'customerPayments' => function ($pq) use ($startDate, $endDate) {
                     if ($startDate && $endDate) {
                         $pq->whereBetween('payment_date', [$startDate, $endDate]);
@@ -288,7 +306,7 @@ class MarketGroupController extends Controller
 
         $totalCustomers = $marketGroup->customers()->count();
         $totalDebt = $marketGroup->customers()->sum('debt');
-        $groupCustomerIds = $marketGroup->customers()->pluck('id');
+        $groupCustomerIds = $marketGroup->customers()->pluck('customers.id');
 
         $paidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $groupCustomerIds);
         if ($startDate && $endDate) {
@@ -315,7 +333,7 @@ class MarketGroupController extends Controller
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
-            $allCustomers = Customer::whereIn('market_group_id', $userMarketGroupIds)->orderBy('name')->get();
+            $allCustomers = Customer::whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
             $marketGroups = MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
         } else {
             $allCustomers = Customer::orderBy('name')->get();
@@ -369,10 +387,22 @@ class MarketGroupController extends Controller
 
     public function destroy(MarketGroup $marketGroup)
     {
-        // Gỡ nhóm khỏi các khách hàng thuộc nhóm này
-        Customer::where('market_group_id', $marketGroup->id)->update(['market_group_id' => null]);
-        
+        $affectedIds = $marketGroup->customers()->pluck('customers.id')->all();
+        $marketGroup->customers()->detach();
         $marketGroup->delete();
+
+        // Cập nhật lại market_group_id đại diện cho các KH từng đặt nhóm này làm chính
+        $affectedCustomers = Customer::where('market_group_id', $marketGroup->id)
+            ->orWhereIn('id', $affectedIds)
+            ->with('marketGroups')
+            ->get();
+        foreach ($affectedCustomers as $cust) {
+            if ((int) $cust->market_group_id === (int) $marketGroup->id) {
+                $nextId = $cust->marketGroups->first()?->id;
+                $cust->market_group_id = $nextId;
+                $cust->saveQuietly();
+            }
+        }
 
         return redirect()->route('market-groups.index')->with('success', 'Xóa nhóm thị trường thành công.');
     }
@@ -396,15 +426,22 @@ class MarketGroupController extends Controller
             'customer_ids.*' => 'exists:customers,id',
         ]);
 
-        Customer::whereIn('id', $request->customer_ids)->update(['market_group_id' => $marketGroup->id]);
+        // Thêm khách vào nhóm này mà KHÔNG xóa các nhóm khác mà khách đang thuộc về
+        $marketGroup->customers()->syncWithoutDetaching($request->customer_ids);
+        Customer::whereIn('id', $request->customer_ids)
+            ->whereNull('market_group_id')
+            ->update(['market_group_id' => $marketGroup->id]);
 
         return redirect()->back()->with('success', 'Đã thêm khách hàng vào nhóm ' . $marketGroup->name . ' thành công.');
     }
 
     public function removeCustomer(MarketGroup $marketGroup, Customer $customer)
     {
-        if ($customer->market_group_id == $marketGroup->id) {
-            $customer->update(['market_group_id' => null]);
+        $marketGroup->customers()->detach($customer->id);
+        if ((int) $customer->market_group_id === (int) $marketGroup->id) {
+            $nextGroupId = $customer->marketGroups()->value('market_groups.id');
+            $customer->market_group_id = $nextGroupId;
+            $customer->saveQuietly();
         }
 
         return redirect()->back()->with('success', 'Đã xóa khách hàng khỏi nhóm thị trường.');
