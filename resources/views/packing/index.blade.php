@@ -34,66 +34,84 @@
         }
     </style>
 
-    <div class="-mt-4 mb-6">
+    @php
+        $hasDateFilter = request()->filled('start_date')
+            || request()->filled('end_date')
+            || (request()->filled('date_preset') && request('date_preset') !== 'all');
+    @endphp
+
+    <div class="hidden sm:block -mt-4 mb-4">
         <p class="text-sm text-neutral-500 dark:text-neutral-400">Theo dõi các kiện đang đóng gói, tạo kiện mới và xem nhanh trạng thái hoàn tất.</p>
     </div>
 
-
-    <div class="packing-page__toolbar mb-6 flex w-full flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
+    <div class="packing-page__toolbar mb-4 sm:mb-6 flex w-full flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5 sm:gap-4">
         {{-- Thanh tìm kiếm & Bộ lọc ngày tháng --}}
-        <div class="flex flex-wrap items-center gap-3 w-full xl:w-auto">
-            <form method="GET" action="{{ route('processes.packing') }}" class="flex items-center gap-2 flex-wrap">
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3 w-full xl:w-auto">
+            <form method="GET" action="{{ route('processes.packing') }}" class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 @foreach(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'draft_per_page', 'completed_per_page'] as $keepParam)
                     @if(request()->filled($keepParam))
                         <input type="hidden" name="{{ $keepParam }}" value="{{ request($keepParam) }}">
                     @endif
                 @endforeach
-                <div class="relative">
+                <div class="relative flex-1 sm:flex-initial min-w-0">
                     <iconify-icon icon="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-sm"></iconify-icon>
                     <input type="text" name="search" value="{{ $search }}"
-                        class="form-control border-neutral-200 rounded-xl pl-8 pr-3 py-2 text-xs w-64 sm:w-72"
+                        class="form-control border-neutral-200 rounded-xl pl-8 pr-3 py-2 text-xs w-full sm:w-72"
                         placeholder="Tìm tên kiện, mã đơn, người đóng gói...">
                 </div>
-                <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white text-xs px-3.5 py-2 rounded-xl font-semibold">
-                    Tìm kiếm
+                <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white text-xs px-3 sm:px-3.5 py-2 rounded-xl font-semibold shrink-0 whitespace-nowrap">
+                    <span class="sm:hidden">Tìm</span>
+                    <span class="hidden sm:inline">Tìm kiếm</span>
+                </button>
+                <button type="button"
+                    onclick="document.getElementById('packingDateFilterWrap').classList.toggle('hidden')"
+                    class="sm:hidden btn {{ $hasDateFilter ? 'bg-primary-50 text-primary-700 border-primary-300' : 'bg-white text-neutral-700 border-neutral-200' }} border text-xs px-2.5 py-2 rounded-xl flex items-center gap-1 font-semibold shrink-0 whitespace-nowrap"
+                    title="Lọc theo ngày">
+                    <iconify-icon icon="lucide:calendar" class="text-sm"></iconify-icon>
+                    @if($hasDateFilter)
+                        <span class="w-1.5 h-1.5 rounded-full bg-primary-600"></span>
+                    @endif
                 </button>
                 @if($isFiltered)
-                    <a href="{{ route('processes.packing') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-1 font-semibold">
+                    <a href="{{ route('processes.packing') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-2.5 sm:px-3 py-2 rounded-xl flex items-center gap-1 font-semibold shrink-0 whitespace-nowrap" title="Xóa lọc">
                         <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
-                        <span>Xóa lọc</span>
+                        <span class="hidden sm:inline">Xóa lọc</span>
                     </a>
                 @endif
             </form>
 
-            <x-date-filter :action="route('processes.packing')" />
+            <div id="packingDateFilterWrap" class="{{ $hasDateFilter ? 'block' : 'hidden' }} sm:block w-full sm:w-auto overflow-x-auto">
+                <x-date-filter :action="route('processes.packing')" />
+            </div>
         </div>
 
-        <div class="packing-page__toolbar-actions flex w-auto flex-wrap items-center justify-end gap-3 shrink-0">
+        <div class="packing-page__toolbar-actions flex w-full xl:w-auto items-center justify-between sm:justify-end gap-2 sm:gap-3 shrink-0">
             <button type="button"
                 onclick="ZebraPacking.openSettingsModal()"
-                class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 font-semibold shadow-sm transition-colors"
+                class="btn bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 font-semibold shadow-sm transition-colors shrink-0"
                 title="Cài đặt & kiểm tra máy in Zebra ZT411">
-                <iconify-icon icon="lucide:printer" class="text-lg text-emerald-600"></iconify-icon>
-                <span class="text-sm font-semibold">Máy in Zebra</span>
-                <span id="packingPrinterStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block shadow-sm"></span>
+                <iconify-icon icon="lucide:printer" class="text-base sm:text-lg text-emerald-600"></iconify-icon>
+                <span class="text-xs sm:text-sm font-semibold sm:hidden">Zebra</span>
+                <span class="text-sm font-semibold hidden sm:inline">Máy in Zebra</span>
+                <span id="packingPrinterStatusDot" class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-400 inline-block shadow-sm"></span>
             </button>
-            <div class="packing-page__current-user bg-white border border-neutral-200 rounded-lg shadow-sm px-4 py-2.5 flex items-center gap-2.5">
+            <div class="packing-page__current-user hidden sm:flex bg-white border border-neutral-200 rounded-lg shadow-sm px-4 py-2.5 items-center gap-2.5">
                 <iconify-icon icon="lucide:user" class="packing-page__current-user-icon text-lg text-secondary-light"></iconify-icon>
                 <span class="packing-page__current-user-name font-semibold text-neutral-900">{{ $currentUser?->name ?? 'Người đóng gói' }}</span>
             </div>
             @can('add packing')
                 <button type="button"
                     onclick="openScanOrderModal()"
-                    class="btn bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 font-semibold shadow-sm transition-colors"
+                    class="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex-1 sm:flex-initial flex items-center justify-center gap-1.5 sm:gap-2 font-semibold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap"
                     title="Quét nhanh linh kiện để tự động gom cùng đơn hàng vào 1 kiện">
-                    <iconify-icon icon="lucide:qr-code" class="text-xl"></iconify-icon>
+                    <iconify-icon icon="lucide:qr-code" class="text-base sm:text-xl"></iconify-icon>
                     <span>Quét đơn</span>
                 </button>
-                <form method="POST" action="{{ route('processes.packing.store') }}" class="inline-block m-0">
+                <form method="POST" action="{{ route('processes.packing.store') }}" class="flex-1 sm:flex-initial inline-flex m-0">
                     @csrf
                     <button type="submit"
-                        class="packing-page__create-package-button btn bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 font-semibold shadow-sm">
-                        <iconify-icon icon="lucide:plus" class="packing-page__create-package-icon text-xl"></iconify-icon>
+                        class="packing-page__create-package-button btn bg-primary-600 hover:bg-primary-700 text-white w-full sm:w-auto px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 font-semibold text-xs sm:text-sm shadow-sm whitespace-nowrap">
+                        <iconify-icon icon="lucide:plus" class="packing-page__create-package-icon text-base sm:text-xl"></iconify-icon>
                         <span class="packing-page__create-package-label">Tạo kiện mới</span>
                     </button>
                 </form>
@@ -115,10 +133,10 @@
 
     <div class="packing-page__sections space-y-6">
         <div class="packing-page__draft-card card border-0 overflow-hidden shadow-sm">
-            <div class="packing-page__draft-card-header card-header bg-white border-b border-neutral-200 px-6 py-4 flex items-center justify-between gap-3">
+            <div class="packing-page__draft-card-header card-header bg-white border-b border-neutral-200 px-3.5 py-2.5 sm:px-6 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
                 <div class="packing-page__draft-title-group flex items-center gap-2">
-                    <span class="packing-page__draft-status-dot w-4 h-4 rounded-full bg-warning-400 border-4 border-warning-100"></span>
-                    <h6 class="packing-page__draft-title text-lg font-bold mb-0 text-neutral-900">Đang đóng gói ({{ $draftPackages->total() }})</h6>
+                    <span class="packing-page__draft-status-dot w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-warning-400 border-4 border-warning-100"></span>
+                    <h6 class="packing-page__draft-title text-sm sm:text-lg font-bold mb-0 text-neutral-900">Đang đóng gói ({{ $draftPackages->total() }})</h6>
                 </div>
                 <!-- Chọn số lượng hiển thị cho bảng đang đóng gói -->
                 <div class="flex items-center gap-3">
@@ -246,10 +264,10 @@
         </div>
 
         <div class="packing-page__completed-card card border-0 overflow-hidden shadow-sm">
-            <div class="packing-page__completed-card-header card-header bg-white border-b border-neutral-200 px-6 py-4 flex items-center justify-between gap-3">
+            <div class="packing-page__completed-card-header card-header bg-white border-b border-neutral-200 px-3.5 py-2.5 sm:px-6 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
                 <div class="packing-page__completed-title-group flex items-center gap-2">
-                    <span class="packing-page__completed-status-dot w-4 h-4 rounded-full bg-success-500"></span>
-                    <h6 class="packing-page__completed-title text-lg font-bold mb-0 text-neutral-900">Đã hoàn tất ({{ $completedPackages->total() }})</h6>
+                    <span class="packing-page__completed-status-dot w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-success-500"></span>
+                    <h6 class="packing-page__completed-title text-sm sm:text-lg font-bold mb-0 text-neutral-900">Đã hoàn tất ({{ $completedPackages->total() }})</h6>
                 </div>
                 <!-- Chọn số lượng hiển thị cho bảng đã hoàn tất -->
                 <div class="flex items-center gap-3">

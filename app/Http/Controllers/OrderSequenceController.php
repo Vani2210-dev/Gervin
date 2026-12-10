@@ -40,10 +40,11 @@ class OrderSequenceController extends Controller
             $withRelations[] = 'customer.users:id';
         }
 
-        // Lấy các đơn hàng hợp lệ (loại trừ đơn nháp và đơn hủy)
+        // Lấy các đơn hàng hợp lệ (loại trừ đơn nháp, đơn hủy và đơn nhập kho)
         $query = Order::with($withRelations)
             ->select(['id', 'order_code', 'type', 'order_date', 'delivery_days', 'deadline', 'customer_id', 'customer_name', 'status', 'created_at'])
             ->whereNotIn('status', ['draft', 'cancelled'])
+            ->whereNotNhapKho()
             ->whereHas('supplies');
 
         if (!$canViewAll) {
@@ -61,6 +62,9 @@ class OrderSequenceController extends Controller
             $query->where(function ($q) use ($kw) {
                 $q->where('customer_name', 'like', "%{$kw}%")
                     ->orWhere('order_code', 'like', "%{$kw}%")
+                    ->orWhereHas('customer', function ($cq) use ($kw) {
+                        $cq->where('name', 'like', "%{$kw}%");
+                    })
                     ->orWhereHas('supplies', function ($sq) use ($kw) {
                         $sq->where('order_supply_code', 'like', "%{$kw}%")
                            ->orWhere('supply_name', 'like', "%{$kw}%");
@@ -232,9 +236,25 @@ class OrderSequenceController extends Controller
                         if (!is_array($log)) {
                             continue;
                         }
-                        $action = mb_strtolower((string) ($log['action'] ?? ''));
-                        if ($action === 'hoàn thành qc' || $action === 'hoàn thành làm đẹp') {
-                            $completedTime = $log['time'] ?? null;
+                        $action = trim(mb_strtolower((string) ($log['action'] ?? '')));
+                        if (
+                            $action === 'hoàn thành làm đẹp'
+                            || $action === 'hoàn thành qc'
+                            || str_contains($action, 'hoàn thành làm đẹp')
+                            || str_contains($action, 'đã xong làm đẹp')
+                            || str_contains($action, 'xác nhận làm đẹp')
+                            || str_contains($action, 'đóng gói')
+                            || str_contains($action, 'giao hàng')
+                            || str_contains($action, 'đã nhận')
+                            || str_contains($action, 'hoàn thành giao')
+                        ) {
+                            $completedTime = $log['time'] ?? ($completedTime ?: now()->toDateTimeString());
+                        } elseif (
+                            $action === 'quay lại làm đẹp'
+                            || $action === 'quay lại qc'
+                            || str_contains($action, 'lỗi')
+                        ) {
+                            $completedTime = null;
                         }
                         if (
                             str_contains($action, 'ép') ||
@@ -247,10 +267,12 @@ class OrderSequenceController extends Controller
                         }
                     }
 
-                    if (!empty($completedTime) && is_string($completedTime) && ($ts = strtotime($completedTime)) !== false) {
+                    if ($completedTime !== null) {
                         $supplyCodeProgress[$sType][$sid]['completed_total']++;
-                        $cDate = date('Y-m-d', $ts);
-                        $supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] = ($supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] ?? 0) + 1;
+                        if (is_string($completedTime) && ($ts = strtotime($completedTime)) !== false) {
+                            $cDate = date('Y-m-d', $ts);
+                            $supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] = ($supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] ?? 0) + 1;
+                        }
                     } elseif ($hasStarted) {
                         $supplyCodeProgress[$sType][$sid]['in_prod']++;
                     }
@@ -350,6 +372,7 @@ class OrderSequenceController extends Controller
                 $orderSupplyRows[] = [
                     'order' => $order,
                     'supply' => $supply,
+                    'customer_display' => $this->formatProjectCustomerLabel($order),
                     'totalCount' => $totalCount,
                     'cncCount' => $cncCount,
                     'day1Count' => $day1Count,
@@ -374,6 +397,7 @@ class OrderSequenceController extends Controller
             $searchLower = !empty($search) ? mb_strtolower(trim($search)) : '';
             $orderMatchSearch = $searchLower === ''
                 || mb_stripos($order->customer_name ?? '', $searchLower) !== false
+                || mb_stripos($order->customer?->name ?? '', $searchLower) !== false
                 || mb_stripos($order->order_code ?? '', $searchLower) !== false;
 
             foreach ($orderSupplyRows as $row) {
@@ -597,7 +621,7 @@ class OrderSequenceController extends Controller
                 $supply = $itemData['supply'];
 
                 $sheet->setCellValue('A' . $row, $stt++);
-                $sheet->setCellValueExplicit('B' . $row, (string) ($order->customer_name ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('B' . $row, (string) ($itemData['customer_display'] ?? $this->formatProjectCustomerLabel($order)), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 $sheet->setCellValueExplicit('C' . $row, (string) ($order->order_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 $sheet->setCellValueExplicit('D' . $row, (string) ($supply->order_supply_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 $sheet->setCellValue('E' . $row, $itemData['totalCount']);
@@ -680,5 +704,20 @@ class OrderSequenceController extends Controller
         header('Content-Disposition: attachment; filename="' . $fileName . '"');
         $writer->save('php://output');
         exit;
+    }
+
+    private function formatProjectCustomerLabel(Order $order): string
+    {
+        $projectName = trim((string) ($order->customer_name ?? ''));
+        $customerName = trim((string) ($order->customer?->name ?? ''));
+
+        if ($projectName !== '' && $customerName !== '') {
+            if (mb_strtolower($projectName) === mb_strtolower($customerName)) {
+                return $projectName;
+            }
+            return $projectName . ' (' . $customerName . ')';
+        }
+
+        return $projectName !== '' ? $projectName : ($customerName !== '' ? $customerName : '—');
     }
 }

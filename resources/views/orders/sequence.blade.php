@@ -136,27 +136,11 @@
 
             {{-- Bộ lọc ngày tháng chung --}}
             <x-date-filter :action="route('orders.sequence')" :preset="$datePreset ?? 'this_month'" :startDate="$startDate ?? null" :endDate="$endDate ?? null" />
-
-            {{-- Quick Filter Pills --}}
-            <div class="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
-                <a href="{{ route('orders.sequence', request()->except(['completion_status', 'page'])) }}" 
-                    class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ empty($completionStatus) ? 'bg-white text-primary-600 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
-                    Tất cả
-                </a>
-                <a href="{{ route('orders.sequence', array_merge(request()->except(['page']), ['completion_status' => 'uncompleted'])) }}" 
-                    class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ $completionStatus === 'uncompleted' ? 'bg-white text-warning-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
-                    Đang làm
-                </a>
-                <a href="{{ route('orders.sequence', array_merge(request()->except(['page']), ['completion_status' => 'completed'])) }}" 
-                    class="px-3 py-1 rounded-lg text-xs font-semibold transition {{ $completionStatus === 'completed' ? 'bg-white text-success-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900' }}">
-                    Đã xong
-                </a>
-            </div>
         </div>
 
         {{-- Bên phải: Nút xuất Excel & Xóa lọc --}}
         <div class="flex items-center gap-2">
-            @if(!empty($completionStatus) || !empty($date) || !empty($search) || ($datePreset ?? '') !== 'this_month')
+            @if(!empty($date) || !empty($search) || ($datePreset ?? '') !== 'this_month')
             <a href="{{ route('orders.sequence') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-2 font-semibold transition" title="Xóa toàn bộ bộ lọc">
                 <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
                 Xóa lọc
@@ -190,7 +174,7 @@
     {{-- Table Dữ Liệu --}}
     <div class="p-1">
         <div class="overflow-x-auto scroll-sm">
-            <table class="table bordered-table sm-table mb-0 w-full min-w-full" id="sequenceTable">
+            <table class="table bordered-table sm-table mb-0 w-full min-w-full no-mobile-cards" id="sequenceTable" data-no-mobile-cards>
                 <thead>
                     <tr class="bg-neutral-50/90 text-neutral-700 border-b border-neutral-200 whitespace-nowrap">
                         <th class="w-12 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">STT</th>
@@ -266,36 +250,39 @@
                                 </td>
 
                                 {{-- Khách hàng --}}
+                                @php
+                                    $custDisplayText = $item['customer_display'] ?? ($order->customer_name ?: ($order->customer?->name ?: '—'));
+                                @endphp
                                 <td class="py-2 px-4 text-xs font-semibold text-neutral-800 whitespace-nowrap">
                                     <div class="flex items-center gap-2">
                                         <div class="w-6 h-6 rounded-full bg-neutral-100 text-neutral-600 flex items-center justify-center text-xs font-bold uppercase shrink-0">
-                                            {{ mb_substr($order->customer_name ?? 'K', 0, 1) }}
+                                            {{ mb_substr($custDisplayText, 0, 1) }}
                                         </div>
-                                        <span>{{ $order->customer_name }}</span>
+                                        <span>{{ $custDisplayText }}</span>
                                     </div>
                                 </td>
 
                                 {{-- Mã đơn --}}
                                 <td class="text-center py-2 px-3 whitespace-nowrap">
-                                    <div class="flex flex-col items-center gap-1">
+                                    @php
+                                        $typeBadgeClass = match($order->type) {
+                                            'glass' => 'bg-cyan-50 text-cyan-700 border border-cyan-200',
+                                            'min_late' => 'bg-amber-50 text-amber-700 border border-amber-200',
+                                            'lic' => 'bg-purple-50 text-purple-700 border border-purple-200',
+                                            default => 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+                                        };
+                                        $typeLabel = match($order->type) {
+                                            'glass' => 'Kính',
+                                            'min_late' => 'Min-Late',
+                                            'lic' => 'Gia công lic',
+                                            default => 'Acrylic',
+                                        };
+                                    @endphp
+                                    <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                                         <a href="{{ route('orders.show', $order->id) }}" class="text-xs font-bold text-primary-600 hover:underline">
                                             {{ $order->order_code }}
                                         </a>
-                                        @php
-                                            $typeBadgeClass = match($order->type) {
-                                                'glass' => 'bg-cyan-50 text-cyan-700 border border-cyan-200',
-                                                'min_late' => 'bg-amber-50 text-amber-700 border border-amber-200',
-                                                'lic' => 'bg-purple-50 text-purple-700 border border-purple-200',
-                                                default => 'bg-indigo-50 text-indigo-700 border border-indigo-200',
-                                            };
-                                            $typeLabel = match($order->type) {
-                                                'glass' => 'Kính',
-                                                'min_late' => 'Min-Late',
-                                                'lic' => 'Gia công lic',
-                                                default => 'Acrylic',
-                                            };
-                                        @endphp
-                                        <span class="px-2 py-1 rounded text-[10px] font-bold {{ $typeBadgeClass }}">
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $typeBadgeClass }}">
                                             {{ $typeLabel }}
                                         </span>
                                     </div>
@@ -303,24 +290,20 @@
 
                                 {{-- Mã màu / Vật tư --}}
                                 <td class="py-2 px-4 text-xs whitespace-nowrap">
-                                    <div class="flex flex-col gap-1">
-                                        <div class="flex items-center gap-2">
-                                            <span class="font-mono font-semibold text-neutral-800 bg-neutral-100 px-2 py-1 rounded-md border border-neutral-200 inline-block w-fit">
-                                                {{ $supply->order_supply_code ?? '—' }}
-                                            </span>
-                                            @if(($supply->inventory_action ?? '') === 'subtract')
-                                                <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-1 rounded border border-rose-200" title="Trừ kho khi ép">Trừ kho</span>
-                                            @elseif(($supply->inventory_action ?? '') === 'add')
-                                                @php
-                                                    $isNK = str_contains(mb_strtolower($order->customer_name ?? ''), 'nhập kho') || str_contains(mb_strtolower($order->customer_name ?? ''), 'nhap kho');
-                                                @endphp
-                                                @if($isNK)
-                                                    <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200" title="Thêm kho khi ép">Thêm kho</span>
-                                                @endif
+                                    <div class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                        <span class="font-mono font-semibold text-neutral-800 bg-neutral-100 px-2 py-0.5 rounded-md border border-neutral-200 inline-block w-fit"
+                                            title="{{ $supply->supply_name ?? '' }}">
+                                            {{ $supply->order_supply_code ?? '—' }}
+                                        </span>
+                                        @if(($supply->inventory_action ?? '') === 'subtract')
+                                            <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200" title="Trừ kho khi ép">Trừ kho</span>
+                                        @elseif(($supply->inventory_action ?? '') === 'add')
+                                            @php
+                                                $isNK = str_contains(mb_strtolower($order->customer_name ?? ''), 'nhập kho') || str_contains(mb_strtolower($order->customer_name ?? ''), 'nhap kho');
+                                            @endphp
+                                            @if($isNK)
+                                                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" title="Thêm kho khi ép">Thêm kho</span>
                                             @endif
-                                        </div>
-                                        @if(!empty($supply->supply_name))
-                                            <span class="text-neutral-500 text-xs block truncate max-w-xs">{{ $supply->supply_name }}</span>
                                         @endif
                                     </div>
                                 </td>
