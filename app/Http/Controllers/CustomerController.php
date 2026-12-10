@@ -1148,8 +1148,8 @@ class CustomerController extends Controller
             $totalDebtSum           += $debt;
 
             $sheet->setCellValue('A' . $row, $i + 1);
-            $sheet->setCellValue('B' . $row, $c->customer_code ?: '—');
-            $sheet->setCellValue('C' . $row, $c->name);
+            $sheet->setCellValueExplicit('B' . $row, (string) ($c->customer_code ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C' . $row, (string) $c->name, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('D' . $row, $c->is_retail ? 'Khách lẻ' : 'Đại lý');
             $sheet->setCellValueExplicit('E' . $row, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $row, $fullAddress ?: '—');
@@ -1322,8 +1322,8 @@ class CustomerController extends Controller
             $totalDebt   += $debt;
 
             $sheet->setCellValue('A' . $row, $i + 1);
-            $sheet->setCellValue('B' . $row, $o->order_code ?: '—');
-            $sheet->setCellValue('C' . $row, $o->customer_name ?: '—');
+            $sheet->setCellValueExplicit('B' . $row, (string) ($o->order_code ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C' . $row, (string) ($o->customer_name ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('D' . $row, $o->order_date ? \Carbon\Carbon::parse($o->order_date)->format('d/m/Y') : '—');
             $sheet->setCellValue('E' . $row, $sheets > 0 ? $sheets : 0);
             $sheet->setCellValue('F' . $row, $meters > 0 ? $meters : 0);
@@ -1430,7 +1430,7 @@ class CustomerController extends Controller
             $sheet->setCellValue('B' . $row, $p->payment_date ? \Carbon\Carbon::parse($p->payment_date)->format('d/m/Y') : '—');
             $sheet->setCellValue('C' . $row, $amount);
             $sheet->setCellValue('D' . $row, \App\Models\CustomerPayment::methodLabel($p->payment_method));
-            $sheet->setCellValue('E' . $row, $p->order ? $p->order->order_code : 'Thanh toán chung');
+            $sheet->setCellValueExplicit('E' . $row, (string) ($p->order ? $p->order->order_code : 'Thanh toán chung'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $row, $p->note ?: '—');
             $sheet->setCellValue('G' . $row, $p->creator->name ?? 'Hệ thống');
 

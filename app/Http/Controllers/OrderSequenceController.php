@@ -597,9 +597,9 @@ class OrderSequenceController extends Controller
                 $supply = $itemData['supply'];
 
                 $sheet->setCellValue('A' . $row, $stt++);
-                $sheet->setCellValue('B' . $row, $order->customer_name);
-                $sheet->setCellValue('C' . $row, $order->order_code);
-                $sheet->setCellValue('D' . $row, $supply->order_supply_code);
+                $sheet->setCellValueExplicit('B' . $row, (string) ($order->customer_name ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('C' . $row, (string) ($order->order_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('D' . $row, (string) ($supply->order_supply_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 $sheet->setCellValue('E' . $row, $itemData['totalCount']);
                 $sheet->setCellValue('F' . $row, $itemData['cncCount'] ?: null);
                 $sheet->setCellValue('G' . $row, $itemData['day1Count']);

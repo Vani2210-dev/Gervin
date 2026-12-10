@@ -780,8 +780,8 @@ class RevenueReportController extends Controller
         foreach ($activeCustomers as $item) {
             $cust = $item['customer'];
             $sheet->setCellValue("A{$rowIdx}", $stt++);
-            $sheet->setCellValue("B{$rowIdx}", $cust->customer_code ?? '—');
-            $sheet->setCellValue("C{$rowIdx}", $cust->name);
+            $sheet->setCellValueExplicit("B{$rowIdx}", (string) ($cust->customer_code ?? '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$rowIdx}", (string) $cust->name, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue("D{$rowIdx}", $item['start_month_debt'] > 0 ? $item['start_month_debt'] : '-');
             $sheet->setCellValue("E{$rowIdx}", $item['policy_debt'] > 0 ? $item['policy_debt'] : '-');
 
@@ -1984,9 +1984,9 @@ class RevenueReportController extends Controller
         foreach ($report['lic_main_rows'] as $i => $row) {
             $r = 7 + $i;
             $sheet->setCellValue("A{$r}", $row['order_date']);
-            $sheet->setCellValue("B{$r}", $row['customer_code']);
-            $sheet->setCellValue("C{$r}", $row['customer_name']);
-            $sheet->setCellValue("D{$r}", $row['order_code']);
+            $sheet->setCellValueExplicit("B{$r}", (string) ($row['customer_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$r}", (string) ($row['customer_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("D{$r}", (string) ($row['order_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             if ($row['lic_main'] > 0) $sheet->setCellValue("E{$r}", $row['lic_main']);
             if ($row['lic_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("F{$r}", $row['sheets']);
             if ($row['lic_main'] > 0 && $row['area'] > 0) $sheet->setCellValue("G{$r}", $row['area']);
@@ -2001,9 +2001,9 @@ class RevenueReportController extends Controller
         foreach ($report['lic_bs_rows'] as $i => $row) {
             $r = 7 + $i;
             $sheet->setCellValue("O{$r}", $row['order_date']);
-            $sheet->setCellValue("P{$r}", $row['customer_code']);
-            $sheet->setCellValue("Q{$r}", $row['customer_name']);
-            $sheet->setCellValue("R{$r}", $row['order_code']);
+            $sheet->setCellValueExplicit("P{$r}", (string) ($row['customer_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("Q{$r}", (string) ($row['customer_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("R{$r}", (string) ($row['order_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             if ($row['lic_main'] > 0) $sheet->setCellValue("S{$r}", $row['lic_main']);
             if ($row['lic_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("T{$r}", $row['sheets']);
             if ($row['lic_main'] > 0 && $row['area'] > 0) $sheet->setCellValue("U{$r}", $row['area']);
@@ -2018,9 +2018,9 @@ class RevenueReportController extends Controller
         foreach ($report['glass_main_rows'] as $i => $row) {
             $r = 7 + $i;
             $sheet->setCellValue("AC{$r}", $row['order_date']);
-            $sheet->setCellValue("AD{$r}", $row['customer_code']);
-            $sheet->setCellValue("AE{$r}", $row['customer_name']);
-            $sheet->setCellValue("AF{$r}", $row['order_code']);
+            $sheet->setCellValueExplicit("AD{$r}", (string) ($row['customer_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("AE{$r}", (string) ($row['customer_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("AF{$r}", (string) ($row['order_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             if ($row['glass_main'] > 0) $sheet->setCellValue("AG{$r}", $row['glass_main']);
             if ($row['glass_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("AH{$r}", $row['sheets']);
             if ($row['glass_may_house'] > 0) $sheet->setCellValue("AI{$r}", $row['glass_may_house']);
@@ -2029,9 +2029,9 @@ class RevenueReportController extends Controller
         foreach ($report['glass_bs_rows'] as $i => $row) {
             $r = 7 + $i;
             $sheet->setCellValue("AK{$r}", $row['order_date']);
-            $sheet->setCellValue("AL{$r}", $row['customer_code']);
-            $sheet->setCellValue("AM{$r}", $row['customer_name']);
-            $sheet->setCellValue("AN{$r}", $row['order_code']);
+            $sheet->setCellValueExplicit("AL{$r}", (string) ($row['customer_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("AM{$r}", (string) ($row['customer_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("AN{$r}", (string) ($row['order_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             if ($row['glass_main'] > 0) $sheet->setCellValue("AO{$r}", $row['glass_main']);
             if ($row['glass_main'] > 0 && $row['sheets'] > 0) $sheet->setCellValue("AP{$r}", $row['sheets']);
             if ($row['glass_may_house'] > 0) $sheet->setCellValue("AQ{$r}", $row['glass_may_house']);

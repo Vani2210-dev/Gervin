@@ -635,10 +635,10 @@ class OrderController extends Controller
                 ? 'Sửa tấm'
                 : ($typeLabels[$o->type] ?? ($o->type ?: '—'));
             $sheet->setCellValue('A' . $row, $i + 1);
-            $sheet->setCellValue('B' . $row, $o->order_code ?: '—');
+            $sheet->setCellValueExplicit('B' . $row, (string) ($o->order_code ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('C' . $row, $typeLabel);
-            $sheet->setCellValue('D' . $row, $isNK ? 'Nhập kho Gervin' : ($o->customer ? $o->customer->name : '—'));
-            $sheet->setCellValue('E' . $row, $o->customer_name ?: '—');
+            $sheet->setCellValueExplicit('D' . $row, (string) ($isNK ? 'Nhập kho Gervin' : ($o->customer ? $o->customer->name : '—')), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E' . $row, (string) ($o->customer_name ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $rowPhone = $o->phone ?: ($o->customer ? $o->customer->phone : '');
             $sheet->setCellValueExplicit('F' . $row, (string) ($rowPhone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('G' . $row, $o->order_date ? \Carbon\Carbon::parse($o->order_date)->format('d/m/Y H:i') : '—');
@@ -671,7 +671,9 @@ class OrderController extends Controller
             $sheet->getStyle("L5:L{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
-        // Number formats
+        // Text & Number formats
+        $sheet->getStyle("B5:B{$lastRow}")->getNumberFormat()->setFormatCode('@');
+        $sheet->getStyle("F5:F{$lastRow}")->getNumberFormat()->setFormatCode('@');
         $sheet->getStyle("I5:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.##');
         $sheet->getStyle("J5:J{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle("K5:K{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
