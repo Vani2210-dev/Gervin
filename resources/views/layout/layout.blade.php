@@ -32,13 +32,8 @@
             })();
         </script>
         <div class="dashboard-main-body">
-            
-            <!-- ..::  breadcrumb  start ::.. -->
-            <x-breadcrumb title='{{ isset($title) ? $title : "" }}' subTitle='{{ isset($subTitle) ? $subTitle : "" }}' />
-            <!-- ..::  header area end ::.. -->
-
+            <style>.dashboard-main-body > .-mt-4:first-child { margin-top: 0 !important; }</style>
             @yield('content')
-        
         </div>
 
     </main>
