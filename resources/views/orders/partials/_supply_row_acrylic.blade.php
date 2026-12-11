@@ -9,10 +9,7 @@
             <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 uppercase">Lic</span>
             <select name="supplies[{{ $supplyIndex }}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
                 <option value="">-- Mã vật tư --</option>
-                @foreach($woodBoardPrices as $price)
-                    <option value="{{ $price->code }}" {{ (isset($supply->order_supply_code) && $supply->order_supply_code == $price->code) ? 'selected' : '' }}>{{ $price->code }}</option>
-                @endforeach
-                @if(isset($supply->order_supply_code) && $supply->order_supply_code !== '' && !$woodBoardPrices->contains('code', $supply->order_supply_code))
+                @if(!empty($supply->order_supply_code))
                     <option value="{{ $supply->order_supply_code }}" selected>{{ $supply->order_supply_code }}</option>
                 @endif
             </select>

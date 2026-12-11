@@ -638,9 +638,9 @@
 <script>
 window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
 window.isIndependentRework = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework' && empty($acrylicOrder->parent_id));
-window.woodBoardPricesData = window.woodBoardPricesData || @json($woodBoardPrices);
+window.woodBoardPricesData = window.woodBoardPricesData || [];
 var woodBoardPricesData = window.woodBoardPricesData;
-window.minLatePricesData = window.minLatePricesData || @json($minLatePrices ?? []);
+window.minLatePricesData = window.minLatePricesData || [];
 
 function updateOldSize(element) {
     const row = element.closest('.order-item-row');
@@ -750,7 +750,6 @@ function addOrderSupply() {
                 <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 uppercase">Lic</span>
                 <select name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
                     <option value="">-- Mã vật tư --</option>
-                    ${woodBoardPricesData.map(p => `<option value="${p.code}">${p.code}</option>`).join('')}
                 </select>
                 <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Acrylic, Melamine...)">
                 <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">
@@ -852,10 +851,14 @@ function addOrderSupply() {
     const selectEl = newSupply.querySelector('.tom-select-supply-code');
     if (selectEl && typeof TomSelect !== 'undefined' && !selectEl.tomselect) {
         const ts = new TomSelect(selectEl, {
+            options: window._supplyCodeTsOptions || (woodBoardPricesData || []).map(p => ({ value: p.code, text: p.code })),
+            valueField: 'value',
+            labelField: 'text',
+            searchField: ['value', 'text'],
             create: true,
             placeholder: '-- Mã vật tư --',
             allowEmptyOption: true,
-            maxOptions: null
+            maxOptions: 60
         });
         ts.on('change', function(value) {
             handleSupplyCodeChange(selectEl, value);
@@ -1857,14 +1860,24 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     if (typeof TomSelect !== 'undefined') {
+        const supplyTsOpts = window._supplyCodeTsOptions || (woodBoardPricesData || []).map(p => ({ value: p.code, text: p.code }));
         document.querySelectorAll('.order-supply-row[data-supply-type="acrylic"] .tom-select-supply-code').forEach(function(element) {
             if (element.tomselect) return;
+            const preVal = element.value || '';
             const ts = new TomSelect(element, {
+                options: supplyTsOpts,
+                valueField: 'value',
+                labelField: 'text',
+                searchField: ['value', 'text'],
                 create: true,
                 placeholder: '-- Mã vật tư --',
                 allowEmptyOption: true,
-                maxOptions: null
+                maxOptions: 60
             });
+            if (preVal && !ts.options[preVal]) {
+                ts.addOption({ value: preVal, text: preVal });
+                ts.setValue(preVal, true);
+            }
             ts.on('change', function(value) {
                 handleSupplyCodeChange(element, value);
                 updateAcrylicRowIndexes();

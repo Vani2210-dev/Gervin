@@ -47,7 +47,7 @@
         return true;
     };
 </script>
-<link rel="stylesheet" href="{{ asset('assets/css/order-form.css') }}?v={{ time() }}">
+<link rel="stylesheet" href="{{ asset('assets/css/order-form.css') }}?v={{ file_exists(public_path('assets/css/order-form.css')) ? filemtime(public_path('assets/css/order-form.css')) : '1' }}">
 <div class="card p-0 rounded-xl border-0">
     <div class="card-header border-b border-neutral-200 bg-white py-4 px-6 flex justify-between items-center">
         <h5 class="font-semibold text-base m-0">{{ $title ?? 'Tạo đơn hàng' }}</h5>
@@ -155,12 +155,29 @@
                                 </div>
                                 @php
                                     $currentUser = auth()->user();
+                                    $custCols = [
+                                        'customers.id',
+                                        'customers.customer_code',
+                                        'customers.name',
+                                        'customers.phone',
+                                        'customers.address',
+                                        'customers.policy',
+                                        'customers.market_group_id',
+                                        'customers.default_discount_percent',
+                                    ];
                                     if ($currentUser && !$currentUser->canViewAllMarketGroups()) {
                                         $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
-                                        $allowedCustomers = \App\Models\Customer::with(['marketGroup', 'marketGroups'])->whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
+                                        $allowedCustomers = \App\Models\Customer::select($custCols)
+                                            ->with(['marketGroup:id,name', 'marketGroups:id,name'])
+                                            ->whereInMarketGroups($userMarketGroupIds)
+                                            ->orderBy('name')
+                                            ->get();
                                         $availableMarketGroups = $currentUser->marketGroups()->orderBy('name')->get();
                                     } else {
-                                        $allowedCustomers = \App\Models\Customer::with(['marketGroup', 'marketGroups'])->orderBy('name')->get();
+                                        $allowedCustomers = \App\Models\Customer::select($custCols)
+                                            ->with(['marketGroup:id,name', 'marketGroups:id,name'])
+                                            ->orderBy('name')
+                                            ->get();
                                         $availableMarketGroups = \App\Models\MarketGroup::orderBy('name')->get();
                                     }
 
@@ -170,18 +187,52 @@
                                         $allowedCustomers->prepend($nhapKhoCustomer);
                                     }
 
+                                    $selectedCustomerId = isset($acrylicOrder) ? $acrylicOrder->customer_id : old('customer_id');
                                     if (isset($acrylicOrder) && $acrylicOrder->customer && !$allowedCustomers->contains('id', $acrylicOrder->customer_id)) {
                                         if ($currentUser && ($currentUser->canViewAllMarketGroups() || $acrylicOrder->customer->isAccessibleBy($currentUser))) {
                                             $allowedCustomers->push($acrylicOrder->customer);
                                         }
                                     }
+
+                                    $customersSlimJs = [];
+                                    $customerTomOptions = [];
+                                    $initialSelectCustomers = [];
+                                    foreach ($allowedCustomers as $cust) {
+                                        $mgNames = $cust->relationLoaded('marketGroups') && $cust->marketGroups->isNotEmpty()
+                                            ? $cust->marketGroups->pluck('name')->implode(', ')
+                                            : ($cust->relationLoaded('marketGroup') && $cust->marketGroup ? $cust->marketGroup->name : '');
+                                        $label = trim(($cust->customer_code ?? '') . ' - ' . ($cust->name ?? '') . ($mgNames !== '' ? ' (' . $mgNames . ')' : ''));
+                                        $customersSlimJs[] = [
+                                            'id'                       => $cust->id,
+                                            'customer_code'            => $cust->customer_code,
+                                            'name'                     => $cust->name,
+                                            'phone'                    => $cust->phone,
+                                            'address'                  => $cust->address,
+                                            'policy'                   => $cust->policy,
+                                            'market_group_id'          => $cust->market_group_id,
+                                            'default_discount_percent' => (float) ($cust->default_discount_percent ?? 0),
+                                        ];
+                                        $customerTomOptions[] = [
+                                            'value' => (string) $cust->id,
+                                            'text'  => $label,
+                                            'code'  => (string) ($cust->customer_code ?? ''),
+                                            'phone' => (string) ($cust->phone ?? ''),
+                                        ];
+                                        if (($selectedCustomerId && (string) $selectedCustomerId === (string) $cust->id) || ($nhapKhoCustomer && (string) $nhapKhoCustomer->id === (string) $cust->id)) {
+                                            $initialSelectCustomers[] = [
+                                                'id' => $cust->id,
+                                                'label' => $label,
+                                                'market_group_id' => $cust->market_group_id,
+                                                'default_discount' => (float) ($cust->default_discount_percent ?? 0),
+                                            ];
+                                        }
+                                    }
                                 @endphp
                                 <select name="customer_id" id="customer-select" class="" onchange="fillCustomerInfo(this.value)">
                                     <option value="">-- Chọn khách hàng --</option>
-                                    @foreach($allowedCustomers as $customer)
-                                    @php $mgLabelStr = $customer->effective_market_groups->pluck('name')->implode(', '); @endphp
-                                    <option value="{{ $customer->id }}" data-market-group-id="{{ $customer->market_group_id }}" data-default-discount="{{ (float)($customer->default_discount_percent ?? 0) }}" {{ isset($acrylicOrder) && $acrylicOrder?->customer_id == $customer->id ? 'selected' : '' }}>
-                                        {{ $customer->customer_code }} - {{ $customer->name }} {{ $mgLabelStr !== '' ? '('.$mgLabelStr.')' : '' }}
+                                    @foreach($initialSelectCustomers as $ic)
+                                    <option value="{{ $ic['id'] }}" data-market-group-id="{{ $ic['market_group_id'] }}" data-default-discount="{{ $ic['default_discount'] }}" {{ (string)$selectedCustomerId === (string)$ic['id'] ? 'selected' : '' }}>
+                                        {{ $ic['label'] }}
                                     </option>
                                     @endforeach
                                 </select>
@@ -673,7 +724,8 @@ function selectNhapKhoCustomer() {
     }
 }
 
-window.allAllowedCustomers = @json($allowedCustomers ?? \App\Models\Customer::all());
+window.allAllowedCustomers = @json($customersSlimJs ?? []);
+window._customerTomOptions = @json($customerTomOptions ?? []);
 
 function updateCustomerDiscountUI(customerId) {
     const customers = window.allAllowedCustomers || [];
@@ -791,7 +843,7 @@ function saveCurrentDiscountToCustomer() {
 
 function fillCustomerInfo(customerId) {
     @if(auth()->check())
-    const customers = window.allAllowedCustomers || @json($allowedCustomers ?? \App\Models\Customer::all());
+    const customers = window.allAllowedCustomers || [];
     const customer = customers.find(c => c.id == customerId);
     const cNameInput = document.querySelector('input[name="customer_name"]');
     const mgSelect = document.getElementById('market_group_select');
@@ -2586,9 +2638,13 @@ document.addEventListener('DOMContentLoaded', function() {
         const customerSelect = document.getElementById('customer-select');
         if (customerSelect && !customerSelect.tomselect) {
             const customerTomSelect = new TomSelect(customerSelect, {
+                options: window._customerTomOptions || [],
+                valueField: 'value',
+                labelField: 'text',
+                searchField: ['text', 'code', 'phone'],
                 allowEmptyOption: true,
                 placeholder: '-- Chọn khách hàng --',
-                maxOptions: null,
+                maxOptions: 80,
                 create: true,
                 createFilter: function(input) {
                     return input.length > 0;
@@ -2598,12 +2654,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 fillCustomerInfo(value);
             });
             
-            // Check debt on page load for existing selected customer
+            // Check debt on page load for existing selected customer (deferred so UI renders immediately)
             if (customerSelect.value) {
-                fetchCustomerDebt(customerSelect.value);
                 if (typeof updateCustomerDiscountUI === 'function') {
                     updateCustomerDiscountUI(customerSelect.value);
                 }
+                setTimeout(() => fetchCustomerDebt(customerSelect.value), window.initialDebtInfo ? 200 : 0);
             }
         }
 
@@ -5883,21 +5939,40 @@ function submitQuickCreateCustomer(e) {
         initializeFormulaSystem(document);
     }
 
-    // Theo dõi DOM thêm dòng mới để chuyển đổi type="number" sang type="text" và đọc công thức nếu có
+    // Theo dõi DOM thêm dòng mới trong khu vực vật tư / thanh toán (tránh quét lại toàn document khi icon/popup thay đổi)
+    const formulaPendingRoots = new Set();
+    let formulaRafScheduled = false;
     const formulaObserver = new MutationObserver((mutations) => {
-        let hasNew = false;
         for (const m of mutations) {
-            if (m.addedNodes.length > 0) {
-                hasNew = true;
-                break;
+            for (const node of m.addedNodes) {
+                if (node.nodeType !== 1) continue;
+                if (node.matches('.order-supply-row, .order-item-row, .payment-detail-row') ||
+                    node.querySelector('.order-supply-row, .order-item-row, .payment-detail-row')) {
+                    formulaPendingRoots.add(node);
+                }
             }
         }
-        if (hasNew) {
-            convertTableNumberInputsToText(document);
-            initFormulasFromHiddenInputs(document);
+        if (formulaPendingRoots.size > 0 && !formulaRafScheduled) {
+            formulaRafScheduled = true;
+            requestAnimationFrame(() => {
+                formulaRafScheduled = false;
+                const roots = Array.from(formulaPendingRoots);
+                formulaPendingRoots.clear();
+                for (const r of roots) {
+                    if (document.contains(r)) {
+                        convertTableNumberInputsToText(r);
+                        initFormulasFromHiddenInputs(r);
+                    }
+                }
+            });
         }
     });
-    formulaObserver.observe(document.body, { childList: true, subtree: true });
+    ['order-supplies-container', 'payment-details-container'].forEach(containerId => {
+        const containerEl = document.getElementById(containerId);
+        if (containerEl) {
+            formulaObserver.observe(containerEl, { childList: true, subtree: true });
+        }
+    });
 
     // Quét toàn bộ công thức trước khi submit form và đồng bộ vào hidden inputs
     document.addEventListener('submit', function(e) {

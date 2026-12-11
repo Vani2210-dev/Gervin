@@ -14,14 +14,15 @@
 @section('content')
 <style>
     .logistics-subtab-btn {
-        padding: 10px 18px;
+        padding: 9px 14px;
         border-radius: 10px;
         font-weight: 700;
         font-size: 13px;
         transition: all 0.2s ease;
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        justify-content: center;
+        gap: 6px;
     }
     .logistics-subtab-btn.active {
         background: #1e293b;
@@ -36,97 +37,110 @@
         background: #e2e8f0;
         color: #1e293b;
     }
+    #reader video {
+        width: 100% !important;
+        max-height: 260px !important;
+        object-fit: cover !important;
+        border-radius: 12px;
+    }
 </style>
 
-<div class="-mt-4 mb-6">
+<div class="hidden sm:block -mt-4 mb-5">
     <p class="text-sm text-neutral-500 dark:text-neutral-400">
         Xác nhận <strong>Nhận hàng</strong> (bàn giao kiện cho khách/công trình). Khi tất cả các kiện trong đơn đã nhận đủ, hệ thống tự động chuyển đơn sang trạng thái Hoàn thành.
     </p>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
     {{-- Left column: Nhận hàng (full width) --}}
-    <div class="lg:col-span-12 flex flex-col gap-6">
+    <div class="lg:col-span-12 flex flex-col gap-4 sm:gap-6">
         <div class="card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm">
-            <div class="card-body p-4 sm:p-6 flex flex-col gap-6">
+            <div class="card-body p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-5">
 
                 {{-- Header line --}}
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-neutral-800">
-                    <div class="flex items-center gap-3">
-                        <span class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl shrink-0">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 sm:pb-4 border-b border-neutral-100 dark:border-neutral-800">
+                    <div class="flex items-center gap-2.5 sm:gap-3">
+                        <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg sm:text-xl shrink-0">
                             <iconify-icon icon="lucide:check-circle-2"></iconify-icon>
                         </span>
                         <div>
-                            <h4 class="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-0">Nhận Hàng (Bàn giao khách)</h4>
-                            <p class="text-xs text-neutral-500 mb-0">Quét mã QR / Barcode tem kiện, mã đơn hoặc linh kiện</p>
+                            <h4 class="text-base sm:text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-0">Nhận Hàng (Bàn giao khách)</h4>
+                            <p class="text-[11px] sm:text-xs text-neutral-500 mb-0">Quét mã QR / Barcode tem kiện hoặc chọn kiện bên dưới</p>
                         </div>
                     </div>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                         <iconify-icon icon="lucide:zap" class="text-emerald-600 dark:text-emerald-400"></iconify-icon>
                         Tự động đổi trạng thái đơn
                     </span>
                 </div>
 
                 {{-- NHẬN HÀNG --}}
-                <div id="sectionDeliveryMode" class="flex flex-col gap-5">
+                <div id="sectionDeliveryMode" class="flex flex-col gap-3.5 sm:gap-5">
                     {{-- QR scan input --}}
                     <div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                            <label for="delivery_qr_input" class="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-                                Mã kiện cần xác nhận nhận (QR / Barcode)
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                            <label for="delivery_qr_input" class="text-xs sm:text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                                Mã kiện cần xác nhận nhận
                             </label>
-                            <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-600">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-neutral-600 m-0">
                                 <input type="checkbox" id="delivery_auto_confirm" class="rounded border-neutral-300 text-emerald-600 focus:ring-emerald-500" checked>
-                                <span>Quét tự động xác nhận ngay</span>
+                                <span>Tự động xác nhận</span>
                             </label>
                         </div>
-                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                            <div class="relative flex-grow">
+                        <div class="flex items-center gap-2 sm:gap-3">
+                            <div class="relative flex-grow min-w-0">
                                 <input type="text" id="delivery_qr_input"
-                                    class="w-full pl-4 pr-10 py-3.5 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base font-mono font-bold"
-                                    placeholder="Quét hoặc nhập mã kiện (VD: 261207001, PK1)...">
-                                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
-                                    <iconify-icon icon="lucide:qr-code" class="text-xl"></iconify-icon>
+                                    class="w-full pl-3.5 pr-9 py-2.5 sm:py-3.5 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm sm:text-base font-mono font-bold"
+                                    placeholder="Quét / nhập mã kiện...">
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
+                                    <iconify-icon icon="lucide:qr-code" class="text-lg sm:text-xl"></iconify-icon>
                                 </span>
                             </div>
+                            <button type="button" onclick="triggerScanCheck(document.getElementById('delivery_qr_input').value.trim())"
+                                class="h-10 sm:h-12 px-3 sm:px-4 bg-primary-600 hover:bg-primary-700 active:scale-95 text-white rounded-xl flex items-center justify-center gap-1.5 font-bold text-xs sm:text-sm transition-all whitespace-nowrap shadow-sm flex-shrink-0"
+                                title="Kiểm tra / Xác nhận mã vừa nhập">
+                                <iconify-icon icon="lucide:check" class="text-base sm:text-lg"></iconify-icon>
+                                <span class="hidden sm:inline">Kiểm tra</span>
+                            </button>
                             <button type="button" onclick="startCameraScanner()"
-                                class="px-5 py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl flex items-center justify-center gap-2 font-bold text-sm transition-all whitespace-nowrap shadow-md flex-shrink-0">
-                                <iconify-icon icon="lucide:camera" class="text-xl"></iconify-icon>
-                                <span>Quét Camera</span>
+                                class="h-10 sm:h-12 px-3.5 sm:px-5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm transition-all whitespace-nowrap shadow-md flex-shrink-0">
+                                <iconify-icon icon="lucide:camera" class="text-lg sm:text-xl"></iconify-icon>
+                                <span class="hidden sm:inline">Quét Camera</span>
+                                <span class="sm:hidden">Camera</span>
                             </button>
                         </div>
                     </div>
 
                     {{-- Delivery Notes --}}
                     <div>
-                        <label for="delivery_notes" class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                            Ghi chú nhận hàng (Người nhận ký, tình trạng hàng...)
+                        <label for="delivery_notes" class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
+                            Ghi chú nhận hàng
                         </label>
                         <input type="text" id="delivery_notes"
-                            class="w-full px-4 py-2.5 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-sm"
-                            placeholder="Ví dụ: Khách đã ký nhận nguyên vẹn, đủ hàng...">
+                            class="w-full px-3.5 py-2 sm:py-2.5 border border-neutral-300 dark:border-neutral-700 rounded-xl bg-neutral-50 dark:bg-neutral-800 text-xs sm:text-sm"
+                            placeholder="Người nhận ký, tình trạng hàng...">
                     </div>
 
                     {{-- Preview Box for Delivery --}}
-                    <div id="deliveryPreviewBox" class="hidden p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 flex-col gap-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-3">
+                    <div id="deliveryPreviewBox" class="hidden p-3.5 sm:p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 flex-col gap-3 sm:gap-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-2.5 sm:pb-3">
                             <div>
-                                <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Thông tin kiện nhận hàng</span>
-                                <h5 id="deliveryPreviewTitle" class="text-base font-bold text-neutral-900 mb-0">Mã kiện: -</h5>
+                                <span class="text-[11px] sm:text-xs font-bold text-emerald-600 uppercase tracking-wider">Thông tin kiện nhận hàng</span>
+                                <h5 id="deliveryPreviewTitle" class="text-sm sm:text-base font-bold text-neutral-900 mb-0">Mã kiện: -</h5>
                             </div>
-                            <span id="deliveryPreviewStatus" class="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">Chờ nhận hàng</span>
+                            <span id="deliveryPreviewStatus" class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">Chờ nhận hàng</span>
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs">
                             <div><strong>Mã đơn:</strong> <span id="deliveryPreviewOrder">-</span></div>
                             <div><strong>Khách hàng:</strong> <span id="deliveryPreviewCustomer">-</span></div>
-                            <div><strong>Số điện thoại:</strong> <span id="deliveryPreviewPhone">-</span></div>
+                            <div><strong>SĐT:</strong> <span id="deliveryPreviewPhone">-</span></div>
                             <div><strong>Số tấm:</strong> <span id="deliveryPreviewTotalItems">-</span></div>
                             <div class="col-span-2"><strong>Địa chỉ giao:</strong> <span id="deliveryPreviewAddress">-</span></div>
                         </div>
                         <button type="button" id="btnConfirmDelivery" onclick="confirmDeliveryAction()"
-                            class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all text-sm">
+                            class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all text-sm">
                             <iconify-icon icon="lucide:check-circle-2" class="text-lg"></iconify-icon>
-                            <span>Xác Nhận Khách Đã Nhận Hàng Thành Công</span>
+                            <span>Xác Nhận Khách Đã Nhận Hàng</span>
                         </button>
                     </div>
                 </div>
@@ -139,24 +153,24 @@
 {{-- ======================================================== --}}
 {{-- BOTTOM SECTION: DANH SÁCH CHỜ NHẬN & LỊCH SỬ             --}}
 {{-- ======================================================== --}}
-<div class="mt-8 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
+<div class="mt-4 sm:mt-8 mb-20 md:mb-0 card bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
     {{-- Sub-tabs header --}}
-    <div class="p-4 sm:px-6 sm:py-4 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
+    <div class="p-3 sm:px-6 sm:py-4 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
             <button type="button" onclick="switchListTab('pending-delivery')" id="btnSubTabPendingDelivery"
-                class="logistics-subtab-btn {{ $isHistoryTab ? '' : 'active' }}">
+                class="logistics-subtab-btn flex-1 sm:flex-initial {{ $isHistoryTab ? '' : 'active' }}">
                 <iconify-icon icon="lucide:package"></iconify-icon>
-                <span>Kiện chờ nhận hàng ({{ $pendingDeliveryCount }})</span>
+                <span class="truncate">Chờ nhận ({{ $pendingDeliveryCount }})</span>
             </button>
             <button type="button" onclick="switchListTab('history')" id="btnSubTabHistory"
-                class="logistics-subtab-btn {{ $isHistoryTab ? 'active' : '' }}">
+                class="logistics-subtab-btn flex-1 sm:flex-initial {{ $isHistoryTab ? 'active' : '' }}">
                 <iconify-icon icon="lucide:history"></iconify-icon>
-                <span>Lịch sử nhận hàng</span>
+                <span class="truncate">Lịch sử nhận</span>
             </button>
         </div>
 
-        {{-- Bulk actions --}}
-        <div id="bulkDeliveryActions" class="{{ $isHistoryTab ? 'hidden' : 'flex' }} items-center gap-2">
+        {{-- Bulk actions (desktop / top bar) --}}
+        <div id="bulkDeliveryActions" class="{{ $isHistoryTab ? 'hidden' : 'hidden sm:flex' }} items-center gap-2">
             <button type="button" onclick="confirmBulkDelivery()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
                 <iconify-icon icon="lucide:check-circle-2"></iconify-icon>
                 <span>Xác nhận nhận đã chọn (<span id="selectedDeliveryCount">0</span>)</span>
@@ -166,25 +180,109 @@
 
     {{-- TAB 1: Danh sách kiện chờ nhận hàng --}}
     <div id="listTabPendingDelivery" class="{{ $isHistoryTab ? 'hidden' : 'block' }}">
-        <div class="p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-neutral-900">
-            <div class="flex items-center gap-2 flex-1 min-w-[260px] max-w-xl">
+        <div class="p-3 sm:p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-white dark:bg-neutral-900">
+            <div class="flex items-center gap-2 w-full sm:flex-1 sm:max-w-xl">
                 <div class="relative flex-1">
                     <iconify-icon icon="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base pointer-events-none"></iconify-icon>
                     <input type="text" id="pendingDeliverySearch"
                         oninput="filterPendingDeliveryRows()"
-                        placeholder="Tìm theo mã kiện, mã đơn, tên khách, SĐT, địa chỉ..."
-                        class="form-control text-xs py-2 pl-9 pr-8 rounded-lg w-full border border-neutral-300 dark:border-neutral-700">
+                        placeholder="Tìm mã kiện, mã đơn, tên khách, SĐT..."
+                        class="form-control text-xs py-2 pl-9 pr-8 rounded-xl sm:rounded-lg w-full border border-neutral-300 dark:border-neutral-700">
                     <button type="button" id="btnClearPendingSearch" onclick="clearPendingDeliverySearch()"
                         class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700">
                         <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
                     </button>
                 </div>
             </div>
-            <div class="text-xs text-neutral-500 font-medium">
-                Hiển thị <strong id="pendingDeliveryVisibleCount" class="text-neutral-800 dark:text-neutral-200">{{ count($pendingDeliveryRows) }}</strong> / {{ count($pendingDeliveryRows) }} kiện
+            <div class="flex items-center justify-between gap-2 text-xs text-neutral-500 font-medium">
+                @if(count($pendingDeliveryRows) > 0)
+                    <label class="md:hidden inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-700 m-0 select-none">
+                        <input type="checkbox" id="checkAllDeliveryMobile" onchange="toggleSelectAllDelivery(this)" class="rounded border-neutral-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+                        <span>Chọn tất cả</span>
+                    </label>
+                @endif
+                <div>
+                    Hiển thị <strong id="pendingDeliveryVisibleCount" class="text-neutral-800 dark:text-neutral-200">{{ count($pendingDeliveryRows) }}</strong> / {{ count($pendingDeliveryRows) }} kiện
+                </div>
             </div>
         </div>
-        <div class="table-responsive overflow-x-auto">
+
+        {{-- Mobile Card View: tiện bấm Xác nhận nhận trên điện thoại không cần kéo ngang --}}
+        <div id="pendingDeliveryMobileList" class="md:hidden p-3 space-y-2.5 bg-neutral-50/40">
+            @forelse($pendingDeliveryRows as $row)
+                @php
+                    $searchBlob = implode(' ', [
+                        $row['package_code'] ?? '',
+                        $row['order_code'] ?? '',
+                        $row['customer_name'] ?? '',
+                        $row['customer_phone'] ?? '',
+                        $row['delivery_address'] ?? '',
+                    ]);
+                @endphp
+                <div class="pending-delivery-card bg-white border border-neutral-200 rounded-xl p-3 shadow-2xs space-y-2.5"
+                    data-pkg-id="{{ $row['package_id'] }}"
+                    data-search="{{ mb_strtolower($searchBlob) }}">
+                    <div class="flex items-start justify-between gap-2">
+                        <label class="flex items-start gap-2.5 min-w-0 cursor-pointer m-0 flex-1">
+                            <input type="checkbox"
+                                class="delivery-checkbox-mobile rounded border-neutral-300 text-emerald-600 focus:ring-emerald-500 w-5 h-5 mt-0.5 shrink-0"
+                                data-pkg-id="{{ $row['package_id'] }}"
+                                value="{{ $row['package_id'] }}"
+                                onchange="onDeliveryCheckboxChange({{ $row['package_id'] }}, this.checked)">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-mono font-bold text-sm text-emerald-700">{{ $row['package_code'] }}</span>
+                                    @if(!empty($row['order_code']) && $row['order_code'] !== '-')
+                                        <span class="px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200 text-[11px] font-bold">{{ $row['order_code'] }}</span>
+                                    @endif
+                                </div>
+                                <div class="font-bold text-sm text-neutral-900 mt-0.5 break-words">{{ $row['customer_name'] }}</div>
+                            </div>
+                        </label>
+                        <span class="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 border border-neutral-200 text-[11px] font-bold shrink-0">
+                            {{ $row['total_items'] }} tấm
+                        </span>
+                    </div>
+
+                    <div class="pl-7 space-y-1 text-xs text-neutral-600">
+                        <div class="flex items-center flex-wrap gap-x-3 gap-y-1">
+                            @if(!empty($row['customer_phone']) && $row['customer_phone'] !== '-')
+                                <a href="tel:{{ $row['customer_phone'] }}" class="inline-flex items-center gap-1 text-primary-700 font-semibold">
+                                    <iconify-icon icon="lucide:phone" class="text-xs"></iconify-icon>
+                                    <span>{{ $row['customer_phone'] }}</span>
+                                </a>
+                            @endif
+                            @if(!empty($row['packed_time']) && $row['packed_time'] !== '-')
+                                <span class="inline-flex items-center gap-1 text-neutral-500">
+                                    <iconify-icon icon="lucide:clock" class="text-xs"></iconify-icon>
+                                    <span>{{ $row['packed_time'] }}</span>
+                                </span>
+                            @endif
+                        </div>
+                        @if(!empty($row['delivery_address']) && $row['delivery_address'] !== '-')
+                            <div class="text-neutral-500 leading-snug break-words">
+                                <iconify-icon icon="lucide:map-pin" class="text-xs inline mr-0.5 text-neutral-400"></iconify-icon>{{ $row['delivery_address'] }}
+                            </div>
+                        @endif
+                    </div>
+
+                    <button type="button"
+                        onclick="quickSelectPackage('{{ addslashes($row['package_code']) }}')"
+                        class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all">
+                        <iconify-icon icon="lucide:check-circle-2" class="text-base"></iconify-icon>
+                        <span>Xác nhận nhận hàng</span>
+                    </button>
+                </div>
+            @empty
+                <div class="py-10 text-center text-sm text-neutral-400">Không có kiện nào đang chờ nhận hàng.</div>
+            @endforelse
+            <div id="pendingDeliveryNoMatchMobile" class="hidden py-10 text-center text-sm text-neutral-400">
+                Không tìm thấy kiện nào phù hợp với từ khóa.
+            </div>
+        </div>
+
+        {{-- Desktop Table View --}}
+        <div class="hidden md:block table-responsive overflow-x-auto">
             <table class="table w-full text-xs text-left">
                 <thead class="bg-neutral-100 text-neutral-600 uppercase font-bold text-[11px]">
                     <tr>
@@ -210,9 +308,9 @@
                             $row['delivery_address'] ?? '',
                         ]);
                     @endphp
-                    <tr class="pending-delivery-row hover:bg-neutral-50" data-search="{{ mb_strtolower($searchBlob) }}">
+                    <tr class="pending-delivery-row hover:bg-neutral-50" data-pkg-id="{{ $row['package_id'] }}" data-search="{{ mb_strtolower($searchBlob) }}">
                         <td class="p-3 text-center">
-                            <input type="checkbox" class="delivery-checkbox rounded" value="{{ $row['package_id'] }}" onchange="updateDeliverySelectedCount()">
+                            <input type="checkbox" class="delivery-checkbox rounded" data-pkg-id="{{ $row['package_id'] }}" value="{{ $row['package_id'] }}" onchange="onDeliveryCheckboxChange({{ $row['package_id'] }}, this.checked)">
                         </td>
                         <td class="p-3 font-mono font-bold text-emerald-600">{{ $row['package_code'] }}</td>
                         <td class="p-3 font-semibold">{{ $row['order_code'] }}</td>
@@ -222,7 +320,7 @@
                         <td class="p-3 text-center"><span class="px-2 py-0.5 rounded bg-neutral-100 font-bold">{{ $row['total_items'] }}</span></td>
                         <td class="p-3 text-neutral-500">{{ $row['packed_time'] ?? '-' }}</td>
                         <td class="p-3 text-center">
-                            <button type="button" onclick="quickSelectPackage('{{ $row['package_code'] }}')" class="btn btn-xs bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white rounded px-2.5 py-1 font-bold whitespace-nowrap">
+                            <button type="button" onclick="quickSelectPackage('{{ addslashes($row['package_code']) }}')" class="btn btn-xs bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white rounded px-2.5 py-1 font-bold whitespace-nowrap">
                                 Xác nhận nhận
                             </button>
                         </td>
@@ -242,17 +340,19 @@
 
     {{-- TAB 2: Lịch sử nhận hàng --}}
     <div id="listTabHistory" class="{{ $isHistoryTab ? 'block' : 'hidden' }}">
-        <div class="p-4 border-b border-neutral-100 flex flex-wrap items-center justify-between gap-3">
-            <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-2">
+        <div class="p-3 sm:p-4 border-b border-neutral-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+            <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-2 w-full lg:w-auto">
                 <input type="hidden" name="per_page" value="{{ $perPage }}">
                 @if(request()->filled('date_preset'))<input type="hidden" name="date_preset" value="{{ request('date_preset') }}">@endif
                 @if(request()->filled('start_date'))<input type="hidden" name="start_date" value="{{ request('start_date') }}">@endif
                 @if(request()->filled('end_date'))<input type="hidden" name="end_date" value="{{ request('end_date') }}">@endif
-                <input type="text" name="search" value="{{ $search }}" placeholder="Tìm mã kiện, mã đơn, tên khách, SĐT, địa chỉ..." class="form-control text-xs py-1.5 px-3 rounded-lg w-72">
-                <button type="submit" class="btn btn-sm bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">Tìm kiếm</button>
+                <input type="text" name="search" value="{{ $search }}" placeholder="Tìm mã kiện, mã đơn, tên khách..." class="form-control text-xs py-2 px-3 rounded-xl sm:rounded-lg flex-1 sm:w-72 min-w-0">
+                <button type="submit" class="btn btn-sm bg-neutral-800 text-white rounded-xl sm:rounded-lg px-3.5 py-2 text-xs font-semibold shrink-0">Tìm</button>
             </form>
-            <div class="flex flex-wrap items-center gap-3">
-                <x-date-filter :action="route('processes.dispatch')" />
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3">
+                <div class="w-full sm:w-auto overflow-x-auto">
+                    <x-date-filter :action="route('processes.dispatch')" />
+                </div>
                 <form method="GET" action="{{ route('processes.dispatch') }}" class="flex items-center gap-1.5">
                     @foreach(request()->except(['per_page', 'page']) as $k => $v)
                         @if(is_scalar($v) && $v !== '')
@@ -268,7 +368,38 @@
                 </form>
             </div>
         </div>
-        <div class="table-responsive overflow-x-auto">
+
+        {{-- Mobile Cards for History --}}
+        <div class="md:hidden p-3 space-y-2.5 bg-neutral-50/40">
+            @forelse($historyRows as $row)
+                <div class="bg-white border border-neutral-200 rounded-xl p-3 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono font-bold text-sm text-neutral-900">{{ $row['package_code'] }}</span>
+                            @if(!empty($row['order_code']) && $row['order_code'] !== '-')
+                                <span class="px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200 font-bold text-[11px]">{{ $row['order_code'] }}</span>
+                            @endif
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 font-bold text-[11px]">{{ $row['total_items'] }} tấm</span>
+                    </div>
+                    <div class="font-semibold text-neutral-800">{{ $row['customer_name'] }}</div>
+                    <div class="text-neutral-500 flex items-center gap-1">
+                        <iconify-icon icon="lucide:check-circle-2" class="text-emerald-600"></iconify-icon>
+                        <span>Đã nhận: {{ $row['delivered_time'] }}</span>
+                    </div>
+                    @if(!empty($row['notes']) && $row['notes'] !== '-')
+                        <div class="text-neutral-600 bg-neutral-50 rounded-lg px-2.5 py-1.5 border border-neutral-100">
+                            {{ $row['notes'] }}
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="py-10 text-center text-sm text-neutral-400">Chưa có lịch sử nhận hàng trong khoảng thời gian này.</div>
+            @endforelse
+        </div>
+
+        {{-- Desktop Table for History --}}
+        <div class="hidden md:block table-responsive overflow-x-auto">
             <table class="table w-full text-xs text-left">
                 <thead class="bg-neutral-100 text-neutral-600 uppercase font-bold text-[11px]">
                     <tr>
@@ -306,26 +437,41 @@
     </div>
 </div>
 
+{{-- Sticky bottom bulk confirm bar trên điện thoại khi tick chọn nhiều kiện --}}
+<div id="mobileStickyBulkBar" class="hidden md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 shadow-2xl px-3 py-2.5">
+    <div class="flex items-center justify-between gap-2 max-w-lg mx-auto">
+        <button type="button" onclick="clearAllDeliverySelections()"
+            class="px-3 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold shrink-0">
+            Bỏ chọn (<span id="mobileSelectedDeliveryCount">0</span>)
+        </button>
+        <button type="button" onclick="confirmBulkDelivery()"
+            class="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md">
+            <iconify-icon icon="lucide:check-circle-2" class="text-base"></iconify-icon>
+            <span>Xác nhận nhận đã chọn (<span id="mobileSelectedDeliveryCountBtn">0</span>)</span>
+        </button>
+    </div>
+</div>
+
 {{-- ======================================================== --}}
 {{-- CAMERA SCANNER MODAL (HTML5QRCODE)                       --}}
 {{-- ======================================================== --}}
-<div id="scannerModal" class="fixed inset-0 z-50 bg-black/70 hidden flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-neutral-900 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col" style="display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin: 0;">
-        <div class="p-4 border-b border-neutral-200 flex items-center justify-between">
+<div id="scannerModal" class="fixed inset-0 bg-black/70 hidden flex items-center justify-center p-0 sm:p-4" style="z-index: 9999999 !important;">
+    <div class="bg-white dark:bg-neutral-900 rounded-none sm:rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-auto sm:max-h-[90vh]">
+        <div class="p-3.5 sm:p-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
             <h5 class="text-base font-bold text-neutral-900 dark:text-neutral-100 mb-0 flex items-center gap-2">
                 <iconify-icon icon="lucide:camera" class="text-emerald-600"></iconify-icon>
                 <span>Quét mã camera</span>
             </h5>
-            <button type="button" onclick="stopCameraScanner()" class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">
+            <button type="button" onclick="stopCameraScanner()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none p-1">
                 <iconify-icon icon="lucide:x"></iconify-icon>
             </button>
         </div>
-        <div class="p-4 flex-grow flex items-center justify-center bg-black/5" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
-            <div id="reader" style="width: 100%; min-height: 280px;"></div>
+        <div class="p-3 sm:p-4 flex-1 min-h-0 flex items-center justify-center bg-black">
+            <div id="reader" class="w-full max-w-[340px]"></div>
         </div>
-        <div class="p-4 border-t border-neutral-200 bg-neutral-50 flex justify-end" style="flex-shrink: 0;">
-            <button type="button" onclick="stopCameraScanner()" class="btn btn-sm bg-neutral-200 hover:bg-neutral-300 text-neutral-700 font-bold px-4 py-2 rounded-lg">
-                Đóng
+        <div class="p-3.5 sm:p-4 border-t border-neutral-200 bg-neutral-50 flex justify-end shrink-0">
+            <button type="button" onclick="stopCameraScanner()" class="btn bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold px-5 py-2.5 rounded-xl text-sm">
+                Đóng Camera
             </button>
         </div>
     </div>
@@ -370,13 +516,14 @@
         });
 
         const bulkDelivery = document.getElementById('bulkDeliveryActions');
-        if (tabName === 'pending-delivery') {
-            bulkDelivery.classList.remove('hidden');
-            bulkDelivery.classList.add('flex');
-        } else {
-            bulkDelivery.classList.add('hidden');
-            bulkDelivery.classList.remove('flex');
+        if (bulkDelivery) {
+            if (tabName === 'pending-delivery') {
+                bulkDelivery.className = 'hidden sm:flex items-center gap-2';
+            } else {
+                bulkDelivery.className = 'hidden items-center gap-2';
+            }
         }
+        updateDeliverySelectedCount(tabName === 'pending-delivery');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -456,6 +603,7 @@
 
         box.classList.remove('hidden');
         box.classList.add('flex');
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     async function confirmDeliveryAction() {
@@ -501,8 +649,11 @@
         const clearBtn = document.getElementById('btnClearPendingSearch');
         const countEl = document.getElementById('pendingDeliveryVisibleCount');
         const noMatchRow = document.getElementById('pendingDeliveryNoMatchRow');
+        const noMatchMobile = document.getElementById('pendingDeliveryNoMatchMobile');
         const checkAll = document.getElementById('checkAllDelivery');
+        const checkAllMobile = document.getElementById('checkAllDeliveryMobile');
         const rows = document.querySelectorAll('.pending-delivery-row');
+        const cards = document.querySelectorAll('.pending-delivery-card');
 
         const rawQuery = input ? input.value : '';
         const query = normalizeSearchText(rawQuery);
@@ -523,11 +674,22 @@
             }
         });
 
+        cards.forEach(card => {
+            const hay = normalizeSearchText(card.dataset.search || card.textContent || '');
+            const matched = query === '' || hay.includes(query);
+            card.classList.toggle('hidden', !matched);
+            if (!matched) {
+                const cb = card.querySelector('.delivery-checkbox-mobile');
+                if (cb && cb.checked) cb.checked = false;
+            }
+        });
+
         if (countEl) countEl.textContent = visibleCount;
-        if (noMatchRow) {
-            noMatchRow.classList.toggle('hidden', !(rows.length > 0 && visibleCount === 0));
-        }
+        const showEmpty = rows.length > 0 && visibleCount === 0;
+        if (noMatchRow) noMatchRow.classList.toggle('hidden', !showEmpty);
+        if (noMatchMobile) noMatchMobile.classList.toggle('hidden', !showEmpty);
         if (checkAll) checkAll.checked = false;
+        if (checkAllMobile) checkAllMobile.checked = false;
         updateDeliverySelectedCount();
     }
 
@@ -536,18 +698,60 @@
         if (input) {
             input.value = '';
             filterPendingDeliveryRows();
-            input.focus();
         }
     }
 
-    function toggleSelectAllDelivery(master) {
-        document.querySelectorAll('.pending-delivery-row:not(.hidden) .delivery-checkbox').forEach(cb => cb.checked = master.checked);
+    function onDeliveryCheckboxChange(packageId, checked) {
+        document.querySelectorAll(`.delivery-checkbox[data-pkg-id="${packageId}"], .delivery-checkbox-mobile[data-pkg-id="${packageId}"]`)
+            .forEach(cb => { cb.checked = checked; });
+        syncMasterSelectAllState();
         updateDeliverySelectedCount();
     }
 
-    function updateDeliverySelectedCount() {
+    function syncMasterSelectAllState() {
+        const visibleDesktop = Array.from(document.querySelectorAll('.pending-delivery-row:not(.hidden) .delivery-checkbox'));
+        const allChecked = visibleDesktop.length > 0 && visibleDesktop.every(cb => cb.checked);
+        const checkAll = document.getElementById('checkAllDelivery');
+        const checkAllMobile = document.getElementById('checkAllDeliveryMobile');
+        if (checkAll) checkAll.checked = allChecked;
+        if (checkAllMobile) checkAllMobile.checked = allChecked;
+    }
+
+    function toggleSelectAllDelivery(master) {
+        const checked = Boolean(master.checked);
+        document.querySelectorAll('.pending-delivery-row:not(.hidden) .delivery-checkbox').forEach(cb => {
+            cb.checked = checked;
+            const pkgId = cb.dataset.pkgId;
+            if (pkgId) {
+                document.querySelectorAll(`.delivery-checkbox-mobile[data-pkg-id="${pkgId}"]`).forEach(m => { m.checked = checked; });
+            }
+        });
+        syncMasterSelectAllState();
+        updateDeliverySelectedCount();
+    }
+
+    function clearAllDeliverySelections() {
+        document.querySelectorAll('.delivery-checkbox, .delivery-checkbox-mobile, #checkAllDelivery, #checkAllDeliveryMobile')
+            .forEach(cb => { cb.checked = false; });
+        updateDeliverySelectedCount();
+    }
+
+    function updateDeliverySelectedCount(forcePendingTab) {
         const cnt = document.querySelectorAll('.delivery-checkbox:checked').length;
-        document.getElementById('selectedDeliveryCount').innerText = cnt;
+        const desktopCount = document.getElementById('selectedDeliveryCount');
+        const mobileCount = document.getElementById('mobileSelectedDeliveryCount');
+        const mobileBtnCount = document.getElementById('mobileSelectedDeliveryCountBtn');
+        const stickyBar = document.getElementById('mobileStickyBulkBar');
+        const isPendingVisible = typeof forcePendingTab === 'boolean'
+            ? forcePendingTab
+            : !document.getElementById('listTabPendingDelivery')?.classList.contains('hidden');
+
+        if (desktopCount) desktopCount.innerText = cnt;
+        if (mobileCount) mobileCount.innerText = cnt;
+        if (mobileBtnCount) mobileBtnCount.innerText = cnt;
+        if (stickyBar) {
+            stickyBar.classList.toggle('hidden', !(cnt > 0 && isPendingVisible));
+        }
     }
 
     async function confirmBulkDelivery() {
@@ -580,13 +784,21 @@
     }
 
     function startCameraScanner() {
+        document.getElementById('delivery_qr_input')?.blur();
         const modal = document.getElementById('scannerModal');
         modal.classList.remove('hidden');
 
         html5QrScanner = new Html5Qrcode("reader");
         html5QrScanner.start(
             { facingMode: "environment" },
-            { fps: 10, qrbox: { width: 250, height: 250 } },
+            {
+                fps: 10,
+                qrbox: (vw, vh) => {
+                    const edge = Math.min(vw, vh);
+                    const size = Math.max(150, Math.min(230, Math.floor(edge * 0.72)));
+                    return { width: size, height: size };
+                }
+            },
             (decodedText) => {
                 stopCameraScanner();
                 document.getElementById('delivery_qr_input').value = decodedText;

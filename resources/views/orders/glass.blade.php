@@ -664,7 +664,7 @@
 <script>
 window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
 window.isIndependentRework = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework' && empty($acrylicOrder->parent_id));
-window.glassPricesData = @json($glassPrices ?? []);
+window.glassPricesData = window.glassPricesData || [];
 let glassSupplyIndex = {{ $glassSupplyIndex ?? 0 }};
 
 function updateOldSize(element) {
@@ -809,7 +809,7 @@ function addGlassOrderSupply(isAccessory = false) {
             create: true,
             placeholder: '-- Mã vật tư --',
             allowEmptyOption: true,
-            maxOptions: null
+            maxOptions: 60
         });
         ts.on('change', function(value) {
             handleGlassSupplyCodeChange(selectEl, value);
@@ -1015,7 +1015,7 @@ function addGlassOrderItem(button, isInitial = false, insertAfterRow = null) {
                 create: false,
                 placeholder: '-- Mã SP --',
                 allowEmptyOption: true,
-                maxOptions: null,
+                maxOptions: 60,
                 dropdownParent: 'body'
             });
             ts.on('change', function(value) {
@@ -1358,7 +1358,7 @@ function duplicateGlassRow(button) {
                 create: false,
                 placeholder: '-- Mã SP --',
                 allowEmptyOption: true,
-                maxOptions: null,
+                maxOptions: 60,
                 dropdownParent: 'body'
             });
             ts.on('change', function(value) {
@@ -1484,7 +1484,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 create: true,
                 placeholder: '-- Mã vật tư --',
                 allowEmptyOption: true,
-                maxOptions: null
+                maxOptions: 60
             });
             ts.on('change', function(value) {
                 handleGlassSupplyCodeChange(element, value);
@@ -1499,7 +1499,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 create: false,
                 placeholder: '-- Mã SP --',
                 allowEmptyOption: true,
-                maxOptions: null,
+                maxOptions: 60,
                 dropdownParent: 'body'
             });
             ts.on('change', function(value) {

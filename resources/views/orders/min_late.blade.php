@@ -588,8 +588,8 @@
 <script>
 window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
 window.isIndependentRework = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework' && empty($acrylicOrder->parent_id));
-window.woodBoardPricesData = window.woodBoardPricesData || @json($woodBoardPrices ?? []);
-window.minLatePricesData = window.minLatePricesData || @json($minLatePrices ?? []);
+window.woodBoardPricesData = window.woodBoardPricesData || [];
+window.minLatePricesData = window.minLatePricesData || [];
 let minLateSupplyIndex = {{ $minLateSupplyIndex ?? 0 }};
 
 function updateMinLateSupplyGrainBadge(supplyRow, isHasGrain) {
@@ -655,12 +655,22 @@ function handleMinLateSupplyCodeChange(selectEl, value) {
 
 function initMinLateSupplyCodeTomSelect(selectEl) {
     if (!selectEl || typeof TomSelect === 'undefined' || selectEl.tomselect) return;
+    const preVal = selectEl.value || '';
+    const supplyTsOpts = window._supplyCodeTsOptions || (window.woodBoardPricesData || []).map(p => ({ value: p.code, text: p.code }));
     const ts = new TomSelect(selectEl, {
+        options: supplyTsOpts,
+        valueField: 'value',
+        labelField: 'text',
+        searchField: ['value', 'text'],
         create: true,
         placeholder: '-- Mã vật tư --',
         allowEmptyOption: true,
-        maxOptions: null
+        maxOptions: 60
     });
+    if (preVal && !ts.options[preVal]) {
+        ts.addOption({ value: preVal, text: preVal });
+        ts.setValue(preVal, true);
+    }
     ts.on('change', function(value) {
         handleMinLateSupplyCodeChange(selectEl, value);
         updateMinLateRowIndexes();
@@ -701,7 +711,6 @@ function addMinLateOrderSupply() {
                 <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">Gia công</span>
                 <select name="supplies[${currentIdx}][order_supply_code]" class="order-supply-code-select tom-select-supply-code w-48">
                     <option value="">-- Mã vật tư --</option>
-                    ${(window.woodBoardPricesData || []).map(p => `<option value="${p.code}">${p.code}</option>`).join('')}
                 </select>
                 <input type="text" name="supplies[${currentIdx}][supply_name]" class="form-control form-control-sm rounded-lg w-64 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="Tên vật tư (ví dụ: Plywood, Min-Late...)">
                 <input type="text" name="supplies[${currentIdx}][quantity]" class="form-control form-control-sm rounded-lg w-24 border-neutral-300 focus:border-primary-500 focus:ring-primary-500" placeholder="SL" value="0" autocomplete="off">

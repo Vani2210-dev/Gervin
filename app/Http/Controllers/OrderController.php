@@ -1019,12 +1019,12 @@ class OrderController extends Controller
         }
 
         $isDraftCreate = true;
-        $woodBoardPrices = \App\Models\WoodBoardPrice::with('board')->orderBy('code', 'asc')->get();
-        $cncTemplates = \App\Models\CncTemplate::orderBy('id', 'asc')->get();
-        $glassPrices = \App\Models\GlassPrice::orderBy('code', 'asc')->get();
-        $minLatePrices = \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
+        $catalog = $this->loadOrderFormCatalogData();
 
-        return view('orders.create', compact('orderType', 'acrylicOrder', 'isDraftCreate', 'woodBoardPrices', 'cncTemplates', 'glassPrices', 'minLatePrices'));
+        return view('orders.create', array_merge(
+            compact('orderType', 'acrylicOrder', 'isDraftCreate'),
+            $catalog
+        ));
     }
 
     public function edit(Request $request, Order $order)
@@ -1052,14 +1052,26 @@ class OrderController extends Controller
             $order->saveQuietly();
         }
 
-        $order->load(['supplies.items', 'supplies.minLateItems', 'supplies.glassItems', 'paymentDetails']);
+        $order->load(['supplies.items', 'supplies.minLateItems', 'supplies.glassItems', 'paymentDetails', 'customer.marketGroup', 'customer.marketGroups']);
         $acrylicOrder = $order;
         $isDraftCreate = false;
-        $woodBoardPrices = \App\Models\WoodBoardPrice::with('board')->orderBy('code', 'asc')->get();
-        $cncTemplates = \App\Models\CncTemplate::orderBy('id', 'asc')->get();
-        $glassPrices = \App\Models\GlassPrice::orderBy('code', 'asc')->get();
-        $minLatePrices = \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
-        return view('orders.edit', compact('acrylicOrder', 'woodBoardPrices', 'cncTemplates', 'glassPrices', 'minLatePrices', 'isDraftCreate'));
+        $catalog = $this->loadOrderFormCatalogData();
+
+        return view('orders.edit', array_merge(
+            compact('acrylicOrder', 'isDraftCreate'),
+            $catalog
+        ));
+    }
+
+    private function loadOrderFormCatalogData(): array
+    {
+        return [
+            'woodBoardPrices' => \App\Models\WoodBoardPrice::orderBy('code', 'asc')->get(),
+            'cncTemplates'    => \App\Models\CncTemplate::orderBy('id', 'asc')->get(),
+            'glassPrices'     => \App\Models\GlassPrice::orderBy('code', 'asc')->get(),
+            'minLatePrices'   => \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get(),
+            'serviceCombos'   => \App\Models\OrderServiceCombo::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get(),
+        ];
     }
 
     public function store(Request $request)

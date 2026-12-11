@@ -28,7 +28,7 @@
     $woodBoardPrices = $woodBoardPrices ?? \App\Models\WoodBoardPrice::orderBy('code', 'asc')->get();
     $glassPrices = $glassPrices ?? \App\Models\GlassPrice::orderBy('code', 'asc')->get();
     $minLatePrices = $minLatePrices ?? \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
-    $serviceCombos = \App\Models\OrderServiceCombo::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
+    $serviceCombos = $serviceCombos ?? \App\Models\OrderServiceCombo::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
 @endphp
 
 <style>
@@ -291,27 +291,7 @@
                                     @endphp
                                     <select class="order-payment-code-select tom-select-payment-code" style="display: none !important;">
                                         <option value="">-- Chọn mã --</option>
-                                        <optgroup label="Tấm ván riêng / Ván mộc">
-                                            @foreach($woodBoardPrices ?? [] as $price)
-                                                @if($price->code)
-                                                    <option value="{{ $price->code }}" {{ $selectedCode == $price->code ? 'selected' : '' }}>{{ $price->code }} - {{ $price->name }}</option>
-                                                @endif
-                                            @endforeach
-                                        </optgroup>
-                                        <optgroup label="🪟 Cắt cánh kính & Phụ kiện">
-                                            @foreach($glassPrices ?? [] as $price)
-                                                @if($price->code)
-                                                    <option value="{{ $price->code }}" {{ $selectedCode == $price->code ? 'selected' : '' }}>{{ $price->code }} - {{ $price->product_name }}</option>
-                                                @endif
-                                            @endforeach
-                                        </optgroup>
-                                        <optgroup label="🪚 Dịch vụ Min-late / Gia công">
-                                            @foreach($minLatePrices ?? [] as $price)
-                                                @php $mCode = $price->code ?: ($price->product_code ?: 'ML'.$price->id); @endphp
-                                                <option value="{{ $mCode }}" {{ $selectedCode == $mCode ? 'selected' : '' }}>{{ $mCode }} - {{ $price->category_name }} - {{ $price->product_name }}</option>
-                                            @endforeach
-                                        </optgroup>
-                                        @if($selectedCode && !($woodBoardPrices->pluck('code')->contains($selectedCode) || $glassPrices->pluck('code')->contains($selectedCode)))
+                                        @if($selectedCode)
                                             <option value="{{ $selectedCode }}" selected>{{ $selectedCode }}</option>
                                         @endif
                                     </select>
@@ -401,53 +381,38 @@ window.applyFlashEffect = window.applyFlashEffect || function(el) {
 };
 var applyFlashEffect = window.applyFlashEffect;
 
+@once
 window.woodBoardPricesData = @json($woodBoardPrices ?? []);
 window.glassPricesData = @json($glassPrices ?? []);
 window.minLatePricesData = @json($minLatePrices ?? []);
 window.orderServiceCombosData = @json($serviceCombos ?? []);
+window._paymentCodeTsOptgroups = [
+    { value: 'wood', label: 'Tấm ván riêng / Ván mộc' },
+    { value: 'glass', label: '🪟 Cắt cánh kính & Phụ kiện' },
+    { value: 'min_late', label: '🪚 Dịch vụ Min-late / Gia công' }
+];
+window._paymentCodeTsOptions = (function() {
+    const opts = [];
+    (window.woodBoardPricesData || []).forEach(p => {
+        if (p.code) opts.push({ value: p.code, text: `${p.code} - ${p.name || ''}`, group: 'wood' });
+    });
+    (window.glassPricesData || []).forEach(p => {
+        if (p.code) opts.push({ value: p.code, text: `${p.code} - ${p.product_name || ''}`, group: 'glass' });
+    });
+    (window.minLatePricesData || []).forEach(p => {
+        const mCode = p.code || p.product_code || ('ML' + p.id);
+        opts.push({ value: mCode, text: `${mCode} - ${p.category_name || ''} - ${p.product_name || ''}`, group: 'min_late' });
+    });
+    return opts;
+})();
+window._supplyCodeTsOptions = (window.woodBoardPricesData || []).map(p => ({ value: p.code, text: p.code })).filter(o => o.value);
+@endonce
 var paymentDetailIndex = typeof window.paymentDetailIndex !== 'undefined' ? window.paymentDetailIndex : {{ isset($acrylicOrder) && isset($acrylicOrder->paymentDetails) ? $acrylicOrder->paymentDetails->count() : 0 }};
 window.paymentDetailIndex = paymentDetailIndex;
 var isMinLateOrderType = {{ $isMinLateOrder ? 'true' : 'false' }};
 
 function getPaymentCodeOptionsHtml() {
-    let optionsHtml = '<option value="">-- Chọn mã --</option>';
-    
-    // 1. Tấm ván riêng / Ván mộc
-    const boardPrices = window.woodBoardPricesData || [];
-    if (boardPrices.length > 0) {
-        optionsHtml += '<optgroup label="Tấm ván riêng / Ván mộc">';
-        boardPrices.forEach(p => {
-            if (p.code) {
-                optionsHtml += `<option value="${escapeHtml(p.code)}">${escapeHtml(p.code)} - ${escapeHtml(p.name || '')}</option>`;
-            }
-        });
-        optionsHtml += '</optgroup>';
-    }
-
-    // 2. Kính & Phụ kiện
-    const glassPrices = window.glassPricesData || [];
-    if (glassPrices.length > 0) {
-        optionsHtml += '<optgroup label="🪟 Cắt cánh kính & Phụ kiện">';
-        glassPrices.forEach(p => {
-            if (p.code) {
-                optionsHtml += `<option value="${escapeHtml(p.code)}">${escapeHtml(p.code)} - ${escapeHtml(p.product_name || '')}</option>`;
-            }
-        });
-        optionsHtml += '</optgroup>';
-    }
-
-    // 3. Dịch vụ Min-late
-    const minLatePrices = window.minLatePricesData || [];
-    if (minLatePrices.length > 0) {
-        optionsHtml += '<optgroup label="🪚 Dịch vụ Min-late / Gia công">';
-        minLatePrices.forEach(p => {
-            const mCode = p.code || p.product_code || ('ML' + p.id);
-            optionsHtml += `<option value="${escapeHtml(mCode)}">${escapeHtml(mCode)} - ${escapeHtml(p.category_name || '')} - ${escapeHtml(p.product_name || '')}</option>`;
-        });
-        optionsHtml += '</optgroup>';
-    }
-
-    return optionsHtml;
+    return '<option value="">-- Chọn mã --</option>';
 }
 
 function addPaymentDetail() {
@@ -766,14 +731,20 @@ window.addPaymentDetailWithData = function(code, name, unit, qty, price, priceOn
 function initPaymentCodeTomSelect(selectEl) {
     if (!selectEl || selectEl.tomselect) return;
     const row = selectEl.closest('.payment-detail-row');
+    const preselectedVal = selectEl.value || '';
     selectEl.style.setProperty('display', 'none', 'important');
 
     const ts = new TomSelect(selectEl, {
         wrapperClass: 'ts-wrapper tom-select-payment-code',
+        options: window._paymentCodeTsOptions || [],
+        optgroups: window._paymentCodeTsOptgroups || [],
+        optgroupField: 'group',
+        valueField: 'value',
+        labelField: 'text',
         create: true,
         placeholder: '-- Chọn mã --',
         allowEmptyOption: true,
-        maxOptions: null,
+        maxOptions: 60,
         dropdownParent: 'body',
         searchField: ['text', 'value'],
         render: {
@@ -786,6 +757,10 @@ function initPaymentCodeTomSelect(selectEl) {
             }
         }
     });
+    if (preselectedVal && !ts.options[preselectedVal]) {
+        ts.addOption({ value: preselectedVal, text: preselectedVal });
+        ts.setValue(preselectedVal, true);
+    }
 
     selectEl.style.setProperty('display', 'none', 'important');
 
