@@ -425,6 +425,7 @@
             $prevMonthYm = now()->subMonth()->format('Y-m');
             $ledgerRows = $ledgerStatement['rows'];
             $openingDebtVal = $ledgerStatement['opening_debt'];
+            $openingDebtDate = $ledgerStatement['opening_debt_date'] ?? null;
             $periodOrderTotalVal = $ledgerStatement['period_order_total'];
             $periodPaidTotalVal = $ledgerStatement['period_paid_total'];
             $periodClosingDebtVal = $ledgerStatement['period_closing_debt'];
@@ -545,62 +546,6 @@
             {{-- Toast feedback cho Copy ảnh Zalo --}}
             <div id="customer-ledger-toast" class="hidden mx-4 mt-3 rounded-xl px-4 py-2.5 text-xs font-semibold border"></div>
 
-            @if(!empty($snapshotReconciliations))
-            {{-- Đối soát công nợ chốt theo ngày đã import (không xuất trong ảnh Zalo) --}}
-            <div class="mx-4 mt-3 bg-indigo-50/60 border border-indigo-200 rounded-xl p-3.5">
-                <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
-                    <div class="flex items-center gap-2 text-xs font-bold text-indigo-900">
-                        <iconify-icon icon="solar:clipboard-check-bold-duotone" class="text-base text-indigo-600"></iconify-icon>
-                        <span>Đối soát công nợ chốt theo ngày (từ file Import)</span>
-                    </div>
-                    <span class="text-[11px] text-indigo-700">Công thức: Nợ PM tại ngày chốt = Nợ hiện tại - Đơn sau chốt + Thanh toán sau chốt</span>
-                </div>
-                <div class="overflow-x-auto bg-white rounded-lg border border-indigo-100">
-                    <table class="w-full text-xs">
-                        <thead class="bg-indigo-50/70 text-indigo-900 border-b border-indigo-100">
-                            <tr>
-                                <th class="py-2 px-3 text-left font-bold">Ngày chốt</th>
-                                <th class="py-2 px-3 text-right font-bold">Công nợ chốt (File)</th>
-                                <th class="py-2 px-3 text-right font-bold">Đơn sau ngày chốt</th>
-                                <th class="py-2 px-3 text-right font-bold">TT sau ngày chốt</th>
-                                <th class="py-2 px-3 text-right font-bold">Nợ PM tại ngày chốt</th>
-                                <th class="py-2 px-3 text-right font-bold">Chênh lệch</th>
-                                <th class="py-2 px-3 text-left font-bold">Nguồn / Nhóm file</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-neutral-100">
-                            @foreach($snapshotReconciliations as $sRec)
-                                <tr class="hover:bg-neutral-50/70">
-                                    <td class="py-2 px-3 font-bold text-neutral-800 whitespace-nowrap">{{ $sRec['snapshot_date_display'] }}</td>
-                                    <td class="py-2 px-3 text-right font-bold text-indigo-700 whitespace-nowrap">{{ number_format($sRec['snapshot_debt'], 0, ',', '.') }} đ</td>
-                                    <td class="py-2 px-3 text-right text-neutral-700 whitespace-nowrap">+{{ number_format($sRec['orders_after'], 0, ',', '.') }} đ</td>
-                                    <td class="py-2 px-3 text-right text-emerald-700 whitespace-nowrap">-{{ number_format($sRec['payments_after'], 0, ',', '.') }} đ</td>
-                                    <td class="py-2 px-3 text-right font-bold text-neutral-900 whitespace-nowrap">{{ number_format($sRec['pm_debt_at_snapshot'], 0, ',', '.') }} đ</td>
-                                    <td class="py-2 px-3 text-right whitespace-nowrap">
-                                        @if($sRec['is_matched'])
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Khớp (0 đ)</span>
-                                        @else
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                                {{ $sRec['diff'] >= 0 ? '+' : '' }}{{ number_format($sRec['diff'], 0, ',', '.') }} đ
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td class="py-2 px-3 text-[11px] text-neutral-500">
-                                        @if($sRec['snapshot']->market_group_name_snapshot)
-                                            <span class="font-semibold text-neutral-700">{{ $sRec['snapshot']->market_group_name_snapshot }}</span>
-                                        @endif
-                                        @if($sRec['snapshot']->source_file)
-                                            <span class="block truncate max-w-[200px]" title="{{ $sRec['snapshot']->source_file }}">{{ $sRec['snapshot']->source_file }}</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            @endif
-
             {{-- Vùng chụp ảnh gửi Zalo (Giao diện phần mềm gọn sạch, sắc nét) --}}
             <div class="p-3 sm:p-4 bg-neutral-50/70">
                 <div id="customer-ledger-capture-area" class="bg-white rounded-xl border border-neutral-200 shadow-2xs overflow-hidden">
@@ -621,7 +566,7 @@
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-right">
                             <div class="px-3 py-1.5 rounded-lg bg-neutral-50 border border-neutral-200">
-                                <div class="text-[10px] font-semibold text-neutral-500 uppercase">Dư nợ mang sang</div>
+                                <div class="text-[10px] font-semibold text-neutral-500 uppercase">Dư nợ mang sang{{ $openingDebtDate ? ' (' . $openingDebtDate . ')' : '' }}</div>
                                 <div class="text-xs font-bold text-neutral-800 mt-0.5">{{ number_format($openingDebtVal, 0, ',', '.') }} đ</div>
                             </div>
                             <div class="px-3 py-1.5 rounded-lg bg-neutral-50 border border-neutral-200">
@@ -657,7 +602,8 @@
                             <tbody>
                                 {{-- Dòng Dư Nợ Mang Sang --}}
                                 <tr style="background-color: #f8fafc; color: #0f172a; font-weight: 700;">
-                                    <td colspan="3" style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #334155;">Dư Nợ Mang Sang</td>
+                                    <td style="border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 12px; color: #475569;">{{ $openingDebtDate ?: '' }}</td>
+                                    <td colspan="2" style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #334155;">Dư Nợ Mang Sang</td>
                                     <td style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: right;"></td>
                                     <td style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: right;"></td>
                                     <td style="border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center;"></td>

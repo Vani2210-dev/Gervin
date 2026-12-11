@@ -669,6 +669,7 @@ class CustomerController extends Controller
         $monthEnd = null;
         $monthTitle = 'TOÀN BỘ';
         $monthShortLabel = '';
+        $openingDebtDate = null;
 
         if ($selectedMonth !== 'all') {
             $mCarbon = \Carbon\Carbon::parse($selectedMonth . '-01');
@@ -676,6 +677,7 @@ class CustomerController extends Controller
             $monthEnd = $mCarbon->copy()->endOfMonth()->format('Y-m-d');
             $monthTitle = 'T' . $mCarbon->format('n.Y');
             $monthShortLabel = 'T' . $mCarbon->format('m/Y');
+            $openingDebtDate = $mCarbon->copy()->subDay()->format('d/m/Y');
         }
 
         $openingDebt = $initialDebt;
@@ -735,6 +737,7 @@ class CustomerController extends Controller
             'month_short_label' => $monthShortLabel,
             'available_months'  => $availableMonths,
             'opening_debt'      => $openingDebt,
+            'opening_debt_date' => $openingDebtDate,
             'rows'              => $filteredRows,
             'total_rows_count'  => count($periodRows),
             'period_orders_cnt' => count(array_filter($periodRows, fn($r) => $r['event_type'] === 'order')),
