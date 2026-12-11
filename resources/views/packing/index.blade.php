@@ -1178,9 +1178,6 @@
 
             if (!packageId) {
                 renderPkgModalNewMode();
-                if (window.innerWidth >= 768) {
-                    setTimeout(() => document.getElementById('pkgModalScanInput')?.focus(), 120);
-                }
                 return;
             }
 
@@ -1246,9 +1243,6 @@
                     throw new Error(json.message || 'Không thể tải thông tin kiện.');
                 }
                 renderPkgModal(json.package);
-                if (json.package.status === 'draft' && PACKING_PERMISSIONS.canAdd && window.innerWidth >= 768) {
-                    setTimeout(() => document.getElementById('pkgModalScanInput')?.focus(), 100);
-                }
             } catch (err) {
                 showPkgModalAlert(err.message || 'Lỗi tải thông tin kiện.', false);
             } finally {
@@ -1551,10 +1545,6 @@
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = origHtml;
-                }
-                const camVisible = !document.getElementById('pkgModalCameraWrap')?.classList.contains('hidden');
-                if (!camVisible && window.innerWidth >= 768) {
-                    input.focus();
                 }
             }
         }
