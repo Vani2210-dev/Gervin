@@ -600,6 +600,12 @@ function updateMinLateSupplyGrainBadge(supplyRow, isHasGrain) {
     }
 }
 
+function findMinLateBoardPriceByCode(code) {
+    const target = String(code || '').trim().toUpperCase();
+    if (!target) return null;
+    return (window.woodBoardPricesData || []).find(p => String(p.code || '').trim().toUpperCase() === target) || null;
+}
+
 function handleMinLateSupplyCodeChange(selectEl, value) {
     const supplyRow = selectEl ? selectEl.closest('.order-supply-row') : null;
     if (!supplyRow) return;
@@ -609,8 +615,7 @@ function handleMinLateSupplyCodeChange(selectEl, value) {
         return;
     }
 
-    const boardList = window.woodBoardPricesData || [];
-    const price = boardList.find(p => p.code === value);
+    const price = findMinLateBoardPriceByCode(value);
     if (!price) {
         updateMinLateSupplyGrainBadge(supplyRow, false);
         return;
@@ -647,8 +652,17 @@ function handleMinLateSupplyCodeChange(selectEl, value) {
         if (directionInput) {
             const heightInput = itemRow.querySelector('input[name*="[height]"]');
             const hVal = heightInput ? heightInput.value.trim() : '';
-            directionInput.value = isHasGrain ? hVal : '0';
-            flashEl(directionInput);
+            if (isHasGrain) {
+                directionInput.value = hVal;
+                delete directionInput.dataset.manualDirection;
+                directionInput.dataset.lastAutoHeight = hVal;
+                flashEl(directionInput);
+            } else if (directionInput.dataset.manualDirection !== '1') {
+                // Với đơn Min-late / Flywood: mặc định vẫn bám theo Cao (vân) nếu chưa nhập tay
+                directionInput.value = hVal;
+                directionInput.dataset.lastAutoHeight = hVal;
+                flashEl(directionInput);
+            }
         }
     });
 }
@@ -852,12 +866,12 @@ function addMinLateOrderItem(button, isInitial = false, insertAfterRow = null) {
     let lastData = null;
     const selectEl = supplyRow.querySelector('.order-supply-code-select');
     const selectedCode = selectEl ? (selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value) : '';
-    const boardPrice = (window.woodBoardPricesData || []).find(p => p.code === selectedCode);
+    const boardPrice = findMinLateBoardPriceByCode(selectedCode);
     const defaultThickness = boardPrice ? (boardPrice.thickness || '') : '';
     const isNK = typeof window.isNhapKhoSelected === 'function' && window.isNhapKhoSelected();
     const defaultHeight = isNK ? 1220 : (lastData ? lastData.height : '');
     const defaultWidth = isNK ? 2440 : (lastData ? lastData.width : '');
-    const defaultDirection = (boardPrice && boardPrice.has_grain) ? (defaultHeight ? String(defaultHeight) : '') : (lastData ? lastData.direction : '0');
+    const defaultDirection = defaultHeight ? String(defaultHeight) : (lastData ? (lastData.direction ?? '') : '');
     
     const newItem = document.createElement('tr');
     newItem.className = 'order-item-row';
@@ -1296,28 +1310,54 @@ function calculateMinLateRowStats(row) {
     }
 }
 
-function syncMinLateGrainOnHeightChange(row) {
+function syncMinLateGrainOnHeightChange(row, force = false) {
     if (!row) return;
-    const supplyRow = row.closest('.order-supply-row');
-    if (!supplyRow) return;
-    const selectEl = supplyRow.querySelector('.order-supply-code-select');
-    const selectedCode = selectEl ? (selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value) : '';
-    const price = (window.woodBoardPricesData || []).find(p => p.code === selectedCode);
-    const isHasGrain = !!(price && price.has_grain);
-
     const directionInput = row.querySelector('input[name*="[direction]"]');
     const heightInput = row.querySelector('input[name*="[height]"]');
     if (!directionInput || !heightInput) return;
 
-    if (isHasGrain) {
-        directionInput.value = heightInput.value.trim();
-    } else if (!directionInput.value || directionInput.value !== '0') {
-        directionInput.value = '0';
+    const hVal = heightInput.value.trim();
+    if (!force && directionInput.dataset.manualDirection === '1') {
+        return;
     }
+
+    // Với Min-late & Flywood: tự động lấy chiều cao (Cao vân) điền sang Chiều vân
+    directionInput.value = hVal;
+    directionInput.dataset.lastAutoHeight = hVal;
 }
 
 function bindMinLateRowEvents(row) {
     if (!row) return;
+
+    const directionInput = row.querySelector('input[name*="[direction]"]');
+    const heightInputForInit = row.querySelector('input[name*="[height]"]');
+    if (directionInput && !directionInput.dataset.minLateGrainBound) {
+        directionInput.dataset.minLateGrainBound = '1';
+        const initDir = directionInput.value.trim();
+        const initH = heightInputForInit ? heightInputForInit.value.trim() : '';
+        const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
+        if (isExistingSavedRow && initDir !== '' && initDir !== initH) {
+            directionInput.dataset.manualDirection = '1';
+        } else {
+            directionInput.dataset.lastAutoHeight = initH;
+        }
+        ['input', 'change'].forEach(evtName => {
+            directionInput.addEventListener(evtName, (e) => {
+                if (!e.isTrusted) return;
+                const val = directionInput.value.trim();
+                const curH = (row.querySelector('input[name*="[height]"]')?.value || '').trim();
+                if (val === '') {
+                    delete directionInput.dataset.manualDirection;
+                    directionInput.dataset.lastAutoHeight = curH;
+                } else if (val !== curH) {
+                    directionInput.dataset.manualDirection = '1';
+                } else {
+                    delete directionInput.dataset.manualDirection;
+                    directionInput.dataset.lastAutoHeight = curH;
+                }
+            });
+        });
+    }
     
     const inputs = row.querySelectorAll('input[name*="[height]"], input[name*="[width]"], input[name*="[quantity]"], input[name*="[unit_price]"]');
     inputs.forEach(input => {
@@ -1501,6 +1541,7 @@ document.addEventListener('DOMContentLoaded', function() {
         bindMinLateRowEvents(row);
         const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
         if (!isExistingSavedRow) {
+            syncMinLateGrainOnHeightChange(row);
             calculateMinLateRowStats(row);
         }
         initMinLateBevelField(row);
@@ -1511,7 +1552,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const row = element.closest('.order-supply-row');
         if (row) {
             const code = element.tomselect ? element.tomselect.getValue() : element.value;
-            const price = (window.woodBoardPricesData || []).find(p => p.code === code);
+            const price = findMinLateBoardPriceByCode(code);
             updateMinLateSupplyGrainBadge(row, !!(price && price.has_grain));
         }
     });
@@ -2373,6 +2414,7 @@ function confirmMinLateExcelImport() {
                 setVal('input[name*="[cnc]"]', posNum(item.cnc));
 
                 if(typeof bindMinLateRowEvents === 'function') bindMinLateRowEvents(newRow);
+                if(typeof syncMinLateGrainOnHeightChange === 'function') syncMinLateGrainOnHeightChange(newRow, true);
                 if(typeof initMinLateBevelField === 'function') initMinLateBevelField(newRow);
             }
         });

@@ -1066,7 +1066,7 @@ class OrderController extends Controller
     private function loadOrderFormCatalogData(): array
     {
         return [
-            'woodBoardPrices' => \App\Models\WoodBoardPrice::orderBy('code', 'asc')->get(),
+            'woodBoardPrices' => \App\Models\WoodBoardPrice::with('board:id,has_grain')->orderBy('code', 'asc')->get(),
             'cncTemplates'    => \App\Models\CncTemplate::orderBy('id', 'asc')->get(),
             'glassPrices'     => \App\Models\GlassPrice::orderBy('code', 'asc')->get(),
             'minLatePrices'   => \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get(),

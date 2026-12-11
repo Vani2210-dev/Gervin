@@ -272,6 +272,10 @@
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Mã SP</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: left; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Tên sản phẩm</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Độ dày</th>
+                                                    @if($isReworkOrder)
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Cao (cũ)</th>
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Rộng (cũ)</th>
+                                                    @endif
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Cao (vân)</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Rộng</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Số lượng</th>
@@ -320,6 +324,15 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: monospace; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->product_name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
+                                                        @if($isReworkOrder)
+                                                            @php
+                                                                $oldSizeParts = preg_split('/\s*[xX×]\s*/', trim((string)($item->old_size ?? '')));
+                                                                $oldHeightVal = trim($oldSizeParts[0] ?? '');
+                                                                $oldWidthVal = trim($oldSizeParts[1] ?? '');
+                                                            @endphp
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldHeightVal !== '' ? $oldHeightVal : '—' }}</td>
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldWidthVal !== '' ? $oldWidthVal : '—' }}</td>
+                                                        @endif
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->height ?: '—' }}</td>
 @php
     $wVal = floatval($item->width ?? 0);
@@ -338,7 +351,7 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: ($item->vertical_grain_cnc ?: '—') }}</td>
                                                     </tr>
                                                 @empty
-                                                    <tr><td colspan="14" data-no-price-colspan="12" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
+                                                    <tr><td colspan="{{ $isReworkOrder ? 16 : 14 }}" data-no-price-colspan="{{ $isReworkOrder ? 14 : 12 }}" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
                                                 @endforelse
                                             </tbody>
                                             <tfoot>
@@ -347,6 +360,10 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @if($isReworkOrder)
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @endif
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumQty }}</td>
@@ -371,6 +388,10 @@
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Mã SP</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: left; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Tên sản phẩm</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Độ dày</th>
+                                                    @if($isReworkOrder)
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Cao (cũ)</th>
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Rộng (cũ)</th>
+                                                    @endif
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Cao</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Rộng</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Số lượng</th>
@@ -399,6 +420,15 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: monospace; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
+                                                        @if($isReworkOrder)
+                                                            @php
+                                                                $oldSizeParts = preg_split('/\s*[xX×]\s*/', trim((string)($item->old_size ?? '')));
+                                                                $oldHeightVal = trim($oldSizeParts[0] ?? '');
+                                                                $oldWidthVal = trim($oldSizeParts[1] ?? '');
+                                                            @endphp
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldHeightVal !== '' ? $oldHeightVal : '—' }}</td>
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldWidthVal !== '' ? $oldWidthVal : '—' }}</td>
+                                                        @endif
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $sizes['height'] ?? '—' }}</td>
 @php
     $wVal = floatval($sizes['width'] ?? ($item->width ?? 0));
@@ -420,7 +450,7 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: '—' }}</td>
                                                     </tr>
                                                 @empty
-                                                    <tr><td colspan="17" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
+                                                    <tr><td colspan="{{ $isReworkOrder ? 19 : 17 }}" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
                                                 @endforelse
                                             </tbody>
                                             <tfoot>
@@ -429,6 +459,10 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @if($isReworkOrder)
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @endif
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumQty }}</td>
@@ -450,6 +484,10 @@
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Mở cánh</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Màu nhôm</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Màu kính</th>
+                                                    @if($isReworkOrder)
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Cao (cũ)</th>
+                                                        <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap; background-color: #fefce8;">Rộng (cũ)</th>
+                                                    @endif
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Cao</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Rộng</th>
                                                     <th style="border: 1.5px solid #cbd5e1; padding: 9px 8px; text-align: center; color: #0f172a; font-weight: 700; font-size: 12.5px; text-transform: uppercase; white-space: nowrap;">Đơn vị</th>
@@ -475,6 +513,15 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->wing_opening_direction ?: '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->aluminum_color ?: '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->glass_color ?: '—' }}</td>
+                                                        @if($isReworkOrder)
+                                                            @php
+                                                                $oldSizeParts = preg_split('/\s*[xX×]\s*/', trim((string)($item->old_size ?? '')));
+                                                                $oldHeightVal = trim($oldSizeParts[0] ?? '');
+                                                                $oldWidthVal = trim($oldSizeParts[1] ?? '');
+                                                            @endphp
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldHeightVal !== '' ? $oldHeightVal : '—' }}</td>
+                                                            <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #475569; background-color: #fefce8; font-size: 13px; white-space: nowrap;">{{ $oldWidthVal !== '' ? $oldWidthVal : '—' }}</td>
+                                                        @endif
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->height ?: '—' }}</td>
 @php
     $wVal = floatval($item->width ?? 0);
@@ -491,7 +538,7 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: '—' }}</td>
                                                     </tr>
                                                 @empty
-                                                    <tr><td colspan="15" data-no-price-colspan="13" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
+                                                    <tr><td colspan="{{ $isReworkOrder ? 17 : 15 }}" data-no-price-colspan="{{ $isReworkOrder ? 15 : 13 }}" class="text-center text-xs text-neutral-400 py-4">Chưa có sản phẩm</td></tr>
                                                 @endforelse
                                             </tbody>
                                             <tfoot>
@@ -503,6 +550,10 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @if($isReworkOrder)
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                        <td style="border: 1px solid #cbd5e1;"></td>
+                                                    @endif
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>

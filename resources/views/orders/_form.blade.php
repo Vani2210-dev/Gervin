@@ -3092,6 +3092,16 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
+        if (targetEl.name && targetEl.name.includes('[direction]')) {
+            const dirRow = targetEl.closest('.order-item-row');
+            const curH = (dirRow?.querySelector('input[name*="[height]"]')?.value || '').trim();
+            if (val !== '' && val !== curH) {
+                targetEl.dataset.manualDirection = '1';
+            } else {
+                delete targetEl.dataset.manualDirection;
+            }
+        }
+
         targetEl.dispatchEvent(new Event('input', { bubbles: true }));
         targetEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -3145,6 +3155,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 try { calculateGlassTotalPrice(row); } catch(err) {}
             }
         } else if (supplyType === 'min_late') {
+            if (typeof syncMinLateGrainOnHeightChange === 'function') {
+                try { syncMinLateGrainOnHeightChange(row); } catch(err) {}
+            }
             if (typeof calculateMinLateRowStats === 'function') {
                 try { calculateMinLateRowStats(row); } catch(err) {}
             }
@@ -3152,6 +3165,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 try { calculateMinLateTotalPrice(row); } catch(err) {}
             }
         } else {
+            if (typeof syncGrainOnHeightChange === 'function') {
+                try { syncGrainOnHeightChange(row); } catch(err) {}
+            }
             if (typeof applyNarrowWidthRule === 'function') {
                 try { applyNarrowWidthRule(row, false); } catch(err) {}
             }

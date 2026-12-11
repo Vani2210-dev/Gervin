@@ -25,7 +25,7 @@
     }
     $hasPaymentDetails = !$isWarranty && $paymentDetailsList->count() > 0;
     $isMinLateOrder = in_array($currentOrderType ?? '', ['acrylic', 'glass', 'min_late', 'Flywood', 'plywood', 'lic', 'service']);
-    $woodBoardPrices = $woodBoardPrices ?? \App\Models\WoodBoardPrice::orderBy('code', 'asc')->get();
+    $woodBoardPrices = $woodBoardPrices ?? \App\Models\WoodBoardPrice::with('board:id,has_grain')->orderBy('code', 'asc')->get();
     $glassPrices = $glassPrices ?? \App\Models\GlassPrice::orderBy('code', 'asc')->get();
     $minLatePrices = $minLatePrices ?? \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
     $serviceCombos = $serviceCombos ?? \App\Models\OrderServiceCombo::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
