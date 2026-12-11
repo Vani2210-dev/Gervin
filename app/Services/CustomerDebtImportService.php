@@ -580,4 +580,116 @@ class CustomerDebtImportService
         $num = round($num, 0);
         return $isNegative ? -$num : $num;
     }
+
+    /**
+     * Đồng bộ công nợ hiện tại (customers.debt) về công nợ chốt ($snapshotDate) đối với
+     * những khách hàng chưa phát sinh đơn hàng hoặc thanh toán nào sau ngày chốt (và sau thời điểm import).
+     */
+    public function applySnapshotDebtToInactiveCustomers(string $snapshotDate = '2026-11-30', bool $dryRun = false): array
+    {
+        $snapshotDate = Carbon::parse($snapshotDate)->format('Y-m-d');
+        $cutoffEnd = $snapshotDate . ' 23:59:59';
+
+        $snapshots = CustomerDebtSnapshot::with('customer')
+            ->whereDate('snapshot_date', $snapshotDate)
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $stats = [
+            'snapshot_date'        => $snapshotDate,
+            'snapshots_found'      => $snapshots->count(),
+            'eligible'             => 0,
+            'updated'              => 0,
+            'already_matched'      => 0,
+            'skipped_has_activity' => 0,
+            'updated_customers'    => [],
+        ];
+
+        if ($snapshots->isEmpty()) {
+            return $stats;
+        }
+
+        $customerIds = $snapshots->pluck('customer_id')->unique()->filter()->values()->all();
+
+        $orderStatsByCust = Order::whereIn('customer_id', $customerIds)
+            ->whereNotNhapKho()
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('board_return_status')
+                  ->orWhere('board_return_status', '!=', 'returned');
+            })
+            ->selectRaw('customer_id, MAX(COALESCE(order_date, created_at)) as max_order_dt, MAX(created_at) as max_created_at')
+            ->groupBy('customer_id')
+            ->get()
+            ->keyBy('customer_id');
+
+        $paymentStatsByCust = CustomerPayment::whereIn('customer_id', $customerIds)
+            ->selectRaw('customer_id, MAX(DATE(COALESCE(payment_date, created_at))) as max_pay_date, MAX(created_at) as max_created_at')
+            ->groupBy('customer_id')
+            ->get()
+            ->keyBy('customer_id');
+
+        foreach ($snapshots as $snap) {
+            /** @var Customer|null $customer */
+            $customer = $snap->customer;
+            if (!$customer) {
+                continue;
+            }
+
+            $cid = (int) $customer->id;
+            $snapCreatedAt = $snap->created_at ? Carbon::parse($snap->created_at) : null;
+
+            $hasOrderAfter = false;
+            $oStat = $orderStatsByCust->get($cid);
+            if ($oStat) {
+                if ($oStat->max_order_dt && (string) $oStat->max_order_dt > $cutoffEnd) {
+                    $hasOrderAfter = true;
+                } elseif ($snapCreatedAt && $oStat->max_created_at && Carbon::parse($oStat->max_created_at)->gt($snapCreatedAt)) {
+                    $hasOrderAfter = true;
+                }
+            }
+
+            $hasPaymentAfter = false;
+            $pStat = $paymentStatsByCust->get($cid);
+            if ($pStat) {
+                if ($pStat->max_pay_date && (string) $pStat->max_pay_date > $snapshotDate) {
+                    $hasPaymentAfter = true;
+                } elseif ($snapCreatedAt && $pStat->max_created_at && Carbon::parse($pStat->max_created_at)->gt($snapCreatedAt)) {
+                    $hasPaymentAfter = true;
+                }
+            }
+
+            if ($hasOrderAfter || $hasPaymentAfter) {
+                $stats['skipped_has_activity']++;
+                continue;
+            }
+
+            $stats['eligible']++;
+            $targetDebt = round((float) $snap->snapshot_debt, 0);
+            $currentDebt = round((float) ($customer->debt ?? 0), 0);
+
+            if (abs($currentDebt - $targetDebt) < 1) {
+                $stats['already_matched']++;
+                continue;
+            }
+
+            if (!$dryRun) {
+                DB::transaction(function () use ($customer, $targetDebt) {
+                    $customer->update(['debt' => $targetDebt]);
+                    CustomerDebtService::syncCustomerDailyDebts($customer);
+                });
+            }
+
+            $stats['updated']++;
+            $stats['updated_customers'][] = [
+                'id'            => $customer->id,
+                'customer_code' => $customer->customer_code,
+                'name'          => $customer->name,
+                'old_debt'      => $currentDebt,
+                'new_debt'      => $targetDebt,
+            ];
+        }
+
+        return $stats;
+    }
 }

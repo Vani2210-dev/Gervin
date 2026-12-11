@@ -2368,6 +2368,39 @@ class CustomerController extends Controller
     }
 
     /**
+     * Áp dụng công nợ chốt tại ngày $snapshot_date làm công nợ hiện tại cho các khách hàng
+     * chưa phát sinh thêm đơn hàng hoặc thanh toán nào sau ngày chốt đó.
+     */
+    public function applySnapshotDebt(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->can('edit customer') || $user->hasRole('Admin')), 403);
+
+        $validated = $request->validate([
+            'snapshot_date' => 'required|date',
+        ]);
+
+        $stats = app(CustomerDebtImportService::class)->applySnapshotDebtToInactiveCustomers(
+            $validated['snapshot_date']
+        );
+
+        $dateLabel = \Carbon\Carbon::parse($stats['snapshot_date'])->format('d/m/Y');
+
+        if ($stats['snapshots_found'] === 0) {
+            return redirect()
+                ->route('customers.index', ['snapshot_date' => $stats['snapshot_date']])
+                ->with('error', "Không tìm thấy dữ liệu công nợ chốt nào cho ngày {$dateLabel}.");
+        }
+
+        $msg = "Đã đồng bộ công nợ chốt ngày {$dateLabel}: Cập nhật {$stats['updated']} KH chưa phát sinh đơn/thanh toán sau chốt "
+            . "(Đã khớp sẵn: {$stats['already_matched']} KH | Bỏ qua do có phát sinh sau chốt: {$stats['skipped_has_activity']} KH).";
+
+        return redirect()
+            ->route('customers.index', ['snapshot_date' => $stats['snapshot_date']])
+            ->with('success', $msg);
+    }
+
+    /**
      * Tải file Excel mẫu chuẩn cho import khách hàng & công nợ chốt ngày.
      */
     public function downloadImportTemplate()

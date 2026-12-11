@@ -2027,14 +2027,47 @@ select.tomselected {
             </div>
         </div>
 
-        <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/70 flex justify-end gap-2.5">
-            <button type="button" onclick="closeModal('import-customer-debt-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Hủy</button>
-            <button type="submit" class="btn bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm">
-                <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
-                Bắt đầu Import &amp; Lưu đối soát
+        <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/70 flex items-center justify-between flex-wrap gap-2.5">
+            @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+            <button type="button" onclick="submitApplySnapshotDebtForm()"
+                class="btn bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-3.5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5"
+                title="Cập nhật công nợ hiện tại bằng số chốt đối với khách hàng chưa phát sinh đơn hàng hoặc thanh toán sau ngày chốt">
+                <iconify-icon icon="solar:refresh-circle-bold" class="text-base text-amber-600"></iconify-icon>
+                <span>Chuyển nợ chốt cho KH chưa phát sinh</span>
             </button>
+            @endif
+            <div class="flex items-center gap-2.5 ml-auto">
+                <button type="button" onclick="closeModal('import-customer-debt-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Hủy</button>
+                <button type="submit" class="btn bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm">
+                    <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
+                    Bắt đầu Import &amp; Lưu đối soát
+                </button>
+            </div>
         </div>
     </form>
+    @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+    <form id="applySnapshotDebtForm" method="POST" action="{{ route('customers.apply-snapshot-debt') }}" class="hidden">
+        @csrf
+        <input type="hidden" name="snapshot_date" id="apply_snapshot_date_hidden" value="2026-11-30">
+    </form>
+    <script>
+        function submitApplySnapshotDebtForm() {
+            const dateInput = document.getElementById('import_snapshot_date');
+            const snapDate = dateInput ? dateInput.value : '2026-11-30';
+            if (!snapDate) {
+                alert('Vui lòng chọn ngày chốt công nợ.');
+                return;
+            }
+            const parts = snapDate.split('-');
+            const disp = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : snapDate;
+            if (!confirm(`Chuyển công nợ hiện tại về công nợ chốt ngày ${disp} cho toàn bộ khách hàng chưa thêm đơn hàng hoặc thanh toán sau ngày ${disp}?`)) {
+                return;
+            }
+            document.getElementById('apply_snapshot_date_hidden').value = snapDate;
+            document.getElementById('applySnapshotDebtForm').submit();
+        }
+    </script>
+    @endif
 </x-modal>
 @endif
 
