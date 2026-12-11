@@ -43,6 +43,7 @@ class PackingPackageController extends Controller
         // Phân trang danh sách đang đóng gói
         $draftQuery = PackingPackage::with('packer')
             ->withCount('packagedItems as items_count')
+            ->withCount('items as total_items_count')
             ->where('status', 'draft')
             ->latest();
         $this->applyDateFilter($draftQuery, $request, 'created_at');
@@ -53,6 +54,7 @@ class PackingPackageController extends Controller
         // Phân trang danh sách đã hoàn tất
         $completedQuery = PackingPackage::with('packer')
             ->withCount('packagedItems as items_count')
+            ->withCount('items as total_items_count')
             ->where('status', 'completed')
             ->latest();
         $this->applyDateFilter($completedQuery, $request, 'created_at');
@@ -173,6 +175,14 @@ class PackingPackageController extends Controller
         $customName = $request->filled('name') ? trim($request->input('name')) : null;
         $package = $this->createDraftPackage($customName);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Tạo kiện đóng gói {$package->name} thành công.",
+                'package' => $this->buildPackagePopupPayload($package),
+            ]);
+        }
+
         return redirect()
             ->route('processes.packing.show', $package)
             ->with('success', "Tạo kiện đóng gói {$package->name} thành công.");
@@ -265,8 +275,15 @@ class PackingPackageController extends Controller
             ->first();
     }
 
-    public function show(PackingPackage $package)
+    public function show(Request $request, PackingPackage $package)
     {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'package' => $this->buildPackagePopupPayload($package),
+            ]);
+        }
+
         $package->load(['packer']);
 
         $perPage = intval(request()->input('per_page', 15));
@@ -510,15 +527,13 @@ class PackingPackageController extends Controller
             $packageItem->load('itemCode');
             $this->loadMorphCodeRelations(collect([$packageItem->itemCode]));
 
-            $package->load('items.itemCode');
-            $this->loadMorphCodeRelations($package->items->map(fn($item) => $item->itemCode)->filter());
-
             return response()->json([
                 'success' => true,
                 'message' => 'Đã thêm linh kiện vào kiện.',
                 'data' => $this->formatPackageItem($packageItem),
                 'items_count' => $package->packagedItems()->count() . '/' . $package->items()->count(),
                 'orders_data' => $this->getPackageOrdersData($package),
+                'package' => $this->buildPackagePopupPayload($package),
             ]);
         }
 
@@ -604,24 +619,29 @@ class PackingPackageController extends Controller
         }
 
         if ($request->expectsJson()) {
-            // Reload package items relationship to make sure it excludes the deleted items
-            $package->load('items.itemCode');
-            $this->loadMorphCodeRelations($package->items->map(fn($it) => $it->itemCode)->filter());
-
             return response()->json([
                 'success' => true,
                 'message' => 'Đã xóa linh kiện khỏi kiện.',
                 'items_count' => $package->packagedItems()->count() . '/' . $package->items()->count(),
                 'orders_data' => $this->getPackageOrdersData($package),
+                'package' => $this->buildPackagePopupPayload($package),
             ]);
         }
 
         return back()->with('success', 'Đã xóa linh kiện khỏi kiện.');
     }
 
-    public function complete(PackingPackage $package)
+    public function complete(Request $request, PackingPackage $package)
     {
         if ($package->status === 'completed') {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Kiện đã hoàn tất trước đó.',
+                    'package' => $this->buildPackagePopupPayload($package),
+                ]);
+            }
+
             return redirect()
                 ->route('processes.packing.show', $package)
                 ->with('success', 'Kiện đã hoàn tất trước đó.');
@@ -629,18 +649,41 @@ class PackingPackageController extends Controller
 
         $package->update(['status' => 'completed']);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Hoàn tất đóng gói thành công.',
+                'package' => $this->buildPackagePopupPayload($package),
+            ]);
+        }
+
         return redirect()
             ->route('processes.packing')
             ->with('success', 'Hoàn tất đóng gói thành công.');
     }
 
-    public function reopen(PackingPackage $package)
+    public function reopen(Request $request, PackingPackage $package)
     {
         if ($package->delivered_at) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Kiện đã xác nhận nhận hàng, không thể mở lại.',
+                ], 400);
+            }
+
             return back()->with('error', 'Kiện đã xác nhận nhận hàng, không thể mở lại.');
         }
 
         $package->update(['status' => 'draft']);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Đã mở lại kiện. Bạn có thể tiếp tục đóng gói hoặc chỉnh sửa linh kiện.',
+                'package' => $this->buildPackagePopupPayload($package),
+            ]);
+        }
 
         return redirect()
             ->route('processes.packing.show', $package)
@@ -650,6 +693,13 @@ class PackingPackageController extends Controller
     public function update(Request $request, PackingPackage $package)
     {
         if ($package->delivered_at) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Kiện đã xác nhận nhận hàng, không thể chỉnh sửa.',
+                ], 400);
+            }
+
             return back()->with('error', 'Kiện đã xác nhận nhận hàng, không thể chỉnh sửa.');
         }
 
@@ -658,8 +708,16 @@ class PackingPackageController extends Controller
         ]);
 
         $package->update([
-            'name' => $validated['name'],
+            'name' => trim($validated['name']),
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Cập nhật tên kiện thành công.',
+                'package' => $this->buildPackagePopupPayload($package),
+            ]);
+        }
 
         return back()->with('success', 'Cập nhật tên kiện thành công.');
     }
@@ -874,6 +932,57 @@ class PackingPackageController extends Controller
             ]),
             'created_at' => $packageItem->created_at,
             'created_at_label' => $packageItem->created_at?->format('H:i:s d/m/Y'),
+        ];
+    }
+
+    /**
+     * Dữ liệu JSON dùng cho popup đóng gói trực tiếp tại trang danh sách kiện.
+     */
+    private function buildPackagePopupPayload(PackingPackage $package): array
+    {
+        $package->unsetRelation('items');
+        $package->load(['packer', 'items.itemCode']);
+
+        $codes = $package->items->map(fn ($item) => $item->itemCode)->filter();
+        $this->loadMorphCodeRelations($codes);
+
+        // Sắp xếp tấm đã quét mới nhất lên trước, tấm chưa quét ở sau
+        $sortedItems = $package->items->sort(function (PackingPackageItem $a, PackingPackageItem $b) {
+            if ((bool) $a->is_packaged !== (bool) $b->is_packaged) {
+                return $a->is_packaged ? -1 : 1;
+            }
+            $aTime = $a->updated_at?->timestamp ?? $a->created_at?->timestamp ?? 0;
+            $bTime = $b->updated_at?->timestamp ?? $b->created_at?->timestamp ?? 0;
+            if ($aTime !== $bTime) {
+                return $bTime <=> $aTime;
+            }
+            return $b->id <=> $a->id;
+        })->values();
+
+        $formattedItems = $sortedItems->map(fn (PackingPackageItem $item) => $this->formatPackageItem($item))->values()->all();
+        $packagedCount = $package->items->where('is_packaged', true)->count();
+        $totalCount = $package->items->count();
+
+        return [
+            'id' => $package->id,
+            'name' => $package->name,
+            'status' => $package->status,
+            'delivered_at' => optional($package->delivered_at)->format('H:i:s d/m/Y'),
+            'packer_name' => $package->packer?->name ?? '—',
+            'created_at_label' => $package->created_at?->format('H:i:s d/m/Y') ?? '—',
+            'packaged_count' => $packagedCount,
+            'total_count' => $totalCount,
+            'items_count' => "{$packagedCount}/{$totalCount}",
+            'items' => $formattedItems,
+            'orders_data' => $this->getPackageOrdersData($package),
+            'urls' => [
+                'show' => route('processes.packing.show', $package),
+                'store_item' => route('processes.packing.items.store', $package),
+                'complete' => route('processes.packing.complete', $package),
+                'reopen' => route('processes.packing.reopen', $package),
+                'update' => route('processes.packing.update', $package),
+                'destroy' => route('processes.packing.destroy', $package),
+            ],
         ];
     }
 

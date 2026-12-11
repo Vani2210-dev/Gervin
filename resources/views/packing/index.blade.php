@@ -6,6 +6,7 @@
     $currentUser = auth()->user();
     $canDeletePacking = $currentUser?->can('delete packing') ?? false;
     $canAddPacking = $currentUser?->can('add packing') ?? false;
+    $canCompletePacking = $currentUser?->can('complete packing') ?? false;
     $search = $search ?? '';
     $isFiltered = $search !== ''
         || request()->filled('start_date')
@@ -22,14 +23,16 @@
         .packing-page__completed-cell--name {
             text-align: left !important;
         }
-        #scanOrderReader video {
+        #scanOrderReader video,
+        #pkgModalReader video {
             width: 100% !important;
-            max-height: 240px !important;
+            max-height: 220px !important;
             object-fit: cover !important;
         }
         @media (min-width: 640px) {
-            #scanOrderReader video {
-                max-height: 300px !important;
+            #scanOrderReader video,
+            #pkgModalReader video {
+                max-height: 280px !important;
             }
         }
     </style>
@@ -107,14 +110,12 @@
                     <iconify-icon icon="lucide:qr-code" class="text-base sm:text-xl"></iconify-icon>
                     <span>Quét đơn</span>
                 </button>
-                <form method="POST" action="{{ route('processes.packing.store') }}" class="flex-1 sm:flex-initial inline-flex m-0">
-                    @csrf
-                    <button type="submit"
-                        class="packing-page__create-package-button btn bg-primary-600 hover:bg-primary-700 text-white w-full sm:w-auto px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 font-semibold text-xs sm:text-sm shadow-sm whitespace-nowrap">
-                        <iconify-icon icon="lucide:plus" class="packing-page__create-package-icon text-base sm:text-xl"></iconify-icon>
-                        <span class="packing-page__create-package-label">Tạo kiện mới</span>
-                    </button>
-                </form>
+                <button type="button"
+                    onclick="openPackagePackingModal(null)"
+                    class="packing-page__create-package-button btn bg-primary-600 hover:bg-primary-700 text-white flex-1 sm:flex-initial sm:w-auto px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 font-semibold text-xs sm:text-sm shadow-sm whitespace-nowrap">
+                    <iconify-icon icon="lucide:plus" class="packing-page__create-package-icon text-base sm:text-xl"></iconify-icon>
+                    <span class="packing-page__create-package-label">Tạo kiện mới</span>
+                </button>
             @endcan
         </div>
     </div>
@@ -157,8 +158,85 @@
                 </div>
             </div>
 
-            <div class="packing-page__draft-card-body card-body">
-                <div class="packing-page__draft-table-wrap table-responsive">
+            <div class="packing-page__draft-card-body card-body p-3 sm:p-6">
+                {{-- Giao diện thẻ gọn trên điện thoại cho Đang đóng gói --}}
+                <div class="md:hidden space-y-2.5">
+                    @forelse($draftPackages as $package)
+                        @php
+                            $pkgTotal = (int) ($package->total_items_count ?? 0);
+                            $pkgDone = (int) ($package->items_count ?? 0);
+                            $isAllScanned = $pkgTotal > 0 && $pkgDone >= $pkgTotal;
+                        @endphp
+                        <div onclick="openPackagePackingModal({{ $package->id }})"
+                            class="border border-neutral-200 rounded-xl p-3 bg-white hover:border-primary-300 active:bg-neutral-50 transition-colors cursor-pointer space-y-2.5 shadow-2xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-sm text-neutral-900">{{ $package->name }}</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border {{ $isAllScanned ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}">
+                                            {{ $pkgTotal > 0 ? "{$pkgDone}/{$pkgTotal}" : $pkgDone }} tấm
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-neutral-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                        <span>{{ $package->packer?->name ?? '—' }}</span>
+                                        <span>·</span>
+                                        <span>{{ $package->created_at->format('H:i d/m') }}</span>
+                                    </div>
+                                </div>
+                                @if(!empty($package->order_codes))
+                                    <div class="flex flex-wrap justify-end gap-1 shrink-0" onclick="event.stopPropagation()">
+                                        @foreach($package->order_codes as $ord)
+                                            <a href="{{ route('orders.show', $ord['id']) }}"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-primary-50 text-primary-700 border border-primary-200">
+                                                {{ $ord['order_code'] }}
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+
+                            <div class="flex items-center gap-1.5 pt-1 border-t border-neutral-100" onclick="event.stopPropagation()">
+                                <button type="button"
+                                    onclick="openPackagePackingModal({{ $package->id }})"
+                                    class="flex-1 btn bg-primary-600 hover:bg-primary-700 text-white py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5">
+                                    <iconify-icon icon="lucide:scan-line" class="text-sm"></iconify-icon>
+                                    <span>Đóng gói</span>
+                                </button>
+                                <button type="button"
+                                    onclick="ZebraPacking.quickPrint({{ $package->id }}, this, event)"
+                                    class="btn bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1"
+                                    title="In tem Zebra">
+                                    <iconify-icon icon="lucide:printer" class="text-sm"></iconify-icon>
+                                    <span>In tem</span>
+                                </button>
+                                @if($canCompletePacking && $pkgDone > 0)
+                                    <button type="button"
+                                        onclick="quickCompletePackage({{ $package->id }}, {{ $pkgDone }}, {{ $pkgTotal }}, this)"
+                                        class="btn bg-success-600 hover:bg-success-700 text-white py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1"
+                                        title="Hoàn tất đóng gói">
+                                        <iconify-icon icon="lucide:check-circle-2" class="text-sm"></iconify-icon>
+                                        <span>Xong</span>
+                                    </button>
+                                @endif
+                                @can('delete packing')
+                                    <form method="POST" action="{{ route('processes.packing.destroy', $package) }}" onsubmit="return confirm('Bạn có chắc chắn muốn xóa kiện này?')" class="inline-flex m-0">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                            class="w-8 h-8 rounded-lg bg-danger-50 text-danger-600 border border-danger-100 inline-flex items-center justify-center"
+                                            title="Xóa kiện">
+                                            <iconify-icon icon="lucide:trash-2" class="text-sm"></iconify-icon>
+                                        </button>
+                                    </form>
+                                @endcan
+                            </div>
+                        </div>
+                    @empty
+                        <div class="py-10 text-center text-sm text-neutral-400">Không có kiện nào đang đóng gói.</div>
+                    @endforelse
+                </div>
+
+                <div class="packing-page__draft-table-wrap table-responsive hidden md:block">
                     <table class="packing-page__draft-table table basic-border-table mb-0">
                         <thead class="packing-page__draft-thead">
                             <tr class="packing-page__draft-head-row">
@@ -166,13 +244,18 @@
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--created-at border-r border-neutral-200 last:border-r-0">Thời gian tạo</th>
-                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--count border-r border-neutral-200 last:border-r-0 text-center">Số linh kiện</th>
+                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--count border-r border-neutral-200 last:border-r-0 text-center">Tiến độ</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--action border-r border-neutral-200 last:border-r-0 text-end">Hành động</th>
                             </tr>
                         </thead>
                         <tbody class="packing-page__draft-tbody">
                             @forelse($draftPackages as $package)
-                                <tr class="packing-page__draft-row cursor-pointer hover:bg-neutral-50" onclick="window.location='{{ route('processes.packing.show', $package) }}'">
+                                @php
+                                    $pkgTotal = (int) ($package->total_items_count ?? 0);
+                                    $pkgDone = (int) ($package->items_count ?? 0);
+                                    $isAllScanned = $pkgTotal > 0 && $pkgDone >= $pkgTotal;
+                                @endphp
+                                <tr class="packing-page__draft-row cursor-pointer hover:bg-neutral-50" onclick="openPackagePackingModal({{ $package->id }})">
                                     <td class="packing-page__draft-cell col-order-code border-r border-neutral-200 last:border-r-0">
                                         @if(!empty($package->order_codes))
                                             <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
@@ -200,15 +283,31 @@
                                         </div>
                                     </td>
                                     <td class="packing-page__draft-cell packing-page__draft-cell--created-at border-r border-neutral-200 last:border-r-0 text-secondary-light">{{ $package->created_at->format('H:i:s d/m/Y') }}</td>
-                                    <td class="packing-page__draft-cell packing-page__draft-cell--count border-r border-neutral-200 last:border-r-0 text-center font-semibold text-secondary-light">{{ $package->items_count }}</td>
+                                    <td class="packing-page__draft-cell packing-page__draft-cell--count border-r border-neutral-200 last:border-r-0 text-center">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $isAllScanned ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : ($pkgDone > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200') }}">
+                                            {{ $pkgTotal > 0 ? "{$pkgDone}/{$pkgTotal}" : $pkgDone }}
+                                        </span>
+                                    </td>
                                     <td class="packing-page__draft-cell packing-page__draft-cell--action border-r border-neutral-200 last:border-r-0 text-end">
                                         <div class="flex items-center justify-end gap-1.5" onclick="event.stopPropagation()">
-                                            <!-- Nút Vào đóng gói tiếp / Quét linh kiện -->
-                                            <a href="{{ route('processes.packing.show', $package) }}"
-                                                class="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 border border-primary-100 hover:bg-primary-600 hover:text-white hover:border-primary-600 transition-colors inline-flex items-center justify-center shadow-sm"
-                                                title="Đóng gói tiếp / Quét linh kiện">
-                                                <iconify-icon icon="lucide:package-open" class="text-base"></iconify-icon>
-                                            </a>
+                                            <!-- Nút Mở popup đóng gói / Quét linh kiện -->
+                                            <button type="button"
+                                                onclick="openPackagePackingModal({{ $package->id }})"
+                                                class="px-2.5 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 transition-colors inline-flex items-center gap-1.5 font-semibold text-xs shadow-sm"
+                                                title="Mở popup đóng gói / Quét linh kiện">
+                                                <iconify-icon icon="lucide:package-open" class="text-sm"></iconify-icon>
+                                                <span>Đóng gói</span>
+                                            </button>
+
+                                            <!-- Nút Hoàn tất nhanh -->
+                                            @if($canCompletePacking && $pkgDone > 0)
+                                                <button type="button"
+                                                    onclick="quickCompletePackage({{ $package->id }}, {{ $pkgDone }}, {{ $pkgTotal }}, this)"
+                                                    class="w-8 h-8 rounded-lg bg-success-50 text-success-600 border border-success-200 hover:bg-success-600 hover:text-white hover:border-success-600 transition-colors inline-flex items-center justify-center shadow-sm"
+                                                    title="Hoàn tất đóng gói">
+                                                    <iconify-icon icon="lucide:check-circle-2" class="text-base"></iconify-icon>
+                                                </button>
+                                            @endif
 
                                             <!-- Nút In tem kiện Zebra -->
                                             <button type="button"
@@ -288,8 +387,56 @@
                 </div>
             </div>
 
-            <div class="packing-page__completed-card-body card-body">
-                <div class="packing-page__completed-table-wrap table-responsive">
+            <div class="packing-page__completed-card-body card-body p-3 sm:p-6">
+                {{-- Giao diện thẻ gọn trên điện thoại cho Đã hoàn tất --}}
+                <div class="md:hidden space-y-2.5">
+                    @forelse($completedPackages as $package)
+                        <div onclick="openPackagePackingModal({{ $package->id }})"
+                            class="border border-neutral-200 rounded-xl p-3 bg-white hover:border-primary-300 active:bg-neutral-50 transition-colors cursor-pointer space-y-2 shadow-2xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-sm text-neutral-900">{{ $package->name }}</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-success-50 text-success-700 border border-success-200">
+                                            {{ $package->items_count }} tấm
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-neutral-500 mt-0.5">
+                                        {{ $package->packer?->name ?? '—' }} · {{ $package->created_at->format('H:i d/m') }}
+                                    </div>
+                                </div>
+                                @if(!empty($package->order_codes))
+                                    <div class="flex flex-wrap justify-end gap-1 shrink-0" onclick="event.stopPropagation()">
+                                        @foreach($package->order_codes as $ord)
+                                            <a href="{{ route('orders.show', $ord['id']) }}"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-primary-50 text-primary-700 border border-primary-200">
+                                                {{ $ord['order_code'] }}
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                            <div class="flex items-center gap-1.5 pt-1 border-t border-neutral-100" onclick="event.stopPropagation()">
+                                <button type="button"
+                                    onclick="openPackagePackingModal({{ $package->id }})"
+                                    class="flex-1 btn bg-primary-50 text-primary-700 border border-primary-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1">
+                                    <iconify-icon icon="lucide:eye" class="text-sm"></iconify-icon>
+                                    <span>Chi tiết</span>
+                                </button>
+                                <button type="button"
+                                    onclick="ZebraPacking.quickPrint({{ $package->id }}, this, event)"
+                                    class="btn bg-emerald-50 text-emerald-700 border border-emerald-200 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1">
+                                    <iconify-icon icon="lucide:printer" class="text-sm"></iconify-icon>
+                                    <span>In tem</span>
+                                </button>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="py-10 text-center text-sm text-neutral-400">Không có kiện nào đã hoàn tất.</div>
+                    @endforelse
+                </div>
+
+                <div class="packing-page__completed-table-wrap table-responsive hidden md:block">
                     <table class="packing-page__completed-table table basic-border-table mb-0">
                         <thead class="packing-page__completed-thead">
                             <tr class="packing-page__completed-head-row">
@@ -303,7 +450,7 @@
                         </thead>
                         <tbody class="packing-page__completed-tbody">
                             @forelse($completedPackages as $package)
-                                <tr class="packing-page__completed-row cursor-pointer hover:bg-neutral-50" onclick="window.location='{{ route('processes.packing.show', $package) }}'">
+                                <tr class="packing-page__completed-row cursor-pointer hover:bg-neutral-50" onclick="openPackagePackingModal({{ $package->id }})">
                                     <td class="packing-page__completed-cell col-order-code border-r border-neutral-200 last:border-r-0">
                                         @if(!empty($package->order_codes))
                                             <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
@@ -333,11 +480,12 @@
                                     <td class="packing-page__completed-cell packing-page__completed-cell--action border-r border-neutral-200 last:border-r-0 text-end">
                                         <div class="flex items-center justify-end gap-1.5" onclick="event.stopPropagation()">
                                             <!-- Nút Xem chi tiết kiện -->
-                                            <a href="{{ route('processes.packing.show', $package) }}"
+                                            <button type="button"
+                                                onclick="openPackagePackingModal({{ $package->id }})"
                                                 class="packing-page__completed-view-button w-8 h-8 rounded-lg bg-primary-50 text-primary-600 border border-primary-100 hover:bg-primary-600 hover:text-white hover:border-primary-600 transition-colors inline-flex items-center justify-center shadow-sm"
                                                 title="Xem chi tiết kiện">
                                                 <iconify-icon icon="lucide:eye" class="packing-page__completed-view-icon text-base"></iconify-icon>
-                                            </a>
+                                            </button>
 
                                             <!-- Nút In tem kiện Zebra -->
                                             <button type="button"
@@ -621,10 +769,10 @@
                         <button type="button" onclick="ZebraPacking.quickPrint(${res.package_id}, this, event)"
                             class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 font-semibold transition-colors"
                             title="In tem kiện Zebra">In tem</button>
-                        <a href="${escScanHtml(res.package_url)}"
+                        <button type="button" onclick="openPackageFromScanHistory(${res.package_id})"
                             class="px-2.5 py-1.5 rounded-lg bg-primary-50 hover:bg-primary-600 text-primary-700 hover:text-white border border-primary-200 font-semibold transition-colors">
                             Mở kiện
-                        </a>
+                        </button>
                     </div>
                 `;
                 list?.insertBefore(row, list.firstChild);
@@ -764,6 +912,875 @@
 
         
     @endcan
+
+    {{-- Popup Đóng gói / Tạo kiện mới & Chi tiết kiện ngay trên /processes/packing --}}
+    <div id="packagePackingModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-0 sm:p-4" style="z-index: 9999999 !important;">
+        <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-none sm:rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-auto sm:max-h-[92vh]">
+            {{-- Header --}}
+            <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-neutral-200 flex items-start sm:items-center justify-between gap-3 shrink-0 bg-neutral-50/70">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <span id="pkgModalHeaderIcon" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-primary-50 text-primary-600 border border-primary-200 flex items-center justify-center">
+                        <iconify-icon icon="lucide:package-plus" class="text-lg sm:text-xl"></iconify-icon>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        {{-- Khi chưa tạo kiện trong DB: cho phép gõ tên tùy chỉnh hoặc để trống để tự sinh --}}
+                        <div id="pkgModalCreateNameWrap" class="hidden items-center gap-1.5">
+                            <input type="text" id="pkgModalNewNameInput"
+                                class="form-control form-control-sm rounded-lg text-sm font-bold py-1 px-2.5 border-neutral-300"
+                                placeholder="Tên kiện (bỏ trống sẽ tự sinh)">
+                            <button type="button" onclick="createEmptyDraftPackageFromModal()"
+                                class="btn bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200 px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 whitespace-nowrap"
+                                title="Tạo kiện trống ngay để quét sau">
+                                Tạo nháp
+                            </button>
+                        </div>
+
+                        {{-- Khi đã có kiện: hiển thị tên kiện + nút sửa tên tại chỗ --}}
+                        <div id="pkgModalExistingTitleWrap" class="flex items-center gap-1.5 flex-wrap">
+                            <h5 id="pkgModalTitle" class="text-sm sm:text-lg font-bold text-neutral-900 mb-0 truncate">Tạo kiện mới</h5>
+                            <button type="button" id="pkgModalRenameBtn" onclick="togglePkgModalRename(true)"
+                                class="hidden text-neutral-400 hover:text-primary-600 p-0.5 rounded transition-colors"
+                                title="Đổi tên kiện">
+                                <iconify-icon icon="lucide:pencil" class="text-sm"></iconify-icon>
+                            </button>
+                            <span id="pkgModalStatusBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-primary-50 text-primary-700 border-primary-200">Mới</span>
+                            <span id="pkgModalCountBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-neutral-100 text-neutral-700 border-neutral-200">0/0</span>
+                        </div>
+
+                        {{-- Form sửa tên kiện tại chỗ --}}
+                        <div id="pkgModalRenameWrap" class="hidden items-center gap-1.5 mt-1">
+                            <input type="text" id="pkgModalRenameInput"
+                                onkeydown="if (event.key === 'Enter') { event.preventDefault(); savePkgModalRename(); }"
+                                class="form-control form-control-sm rounded-lg text-sm font-bold py-1 px-2 border-neutral-300 max-w-[220px]"
+                                placeholder="Nhập tên kiện...">
+                            <button type="button" onclick="savePkgModalRename()"
+                                class="px-2.5 py-1 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">Lưu</button>
+                            <button type="button" onclick="togglePkgModalRename(false)"
+                                class="px-2 py-1 rounded-lg bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs font-semibold">Hủy</button>
+                        </div>
+
+                        <p id="pkgModalSubtitle" class="text-[11px] sm:text-xs text-neutral-500 mb-0 mt-0.5 truncate">Quét mã QR/Barcode linh kiện đầu tiên để tạo kiện và đóng gói ngay.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <a id="pkgModalFullPageLink" href="#" target="_self"
+                        class="hidden text-neutral-400 hover:text-primary-600 p-1.5 rounded-lg hover:bg-neutral-100 transition-colors"
+                        title="Mở trang chi tiết đầy đủ">
+                        <iconify-icon icon="lucide:external-link" class="text-lg"></iconify-icon>
+                    </a>
+                    <button type="button" onclick="closePackagePackingModal()"
+                        class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none p-1 shrink-0">
+                        <iconify-icon icon="lucide:x"></iconify-icon>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Body --}}
+            <div class="p-3 sm:p-5 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                {{-- Camera Scanner --}}
+                <div id="pkgModalCameraWrap" class="hidden shrink-0 border border-neutral-200 rounded-xl overflow-hidden bg-black flex flex-col">
+                    <div id="pkgModalReader" class="w-full max-h-[220px] sm:max-h-[280px] overflow-hidden"></div>
+                    <div class="px-3 py-2 bg-neutral-900 flex items-center justify-between gap-2 text-xs text-white shrink-0">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-neutral-200 m-0">
+                            <input type="checkbox" id="pkgModalContinuousToggle" checked class="rounded text-primary-500 focus:ring-primary-500">
+                            <span>Quét liên tục</span>
+                        </label>
+                        <button type="button" onclick="stopPkgModalCamera()"
+                            class="px-3 py-1 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold">
+                            Đóng Camera
+                        </button>
+                    </div>
+                </div>
+
+                {{-- Scan Input Form --}}
+                <form id="pkgModalScanForm" onsubmit="submitPkgModalScan(event)" class="shrink-0 flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="pkgModalScanInput" autocomplete="off"
+                            class="form-control rounded-xl text-center font-mono py-2.5 sm:py-2.5 text-sm border-neutral-300"
+                            placeholder="Quét mã QR / Barcode linh kiện...">
+                        <button type="button" onclick="togglePkgModalCamera()"
+                            id="pkgModalCameraBtn"
+                            class="w-11 h-11 shrink-0 rounded-xl bg-primary-600 hover:bg-primary-700 text-white flex items-center justify-center shadow-sm"
+                            title="Bật / Tắt Camera">
+                            <iconify-icon icon="lucide:camera" class="text-xl"></iconify-icon>
+                        </button>
+                        <button type="submit" id="pkgModalScanSubmitBtn"
+                            class="h-11 px-3 sm:px-4 shrink-0 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 text-xs sm:text-sm shadow-sm">
+                            <iconify-icon icon="lucide:scan-line" class="text-base sm:text-lg"></iconify-icon>
+                            <span>Thêm</span>
+                        </button>
+                    </div>
+                </form>
+
+                {{-- Alert --}}
+                <div id="pkgModalAlert" class="hidden shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold border"></div>
+
+                {{-- Order summary & progress bar --}}
+                <div id="pkgModalOrderSummary" class="hidden shrink-0 rounded-xl border border-primary-100 bg-primary-50/50 px-3 py-2.5"></div>
+
+                {{-- Filter Tabs & Search inside popup --}}
+                <div id="pkgModalFilterBar" class="hidden shrink-0 flex flex-wrap items-center justify-between gap-2">
+                    <div class="inline-flex items-center bg-neutral-100 p-0.5 rounded-lg text-xs font-semibold">
+                        <button type="button" data-filter="all" onclick="setPkgModalFilter('all')"
+                            class="pkg-filter-tab px-2.5 py-1 rounded-md bg-white text-neutral-900 shadow-2xs">
+                            Tất cả (<span id="pkgCountAll">0</span>)
+                        </button>
+                        <button type="button" data-filter="unscanned" onclick="setPkgModalFilter('unscanned')"
+                            class="pkg-filter-tab px-2.5 py-1 rounded-md text-neutral-600 hover:text-neutral-900">
+                            Chưa quét (<span id="pkgCountUnscanned">0</span>)
+                        </button>
+                        <button type="button" data-filter="scanned" onclick="setPkgModalFilter('scanned')"
+                            class="pkg-filter-tab px-2.5 py-1 rounded-md text-neutral-600 hover:text-neutral-900">
+                            Đã quét (<span id="pkgCountScanned">0</span>)
+                        </button>
+                    </div>
+                    <div class="relative flex-1 min-w-[140px] max-w-[220px]">
+                        <iconify-icon icon="lucide:search" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 text-xs"></iconify-icon>
+                        <input type="text" id="pkgModalItemSearch" oninput="renderPkgModalItems()"
+                            class="form-control form-control-sm rounded-lg pl-7 pr-2 py-1 text-xs border-neutral-200"
+                            placeholder="Lọc mã tấm / tên...">
+                    </div>
+                </div>
+
+                {{-- Scrollable Item List --}}
+                <div id="pkgModalBodyScroll" class="flex-1 min-h-[140px] overflow-y-auto space-y-2 pr-0.5">
+                    <div class="text-center py-8 text-xs sm:text-sm text-neutral-400 border border-dashed border-neutral-200 rounded-xl px-4">
+                        Quét mã QR / Barcode linh kiện để bắt đầu đóng gói.
+                    </div>
+                </div>
+            </div>
+
+            {{-- Footer --}}
+            <div class="px-3 py-2.5 sm:px-6 sm:py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="pkgModalPrintBtn"
+                        onclick="printCurrentPkgModalZebra(this, event)"
+                        disabled
+                        class="btn bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 disabled:opacity-40 disabled:pointer-events-none px-3 sm:px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors">
+                        <iconify-icon icon="lucide:printer" class="text-base"></iconify-icon>
+                        <span>In tem Zebra</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="button" id="pkgModalReopenBtn"
+                        onclick="reopenPkgModalPackage()"
+                        class="hidden btn bg-cyan-50 hover:bg-cyan-600 text-cyan-700 hover:text-white border border-cyan-200 px-3 sm:px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors">
+                        <iconify-icon icon="lucide:rotate-ccw" class="text-base"></iconify-icon>
+                        <span>Mở lại</span>
+                    </button>
+                    <button type="button" id="pkgModalCompleteBtn"
+                        onclick="completePkgModalPackage()"
+                        class="hidden btn bg-success-600 hover:bg-success-700 text-white px-3.5 sm:px-5 py-2 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-colors">
+                        <iconify-icon icon="lucide:check-circle-2" class="text-base"></iconify-icon>
+                        <span>Hoàn tất đóng gói</span>
+                    </button>
+                    <button type="button" onclick="closePackagePackingModal()"
+                        class="btn bg-neutral-200 hover:bg-neutral-300 text-neutral-800 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm">
+                        Đóng
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PACKING_PERMISSIONS = {{ \Illuminate\Support\Js::from(['canAdd' => $canAddPacking, 'canDelete' => $canDeletePacking, 'canComplete' => $canCompletePacking]) }};
+        const PACKING_CSRF = @json(csrf_token());
+        const PACKING_STORE_URL = @json(route('processes.packing.store'));
+
+        let pkgModalState = {
+            packageId: null,
+            data: null,
+            filter: 'all',
+            hasChanges: false,
+            submitting: false,
+            loading: false,
+        };
+        let pkgModalQrCode = null;
+        let pkgLastCamCode = '';
+        let pkgLastCamAt = 0;
+        let pkgCamCooldownUntil = 0;
+
+        function sanitizePkgCode(code) {
+            if (!code) return '';
+            code = String(code).trim();
+            if (code.includes('_')) {
+                code = code.split('_')[0].trim();
+            }
+            return code;
+        }
+
+        function escPkgHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[s]));
+        }
+
+        function playPkgBeep(ok = true) {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(ok ? 880 : 300, audioCtx.currentTime);
+                osc.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + (ok ? 0.1 : 0.22));
+            } catch (e) {}
+        }
+
+        function showPkgModalAlert(message, isSuccess) {
+            const box = document.getElementById('pkgModalAlert');
+            if (!box) return;
+            box.className = isSuccess
+                ? 'shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold border bg-rose-50 border-rose-200 text-rose-800';
+            box.textContent = message;
+            box.classList.remove('hidden');
+        }
+
+        function hidePkgModalAlert() {
+            document.getElementById('pkgModalAlert')?.classList.add('hidden');
+        }
+
+        function openPackageFromScanHistory(packageId) {
+            const hadChanges = typeof scanOrderHasChanges !== 'undefined' && scanOrderHasChanges;
+            if (typeof stopOrderCameraScan === 'function') stopOrderCameraScan();
+            document.getElementById('scanOrderModal')?.classList.add('hidden');
+            openPackagePackingModal(packageId, hadChanges);
+        }
+
+        async function openPackagePackingModal(packageId = null, carryOverChanges = false) {
+            if (typeof stopOrderCameraScan === 'function') {
+                stopOrderCameraScan();
+            }
+            stopPkgModalCamera();
+
+            pkgModalState = {
+                packageId: packageId,
+                data: null,
+                filter: 'all',
+                hasChanges: Boolean(carryOverChanges),
+                submitting: false,
+                loading: false,
+            };
+
+            hidePkgModalAlert();
+            togglePkgModalRename(false);
+            const searchEl = document.getElementById('pkgModalItemSearch');
+            if (searchEl) searchEl.value = '';
+            const newNameEl = document.getElementById('pkgModalNewNameInput');
+            if (newNameEl) newNameEl.value = '';
+            const scanEl = document.getElementById('pkgModalScanInput');
+            if (scanEl) scanEl.value = '';
+
+            const modal = document.getElementById('packagePackingModal');
+            modal?.classList.remove('hidden');
+
+            if (!packageId) {
+                renderPkgModalNewMode();
+                if (window.innerWidth >= 768) {
+                    setTimeout(() => document.getElementById('pkgModalScanInput')?.focus(), 120);
+                }
+                return;
+            }
+
+            await loadPkgModalPackage(packageId);
+        }
+
+        function closePackagePackingModal() {
+            stopPkgModalCamera();
+            document.getElementById('packagePackingModal')?.classList.add('hidden');
+            if (pkgModalState.hasChanges) {
+                window.location.reload();
+            }
+        }
+
+        function renderPkgModalNewMode() {
+            document.getElementById('pkgModalCreateNameWrap')?.classList.remove('hidden');
+            document.getElementById('pkgModalCreateNameWrap')?.classList.add('flex');
+            document.getElementById('pkgModalExistingTitleWrap')?.classList.add('hidden');
+            document.getElementById('pkgModalFullPageLink')?.classList.add('hidden');
+            document.getElementById('pkgModalOrderSummary')?.classList.add('hidden');
+            document.getElementById('pkgModalFilterBar')?.classList.add('hidden');
+
+            const subtitle = document.getElementById('pkgModalSubtitle');
+            if (subtitle) subtitle.textContent = 'Nhập tên kiện (nếu cần) hoặc quét ngay mã tấm đầu tiên để tạo kiện.';
+
+            const scanForm = document.getElementById('pkgModalScanForm');
+            if (scanForm) {
+                scanForm.classList.toggle('hidden', !PACKING_PERMISSIONS.canAdd);
+            }
+
+            document.getElementById('pkgModalPrintBtn')?.setAttribute('disabled', 'disabled');
+            document.getElementById('pkgModalCompleteBtn')?.classList.add('hidden');
+            document.getElementById('pkgModalReopenBtn')?.classList.add('hidden');
+
+            const scroll = document.getElementById('pkgModalBodyScroll');
+            if (scroll) {
+                scroll.innerHTML = `
+                    <div class="text-center py-8 text-xs sm:text-sm text-neutral-400 border border-dashed border-neutral-200 rounded-xl px-4">
+                        Kiện chưa được lưu. Quét mã QR / Barcode linh kiện bên trên để tự tạo kiện và thêm linh kiện ngay.
+                    </div>
+                `;
+            }
+        }
+
+        async function loadPkgModalPackage(packageId) {
+            pkgModalState.loading = true;
+            const scroll = document.getElementById('pkgModalBodyScroll');
+            if (scroll) {
+                scroll.innerHTML = `
+                    <div class="py-10 text-center text-neutral-400 text-xs sm:text-sm flex flex-col items-center gap-2">
+                        <iconify-icon icon="lucide:loader-2" class="text-2xl animate-spin text-primary-600"></iconify-icon>
+                        <span>Đang tải thông tin kiện...</span>
+                    </div>
+                `;
+            }
+
+            try {
+                const res = await fetch(`/processes/packing/${packageId}`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                const json = await res.json();
+                if (!res.ok || !json.package) {
+                    throw new Error(json.message || 'Không thể tải thông tin kiện.');
+                }
+                renderPkgModal(json.package);
+                if (json.package.status === 'draft' && PACKING_PERMISSIONS.canAdd && window.innerWidth >= 768) {
+                    setTimeout(() => document.getElementById('pkgModalScanInput')?.focus(), 100);
+                }
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Lỗi tải thông tin kiện.', false);
+            } finally {
+                pkgModalState.loading = false;
+            }
+        }
+
+        function renderPkgModal(pkg) {
+            pkgModalState.packageId = pkg.id;
+            pkgModalState.data = pkg;
+
+            const isCompleted = pkg.status === 'completed';
+            const isDelivered = Boolean(pkg.delivered_at);
+            const isDraft = !isCompleted;
+
+            document.getElementById('pkgModalCreateNameWrap')?.classList.add('hidden');
+            document.getElementById('pkgModalCreateNameWrap')?.classList.remove('flex');
+            document.getElementById('pkgModalExistingTitleWrap')?.classList.remove('hidden');
+
+            const titleEl = document.getElementById('pkgModalTitle');
+            if (titleEl) titleEl.textContent = pkg.name;
+
+            const renameBtn = document.getElementById('pkgModalRenameBtn');
+            if (renameBtn) {
+                renameBtn.classList.toggle('hidden', !PACKING_PERMISSIONS.canAdd || isDelivered);
+            }
+
+            const statusBadge = document.getElementById('pkgModalStatusBadge');
+            if (statusBadge) {
+                if (isCompleted) {
+                    statusBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200';
+                    statusBadge.textContent = isDelivered ? 'Đã giao' : 'Đã hoàn tất';
+                } else {
+                    statusBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-amber-50 text-amber-700 border-amber-200';
+                    statusBadge.textContent = 'Đang đóng gói';
+                }
+            }
+
+            const countBadge = document.getElementById('pkgModalCountBadge');
+            if (countBadge) {
+                countBadge.textContent = `${pkg.packaged_count}/${pkg.total_count} tấm`;
+            }
+
+            const subtitle = document.getElementById('pkgModalSubtitle');
+            if (subtitle) {
+                subtitle.textContent = `Người đóng: ${pkg.packer_name} · Tạo lúc ${pkg.created_at_label}`;
+            }
+
+            const fullLink = document.getElementById('pkgModalFullPageLink');
+            if (fullLink && pkg.urls?.show) {
+                fullLink.href = pkg.urls.show;
+                fullLink.classList.remove('hidden');
+            }
+
+            const scanForm = document.getElementById('pkgModalScanForm');
+            if (scanForm) {
+                const canScan = isDraft && PACKING_PERMISSIONS.canAdd;
+                scanForm.classList.toggle('hidden', !canScan);
+                if (!canScan) stopPkgModalCamera();
+            }
+
+            // Order summary strip
+            const orderWrap = document.getElementById('pkgModalOrderSummary');
+            if (orderWrap) {
+                if (Array.isArray(pkg.orders_data) && pkg.orders_data.length > 0) {
+                    const pct = pkg.total_count > 0 ? Math.round((pkg.packaged_count / pkg.total_count) * 100) : 0;
+                    const ordersHtml = pkg.orders_data.map(o => `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-primary-200 text-primary-700 text-xs font-bold">
+                            ${escPkgHtml(o.order_code)}
+                        </span>
+                        <span class="text-xs font-semibold text-neutral-700 truncate">${escPkgHtml(o.customer_name || '')}</span>
+                    `).join(' · ');
+                    orderWrap.innerHTML = `
+                        <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                            <div class="flex items-center gap-1.5 min-w-0 flex-wrap">${ordersHtml}</div>
+                            <span class="text-xs font-bold ${pct === 100 ? 'text-emerald-700' : 'text-primary-700'} shrink-0">${pct}% (${pkg.packaged_count}/${pkg.total_count})</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-primary-100 rounded-full overflow-hidden">
+                            <div class="h-full ${pct === 100 ? 'bg-emerald-500' : 'bg-primary-600'} transition-all duration-300" style="width: ${pct}%"></div>
+                        </div>
+                    `;
+                    orderWrap.classList.remove('hidden');
+                } else {
+                    orderWrap.classList.add('hidden');
+                }
+            }
+
+            // Filter counts & tabs visibility
+            const items = Array.isArray(pkg.items) ? pkg.items : [];
+            const filterBar = document.getElementById('pkgModalFilterBar');
+            if (filterBar) {
+                filterBar.classList.toggle('hidden', items.length === 0);
+            }
+            const scannedItemsCount = items.filter(i => i.is_packaged).length;
+            const unscannedItemsCount = items.length - scannedItemsCount;
+            const cAll = document.getElementById('pkgCountAll');
+            const cUn = document.getElementById('pkgCountUnscanned');
+            const cSc = document.getElementById('pkgCountScanned');
+            if (cAll) cAll.textContent = items.length;
+            if (cUn) cUn.textContent = unscannedItemsCount;
+            if (cSc) cSc.textContent = scannedItemsCount;
+
+            // Footer buttons
+            document.getElementById('pkgModalPrintBtn')?.removeAttribute('disabled');
+
+            const completeBtn = document.getElementById('pkgModalCompleteBtn');
+            if (completeBtn) {
+                const showComplete = isDraft && PACKING_PERMISSIONS.canComplete && pkg.packaged_count > 0;
+                completeBtn.classList.toggle('hidden', !showComplete);
+            }
+
+            const reopenBtn = document.getElementById('pkgModalReopenBtn');
+            if (reopenBtn) {
+                const showReopen = isCompleted && !isDelivered && PACKING_PERMISSIONS.canAdd;
+                reopenBtn.classList.toggle('hidden', !showReopen);
+            }
+
+            setPkgModalFilter(pkgModalState.filter, false);
+            renderPkgModalItems();
+        }
+
+        function setPkgModalFilter(filter, shouldRender = true) {
+            pkgModalState.filter = filter;
+            document.querySelectorAll('.pkg-filter-tab').forEach(btn => {
+                const active = btn.dataset.filter === filter;
+                btn.className = active
+                    ? 'pkg-filter-tab px-2.5 py-1 rounded-md bg-white text-neutral-900 shadow-2xs'
+                    : 'pkg-filter-tab px-2.5 py-1 rounded-md text-neutral-600 hover:text-neutral-900';
+            });
+            if (shouldRender) renderPkgModalItems();
+        }
+
+        function renderPkgModalItems() {
+            const scroll = document.getElementById('pkgModalBodyScroll');
+            const pkg = pkgModalState.data;
+            if (!scroll || !pkg) return;
+
+            const items = Array.isArray(pkg.items) ? pkg.items : [];
+            if (items.length === 0) {
+                scroll.innerHTML = `
+                    <div class="text-center py-8 text-xs sm:text-sm text-neutral-400 border border-dashed border-neutral-200 rounded-xl px-4">
+                        Kiện chưa có linh kiện nào. Quét mã QR / Barcode bên trên để thêm vào kiện.
+                    </div>
+                `;
+                return;
+            }
+
+            const q = (document.getElementById('pkgModalItemSearch')?.value || '').trim().toLowerCase();
+            const filtered = items.filter(it => {
+                if (pkgModalState.filter === 'scanned' && !it.is_packaged) return false;
+                if (pkgModalState.filter === 'unscanned' && it.is_packaged) return false;
+                if (q) {
+                    const hay = `${it.product_code} ${it.product_name} ${it.dimension} ${it.order_code}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                scroll.innerHTML = `
+                    <div class="text-center py-8 text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl">
+                        Không có linh kiện phù hợp bộ lọc.
+                    </div>
+                `;
+                return;
+            }
+
+            const isDraft = pkg.status !== 'completed';
+            scroll.innerHTML = filtered.map(it => {
+                if (it.is_packaged) {
+                    return `
+                        <div class="p-2.5 sm:p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 flex items-center justify-between gap-2 text-xs">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 text-[11px]">Đã quét</span>
+                                    <span class="font-mono font-bold text-neutral-900">${escPkgHtml(it.product_code)}</span>
+                                    ${it.dimension && it.dimension !== '—' ? `<span class="text-neutral-500 font-medium">${escPkgHtml(it.dimension)}</span>` : ''}
+                                </div>
+                                <div class="text-neutral-600 truncate mt-0.5">${escPkgHtml(it.product_name)}</div>
+                            </div>
+                            ${isDraft && PACKING_PERMISSIONS.canDelete ? `
+                                <button type="button" onclick="deletePkgModalItem('${escPkgHtml(it.delete_url)}')"
+                                    class="w-8 h-8 shrink-0 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 inline-flex items-center justify-center transition-colors"
+                                    title="Xóa khỏi kiện">
+                                    <iconify-icon icon="lucide:trash-2" class="text-sm"></iconify-icon>
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="p-2.5 sm:p-3 rounded-xl border border-neutral-200 bg-white flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold border border-amber-200 text-[11px]">Chưa quét</span>
+                                <span class="font-mono font-bold text-neutral-800">${escPkgHtml(it.product_code)}</span>
+                                ${it.dimension && it.dimension !== '—' ? `<span class="text-neutral-500 font-medium">${escPkgHtml(it.dimension)}</span>` : ''}
+                            </div>
+                            <div class="text-neutral-500 truncate mt-0.5">${escPkgHtml(it.product_name)}</div>
+                        </div>
+                        ${isDraft && PACKING_PERMISSIONS.canAdd ? `
+                            <button type="button" onclick="packItemCodeDirectly('${escPkgHtml(it.product_code)}')"
+                                class="px-2.5 py-1.5 shrink-0 rounded-lg bg-primary-50 hover:bg-primary-600 text-primary-700 hover:text-white border border-primary-200 font-semibold transition-colors">
+                                + Đóng gói
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function createPackageJsonIfNeeded() {
+            if (pkgModalState.packageId) return pkgModalState.packageId;
+            const nameVal = document.getElementById('pkgModalNewNameInput')?.value?.trim() || '';
+            const res = await fetch(PACKING_STORE_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': PACKING_CSRF,
+                },
+                body: JSON.stringify(nameVal ? { name: nameVal } : {}),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.package) {
+                throw new Error(json.message || 'Không thể tạo kiện mới.');
+            }
+            pkgModalState.packageId = json.package.id;
+            pkgModalState.data = json.package;
+            pkgModalState.hasChanges = true;
+            return json.package.id;
+        }
+
+        async function createEmptyDraftPackageFromModal() {
+            if (pkgModalState.submitting) return;
+            pkgModalState.submitting = true;
+            try {
+                await createPackageJsonIfNeeded();
+                renderPkgModal(pkgModalState.data);
+                showPkgModalAlert(`Đã tạo kiện ${pkgModalState.data.name}.`, true);
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Không thể tạo kiện.', false);
+            } finally {
+                pkgModalState.submitting = false;
+            }
+        }
+
+        function packItemCodeDirectly(code) {
+            const input = document.getElementById('pkgModalScanInput');
+            if (input) input.value = code;
+            submitPkgModalScan();
+        }
+
+        async function submitPkgModalScan(e) {
+            if (e) e.preventDefault();
+            const input = document.getElementById('pkgModalScanInput');
+            const btn = document.getElementById('pkgModalScanSubmitBtn');
+            if (!input || pkgModalState.submitting) return;
+
+            const code = sanitizePkgCode(input.value);
+            if (!code) return;
+
+            pkgModalState.submitting = true;
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon>`;
+            }
+
+            try {
+                const pkgId = await createPackageJsonIfNeeded();
+                const res = await fetch(`/processes/packing/${pkgId}/items`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                    body: JSON.stringify({ product_code: code }),
+                });
+                const json = await res.json();
+                if (!res.ok) {
+                    if (pkgModalState.data) renderPkgModal(pkgModalState.data);
+                    throw new Error(json.message || 'Không thể thêm linh kiện.');
+                }
+
+                pkgModalState.hasChanges = true;
+                playPkgBeep(true);
+                showPkgModalAlert(`${json.message} (${code})`, true);
+                if (json.package) {
+                    renderPkgModal(json.package);
+                }
+                input.value = '';
+            } catch (err) {
+                playPkgBeep(false);
+                showPkgModalAlert(err.message || 'Không thể thêm linh kiện.', false);
+            } finally {
+                pkgModalState.submitting = false;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+                const camVisible = !document.getElementById('pkgModalCameraWrap')?.classList.contains('hidden');
+                if (!camVisible && window.innerWidth >= 768) {
+                    input.focus();
+                }
+            }
+        }
+
+        async function deletePkgModalItem(deleteUrl) {
+            if (!confirm('Xóa linh kiện này khỏi kiện?')) return;
+            try {
+                const res = await fetch(deleteUrl, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.message || 'Không thể xóa linh kiện.');
+
+                pkgModalState.hasChanges = true;
+                showPkgModalAlert(json.message || 'Đã xóa linh kiện.', true);
+                if (json.package) renderPkgModal(json.package);
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Không thể xóa linh kiện.', false);
+            }
+        }
+
+        function togglePkgModalRename(show) {
+            const titleWrap = document.getElementById('pkgModalExistingTitleWrap');
+            const renameWrap = document.getElementById('pkgModalRenameWrap');
+            const input = document.getElementById('pkgModalRenameInput');
+            if (!titleWrap || !renameWrap) return;
+            if (show && pkgModalState.data) {
+                titleWrap.classList.add('hidden');
+                renameWrap.classList.remove('hidden');
+                renameWrap.classList.add('flex');
+                if (input) {
+                    input.value = pkgModalState.data.name || '';
+                    setTimeout(() => input.focus(), 50);
+                }
+            } else {
+                renameWrap.classList.add('hidden');
+                renameWrap.classList.remove('flex');
+                if (pkgModalState.data) titleWrap.classList.remove('hidden');
+            }
+        }
+
+        async function savePkgModalRename() {
+            const input = document.getElementById('pkgModalRenameInput');
+            const newName = input?.value?.trim() || '';
+            if (!newName || !pkgModalState.packageId) return;
+
+            try {
+                const res = await fetch(`/processes/packing/${pkgModalState.packageId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                    body: JSON.stringify({ name: newName }),
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.message || 'Không thể đổi tên kiện.');
+
+                pkgModalState.hasChanges = true;
+                togglePkgModalRename(false);
+                if (json.package) renderPkgModal(json.package);
+                showPkgModalAlert(json.message || 'Cập nhật tên kiện thành công.', true);
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Không thể đổi tên kiện.', false);
+            }
+        }
+
+        async function completePkgModalPackage() {
+            const pkg = pkgModalState.data;
+            if (!pkg) return;
+            const remaining = Math.max(0, (pkg.total_count || 0) - (pkg.packaged_count || 0));
+            const msg = remaining > 0
+                ? `Kiện còn ${remaining} linh kiện chưa quét. Bạn có chắc muốn hoàn tất đóng gói?`
+                : 'Xác nhận hoàn tất đóng gói kiện này?';
+            if (!confirm(msg)) return;
+
+            try {
+                const res = await fetch(pkg.urls.complete, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.message || 'Không thể hoàn tất kiện.');
+
+                pkgModalState.hasChanges = true;
+                if (json.package) renderPkgModal(json.package);
+                showPkgModalAlert(json.message || 'Hoàn tất đóng gói thành công.', true);
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Không thể hoàn tất kiện.', false);
+            }
+        }
+
+        async function reopenPkgModalPackage() {
+            const pkg = pkgModalState.data;
+            if (!pkg) return;
+            if (!confirm('Mở lại kiện để tiếp tục đóng gói hoặc chỉnh sửa linh kiện?')) return;
+
+            try {
+                const res = await fetch(pkg.urls.reopen, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.message || 'Không thể mở lại kiện.');
+
+                pkgModalState.hasChanges = true;
+                if (json.package) renderPkgModal(json.package);
+                showPkgModalAlert(json.message || 'Đã mở lại kiện.', true);
+            } catch (err) {
+                showPkgModalAlert(err.message || 'Không thể mở lại kiện.', false);
+            }
+        }
+
+        function printCurrentPkgModalZebra(btn, event) {
+            if (!pkgModalState.packageId || typeof ZebraPacking === 'undefined') return;
+            ZebraPacking.quickPrint(pkgModalState.packageId, btn, event);
+        }
+
+        async function quickCompletePackage(packageId, doneCount, totalCount, btn) {
+            const remaining = Math.max(0, totalCount - doneCount);
+            const msg = remaining > 0
+                ? `Kiện còn ${remaining} linh kiện chưa quét. Bạn có chắc muốn hoàn tất đóng gói?`
+                : 'Xác nhận hoàn tất đóng gói kiện này?';
+            if (!confirm(msg)) return;
+
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(`/processes/packing/${packageId}/complete`, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': PACKING_CSRF,
+                    },
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.message || 'Không thể hoàn tất kiện.');
+                window.location.reload();
+            } catch (err) {
+                alert(err.message || 'Không thể hoàn tất kiện.');
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function togglePkgModalCamera() {
+            const wrap = document.getElementById('pkgModalCameraWrap');
+            if (pkgModalQrCode && pkgModalQrCode.isScanning) {
+                stopPkgModalCamera();
+            } else if (wrap && !wrap.classList.contains('hidden')) {
+                stopPkgModalCamera();
+            } else {
+                startPkgModalCamera();
+            }
+        }
+
+        function startPkgModalCamera() {
+            const wrap = document.getElementById('pkgModalCameraWrap');
+            const readerEl = document.getElementById('pkgModalReader');
+            if (!wrap || !readerEl || typeof Html5Qrcode === 'undefined') {
+                showPkgModalAlert('Trình duyệt chưa tải được thư viện Camera.', false);
+                return;
+            }
+            document.getElementById('pkgModalScanInput')?.blur();
+            if (pkgModalQrCode && pkgModalQrCode.isScanning) return;
+
+            wrap.classList.remove('hidden');
+            readerEl.innerHTML = '';
+            pkgModalQrCode = new Html5Qrcode('pkgModalReader');
+            pkgModalQrCode.start(
+                { facingMode: 'environment' },
+                {
+                    fps: 10,
+                    qrbox: (vw, vh) => {
+                        const edge = Math.min(vw, vh);
+                        const size = Math.max(150, Math.min(220, Math.floor(edge * 0.72)));
+                        return { width: size, height: size };
+                    }
+                },
+                (decodedText) => {
+                    const cleaned = sanitizePkgCode(decodedText);
+                    if (!cleaned) return;
+                    const now = Date.now();
+                    if (pkgModalState.submitting || now < pkgCamCooldownUntil) return;
+                    if (cleaned === pkgLastCamCode && (now - pkgLastCamAt) < 2500) return;
+
+                    pkgLastCamCode = cleaned;
+                    pkgLastCamAt = now;
+                    pkgCamCooldownUntil = now + 1500;
+
+                    const input = document.getElementById('pkgModalScanInput');
+                    if (input) input.value = cleaned;
+
+                    const isContinuous = document.getElementById('pkgModalContinuousToggle')?.checked ?? true;
+                    if (!isContinuous) stopPkgModalCamera();
+                    submitPkgModalScan();
+                },
+                () => {}
+            ).catch((err) => {
+                showPkgModalAlert('Không thể mở camera: ' + err, false);
+                stopPkgModalCamera();
+            });
+        }
+
+        function stopPkgModalCamera() {
+            const wrap = document.getElementById('pkgModalCameraWrap');
+            const finish = () => {
+                try { pkgModalQrCode?.clear(); } catch (e) {}
+                wrap?.classList.add('hidden');
+            };
+            if (pkgModalQrCode && pkgModalQrCode.isScanning) {
+                pkgModalQrCode.stop().catch(() => {}).finally(finish);
+            } else {
+                finish();
+            }
+        }
+    </script>
 
 @php
     $script = '
