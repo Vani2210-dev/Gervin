@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\MarketGroup;
+use App\Models\MarketGroupDelegation;
 use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class MarketGroupController extends Controller
 {
@@ -132,9 +134,28 @@ class MarketGroupController extends Controller
           ->get();
 
         $allCustomers = Customer::orderBy('name')->select('id', 'customer_code', 'name', 'phone', 'market_group_id')->get();
+        $allMarketGroups = MarketGroup::orderBy('name')->get(['id', 'name', 'code']);
+
+        $delegations = MarketGroupDelegation::with([
+            'actingGroup:id,name,code',
+            'targetGroup:id,name,code',
+            'creator:id,name',
+        ])
+            ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($marketGroupIds) {
+                $q->where(function ($sub) use ($marketGroupIds) {
+                    $sub->whereIn('acting_market_group_id', $marketGroupIds)
+                        ->orWhereIn('target_market_group_id', $marketGroupIds);
+                });
+            })
+            ->orderByDesc('is_active')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('id')
+            ->get();
 
         return view('market_groups.index', compact(
             'marketGroups',
+            'allMarketGroups',
+            'delegations',
             'allUsers',
             'allCustomers',
             'search',
@@ -487,5 +508,103 @@ class MarketGroupController extends Controller
             'total_count' => $customers->count(),
             'customers'   => $customers,
         ]);
+    }
+
+    /**
+     * Tạo lịch ủy quyền cho phép nhân viên nhóm phụ trách lên đơn hộ khách hàng nhóm khác theo ngày giờ.
+     */
+    public function storeDelegation(Request $request)
+    {
+        $validated = $request->validate([
+            'acting_market_group_id'   => 'required|exists:market_groups,id',
+            'target_market_group_ids'  => 'required|array|min:1',
+            'target_market_group_ids.*'=> 'exists:market_groups,id',
+            'starts_at'                => 'required|date',
+            'ends_at'                  => 'required|date|after:starts_at',
+            'note'                     => 'nullable|string|max:500',
+            'is_active'                => 'nullable|boolean',
+        ], [
+            'ends_at.after' => 'Thời gian kết thúc phải sau thời gian bắt đầu.',
+        ]);
+
+        $actingId = (int) $validated['acting_market_group_id'];
+        $targetIds = array_values(array_unique(array_filter(
+            array_map('intval', $validated['target_market_group_ids']),
+            fn ($tid) => $tid > 0 && $tid !== $actingId
+        )));
+
+        if (empty($targetIds)) {
+            return redirect()->route('market-groups.index')
+                ->with('error', 'Nhóm khách hàng được hỗ trợ phải khác với nhóm phụ trách.');
+        }
+
+        $isActive = $request->has('is_active') ? $request->boolean('is_active') : true;
+
+        foreach ($targetIds as $targetId) {
+            MarketGroupDelegation::create([
+                'acting_market_group_id' => $actingId,
+                'target_market_group_id' => $targetId,
+                'starts_at'              => $validated['starts_at'],
+                'ends_at'                => $validated['ends_at'],
+                'is_active'              => $isActive,
+                'note'                   => $validated['note'] ?? null,
+                'created_by'             => Auth::id(),
+            ]);
+        }
+
+        return redirect()->route('market-groups.index')
+            ->with('success', 'Đã cài đặt lịch hỗ trợ lên đơn cho nhóm thị trường thành công.');
+    }
+
+    /**
+     * Cập nhật lịch ủy quyền lên đơn hộ.
+     */
+    public function updateDelegation(Request $request, MarketGroupDelegation $delegation)
+    {
+        $validated = $request->validate([
+            'acting_market_group_id' => 'required|exists:market_groups,id',
+            'target_market_group_id' => 'required|exists:market_groups,id|different:acting_market_group_id',
+            'starts_at'              => 'required|date',
+            'ends_at'                => 'required|date|after:starts_at',
+            'note'                   => 'nullable|string|max:500',
+            'is_active'              => 'nullable|boolean',
+        ], [
+            'target_market_group_id.different' => 'Nhóm khách hàng phải khác nhóm phụ trách.',
+            'ends_at.after'                    => 'Thời gian kết thúc phải sau thời gian bắt đầu.',
+        ]);
+
+        $delegation->update([
+            'acting_market_group_id' => (int) $validated['acting_market_group_id'],
+            'target_market_group_id' => (int) $validated['target_market_group_id'],
+            'starts_at'              => $validated['starts_at'],
+            'ends_at'                => $validated['ends_at'],
+            'is_active'              => $request->boolean('is_active'),
+            'note'                   => $validated['note'] ?? null,
+        ]);
+
+        return redirect()->route('market-groups.index')
+            ->with('success', 'Đã cập nhật lịch hỗ trợ lên đơn.');
+    }
+
+    /**
+     * Bật/tắt nhanh trạng thái lịch ủy quyền lên đơn hộ.
+     */
+    public function toggleDelegation(MarketGroupDelegation $delegation)
+    {
+        $delegation->update(['is_active' => !$delegation->is_active]);
+
+        return redirect()->route('market-groups.index')
+            ->with('success', $delegation->is_active ? 'Đã bật lịch hỗ trợ lên đơn.' : 'Đã tạm tắt lịch hỗ trợ lên đơn.');
+    }
+
+    /**
+     * Xóa lịch ủy quyền lên đơn hộ.
+     */
+    public function destroyDelegation(MarketGroupDelegation $delegation)
+    {
+        $delegation->delete();
+
+        return redirect()->route('market-groups.index')
+            ->with('success', 'Đã xóa lịch hỗ trợ lên đơn.');
     }
 }

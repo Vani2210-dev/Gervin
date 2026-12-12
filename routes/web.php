@@ -412,6 +412,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('customers/{customer}/rebuild-debts', [CustomerController::class, 'rebuildDebts'])->name('customers.rebuild-debts');
 
     // Market Groups (Nhóm thị trường)
+    Route::post('market-groups/delegations', [MarketGroupController::class, 'storeDelegation'])->name('market-groups.delegations.store');
+    Route::put('market-groups/delegations/{delegation}', [MarketGroupController::class, 'updateDelegation'])->name('market-groups.delegations.update');
+    Route::post('market-groups/delegations/{delegation}/toggle', [MarketGroupController::class, 'toggleDelegation'])->name('market-groups.delegations.toggle');
+    Route::delete('market-groups/delegations/{delegation}', [MarketGroupController::class, 'destroyDelegation'])->name('market-groups.delegations.destroy');
     Route::resource('market-groups', MarketGroupController::class)->parameters(['market-groups' => 'marketGroup'])->names('market-groups');
     Route::post('market-groups/{marketGroup}/users', [MarketGroupController::class, 'assignUsers'])->name('market-groups.assign-users');
     Route::post('market-groups/{marketGroup}/customers', [MarketGroupController::class, 'assignCustomers'])->name('market-groups.assign-customers');

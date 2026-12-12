@@ -2134,7 +2134,7 @@ class CustomerController extends Controller
 
     public function overview(Request $request, Customer $customer)
     {
-        abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền xem thông tin khách hàng này.');
+        abort_unless($customer->isAccessibleForOrderBy(auth()->user()), 403, 'Bạn không có quyền xem thông tin khách hàng này.');
         $customer->load('marketGroup');
 
         $excludeOrderId = $request->query('exclude_order_id');

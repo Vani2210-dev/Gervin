@@ -21,4 +21,14 @@ class MarketGroup extends Model
     {
         return $this->belongsToMany(Customer::class, 'customer_market_group')->withTimestamps();
     }
+
+    public function outgoingDelegations()
+    {
+        return $this->hasMany(MarketGroupDelegation::class, 'acting_market_group_id');
+    }
+
+    public function incomingDelegations()
+    {
+        return $this->hasMany(MarketGroupDelegation::class, 'target_market_group_id');
+    }
 }

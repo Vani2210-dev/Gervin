@@ -150,7 +150,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         if ($user && !$user->canViewAllMarketGroups()) {
-            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $userMarketGroupIds = $user->effectiveOrderMarketGroupIds();
             $customers = \App\Models\Customer::whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
             $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
         } else {
@@ -161,7 +161,7 @@ class OrderController extends Controller
         $draftOrdersCount = Order::where('status', 'draft')
             ->whereNotNhapKho()
             ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
-                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+                $userMarketGroupIds = $user->effectiveOrderMarketGroupIds();
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
                     $cq->whereInMarketGroups($userMarketGroupIds);
                 });
@@ -170,7 +170,7 @@ class OrderController extends Controller
 
         $nhapKhoOrdersCount = Order::whereNhapKho()
             ->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
-                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+                $userMarketGroupIds = $user->effectiveOrderMarketGroupIds();
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
                     $cq->whereInMarketGroups($userMarketGroupIds);
                 });
@@ -213,7 +213,7 @@ class OrderController extends Controller
         $isViewingDrafts = $request->input('filter_status') === 'draft';
 
         $query->when($user && !$user->canViewAllMarketGroups(), function ($q) use ($user) {
-                $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+                $userMarketGroupIds = $user->effectiveOrderMarketGroupIds();
                 $q->whereHas('customer', function ($cq) use ($userMarketGroupIds) {
                     $cq->whereInMarketGroups($userMarketGroupIds);
                 });
@@ -360,7 +360,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
             }
         }
@@ -378,7 +378,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
             }
         }
@@ -418,7 +418,7 @@ class OrderController extends Controller
 
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if ($order->customer && !$order->customer->isAccessibleBy($user)) {
+            if ($order->customer && !$order->customer->isAccessibleForOrderBy($user)) {
                 return response()->json(['message' => 'Bạn không có quyền truy cập đơn hàng này.'], 403);
             }
         }
@@ -1031,7 +1031,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
             }
         }
@@ -1203,7 +1203,7 @@ class OrderController extends Controller
             $user = auth()->user();
             if ($user && !$user->canViewAllMarketGroups() && $request->filled('customer_id')) {
                 $cust = \App\Models\Customer::find($request->customer_id);
-                if ($cust && !$cust->isAccessibleBy($user)) {
+                if ($cust && !$cust->isAccessibleForOrderBy($user)) {
                     abort(403, 'Bạn chỉ có thể tạo đơn cho khách hàng thuộc nhóm thị trường của mình.');
                 }
             }
@@ -1289,12 +1289,12 @@ class OrderController extends Controller
         try {
             $user = auth()->user();
             if ($user && !$user->canViewAllMarketGroups()) {
-                if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+                if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                     abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
                 }
                 if ($request->filled('customer_id')) {
                     $targetCust = \App\Models\Customer::find($request->customer_id);
-                    if ($targetCust && !$targetCust->isAccessibleBy($user)) {
+                    if ($targetCust && !$targetCust->isAccessibleForOrderBy($user)) {
                         abort(403, 'Bạn chỉ có thể chọn khách hàng thuộc nhóm thị trường của mình.');
                     }
                 }
@@ -1739,7 +1739,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 return response()->json(['success' => false, 'message' => 'Bạn không có quyền thao tác đơn hàng này.'], 403);
             }
         }
@@ -1981,7 +1981,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
             }
         }
@@ -3353,7 +3353,7 @@ class OrderController extends Controller
     {
         $user = auth()->user();
         if ($user && !$user->canViewAllMarketGroups()) {
-            if (!$order->customer || !$order->customer->isAccessibleBy($user)) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
                 abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
             }
         }

@@ -23,6 +23,16 @@
 </div>
 @endif
 
+@if(session('error') || $errors->any())
+<div class="mb-4 p-4 rounded-xl border border-danger-200 bg-danger-50 text-danger-700 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+        <iconify-icon icon="lucide:alert-circle" class="text-xl text-danger-600"></iconify-icon>
+        <span class="font-medium text-sm">{{ session('error') ?: $errors->first() }}</span>
+    </div>
+    <button type="button" onclick="this.parentElement.remove()" class="text-neutral-400 hover:text-neutral-600">&times;</button>
+</div>
+@endif
+
 <div class="grid grid-cols-12 gap-6">
     {{-- Cards Thống kê tổng hợp toàn bộ nhóm thị trường (chuẩn giao diện như trang chi tiết nhóm) --}}
     <div class="col-span-12">
@@ -225,6 +235,8 @@
             </div>
         </div>
     </div>
+
+    @include('market_groups.partials._delegations_module')
 </div>
 
 {{-- MODAL 1: THÊM NHÓM THỊ TRƯỜNG MỚI --}}

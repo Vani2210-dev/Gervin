@@ -165,14 +165,16 @@
                                         'customers.market_group_id',
                                         'customers.default_discount_percent',
                                     ];
+                                    $activeOrderDelegations = collect();
                                     if ($currentUser && !$currentUser->canViewAllMarketGroups()) {
-                                        $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
+                                        $userMarketGroupIds = $currentUser->effectiveOrderMarketGroupIds();
+                                        $activeOrderDelegations = $currentUser->activeOrderDelegations();
                                         $allowedCustomers = \App\Models\Customer::select($custCols)
                                             ->with(['marketGroup:id,name', 'marketGroups:id,name'])
                                             ->whereInMarketGroups($userMarketGroupIds)
                                             ->orderBy('name')
                                             ->get();
-                                        $availableMarketGroups = $currentUser->marketGroups()->orderBy('name')->get();
+                                        $availableMarketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
                                     } else {
                                         $allowedCustomers = \App\Models\Customer::select($custCols)
                                             ->with(['marketGroup:id,name', 'marketGroups:id,name'])
@@ -189,7 +191,7 @@
 
                                     $selectedCustomerId = isset($acrylicOrder) ? $acrylicOrder->customer_id : old('customer_id');
                                     if (isset($acrylicOrder) && $acrylicOrder->customer && !$allowedCustomers->contains('id', $acrylicOrder->customer_id)) {
-                                        if ($currentUser && ($currentUser->canViewAllMarketGroups() || $acrylicOrder->customer->isAccessibleBy($currentUser))) {
+                                        if ($currentUser && ($currentUser->canViewAllMarketGroups() || $acrylicOrder->customer->isAccessibleForOrderBy($currentUser))) {
                                             $allowedCustomers->push($acrylicOrder->customer);
                                         }
                                     }
@@ -236,6 +238,17 @@
                                     </option>
                                     @endforeach
                                 </select>
+                                @if(isset($activeOrderDelegations) && $activeOrderDelegations->isNotEmpty())
+                                    <div class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-sky-800 flex items-center gap-1.5 flex-wrap">
+                                        <iconify-icon icon="lucide:calendar-clock" class="text-sky-600 text-sm shrink-0"></iconify-icon>
+                                        <span>Đang hỗ trợ lên đơn hộ cho:</span>
+                                        @foreach($activeOrderDelegations as $del)
+                                            <span class="font-bold text-sky-900">
+                                                {{ $del->targetGroup?->name }} (đến {{ $del->ends_at?->format('H:i d/m') }})@if(!$loop->last), @endif
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
                                 <div id="customer-discount-info-bar" class="hidden mt-1.5 flex items-center justify-between text-xs text-neutral-500">
                                     <div class="flex items-center gap-1.5">
                                         <iconify-icon icon="solar:badge-percent-bold-duotone" class="text-emerald-600 text-sm"></iconify-icon>

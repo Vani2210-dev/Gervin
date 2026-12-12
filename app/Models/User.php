@@ -86,6 +86,51 @@ class User extends Authenticatable
     }
 
     /**
+     * Danh sách ID nhóm thị trường mà nhân viên được phép lên đơn / xem đơn tại thời điểm hiện tại,
+     * bao gồm các nhóm của chính nhân viên và các nhóm khách hàng được ủy quyền tạm thời.
+     */
+    public function effectiveOrderMarketGroupIds(?\Carbon\Carbon $at = null): array
+    {
+        $ownIds = $this->marketGroups()
+            ->pluck('market_groups.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($ownIds)) {
+            return [];
+        }
+
+        $delegatedTargetIds = MarketGroupDelegation::activeAt($at)
+            ->whereIn('acting_market_group_id', $ownIds)
+            ->pluck('target_market_group_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return array_values(array_unique(array_merge($ownIds, $delegatedTargetIds)));
+    }
+
+    /**
+     * Các lịch ủy quyền lên đơn hộ đang có hiệu lực cho các nhóm của nhân viên này.
+     */
+    public function activeOrderDelegations(?\Carbon\Carbon $at = null)
+    {
+        $ownIds = $this->marketGroups()
+            ->pluck('market_groups.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($ownIds)) {
+            return collect();
+        }
+
+        return MarketGroupDelegation::with(['actingGroup:id,name,code', 'targetGroup:id,name,code'])
+            ->activeAt($at)
+            ->whereIn('acting_market_group_id', $ownIds)
+            ->orderBy('ends_at')
+            ->get();
+    }
+
+    /**
      * Chuẩn hóa tên quyền / role về dạng không dấu, viết thường, không khoảng trắng
      */
     public static function normalizeRoleString(?string $str): string

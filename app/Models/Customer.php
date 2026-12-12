@@ -165,6 +165,27 @@ class Customer extends Model
         return $user->marketGroups()->whereIn('market_groups.id', $customerGroupIds)->exists();
     }
 
+    /**
+     * Kiểm tra quyền truy cập khách hàng khi lên đơn / xem đơn / sửa đơn
+     * (bao gồm nhóm trực tiếp và nhóm khách hàng đang được ủy quyền hỗ trợ theo ngày giờ).
+     */
+    public function isAccessibleForOrderBy($user): bool
+    {
+        if ($this->isAccessibleBy($user)) {
+            return true;
+        }
+        if (!$user) {
+            return false;
+        }
+        $customerGroupIds = $this->getAllMarketGroupIds();
+        if (empty($customerGroupIds)) {
+            return false;
+        }
+        $effectiveGroupIds = $user->effectiveOrderMarketGroupIds();
+
+        return !empty(array_intersect($customerGroupIds, $effectiveGroupIds));
+    }
+
     public static function getNhapKhoCustomer(): ?self
     {
         try {
