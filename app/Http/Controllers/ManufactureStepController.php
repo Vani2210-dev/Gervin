@@ -8,6 +8,7 @@ use App\Services\PressingService;
 use App\Services\EdgeBandingService;
 use App\Services\FinishingService;
 use App\Services\QCService;
+use App\Services\ProcessOrderSummaryService;
 
 class ManufactureStepController extends Controller
 {
@@ -16,13 +17,15 @@ class ManufactureStepController extends Controller
     protected $edgeBandingService;
     protected $finishingService;
     protected $qcService;
+    protected $orderSummaryService;
 
     public function __construct(
         CNCService $cncService,
         PressingService $pressingService,
         EdgeBandingService $edgeBandingService,
         FinishingService $finishingService,
-        QCService $qcService
+        QCService $qcService,
+        ProcessOrderSummaryService $orderSummaryService
     ) {
         $this->middleware('auth');
         $this->cncService = $cncService;
@@ -30,109 +33,68 @@ class ManufactureStepController extends Controller
         $this->edgeBandingService = $edgeBandingService;
         $this->finishingService = $finishingService;
         $this->qcService = $qcService;
+        $this->orderSummaryService = $orderSummaryService;
     }
 
-    private function paginateHistory($history, Request $request)
+    /**
+     * Load paginated order summaries and step config for any step index view.
+     */
+    private function buildStepViewData(string $step, Request $request): array
     {
         $perPage = max(1, (int) $request->input('per_page', 15));
         $search = (string) $request->input('search', '');
-        $page = max(1, (int) $request->input('page', 1));
+        $scanStatus = (string) $request->input('scan_status', 'all');
+        [$orderSummaries, $summaryStats] = $this->orderSummaryService->getPaginatedOrderSummaries($step, $request);
+        $stepConfig = $this->orderSummaryService->getStepConfig($step);
 
-        $dateParams = $this->getDateFilterParams($request);
-        $startDate = $dateParams['start_date'];
-        $endDate = $dateParams['end_date'];
+        return compact('orderSummaries', 'summaryStats', 'stepConfig', 'scanStatus', 'perPage', 'search');
+    }
 
-        if ($startDate || $endDate) {
-            $history = $history->filter(function ($item) use ($startDate, $endDate) {
-                $itemDate = null;
-                if (!empty($item->action_time)) {
-                    $itemDate = \Carbon\Carbon::parse($item->action_time)->toDateString();
-                } elseif (!empty($item->time)) {
-                    // Try parsing time if format is H:i:s d/m/Y or d/m/Y
-                    try {
-                        $itemDate = \Carbon\Carbon::parse($item->time)->toDateString();
-                    } catch (\Exception $e) {}
-                } elseif (!empty($item->created_at)) {
-                    $itemDate = \Carbon\Carbon::parse($item->created_at)->toDateString();
-                }
-
-                if (!$itemDate) return true;
-
-                if ($startDate && $endDate) {
-                    return $itemDate >= $startDate && $itemDate <= $endDate;
-                } elseif ($startDate) {
-                    return $itemDate >= $startDate;
-                } elseif ($endDate) {
-                    return $itemDate <= $endDate;
-                }
-                return true;
-            });
+    /**
+     * Attach updated per-order summary payload when a plate scan succeeds.
+     */
+    private function appendOrderSummary(array $res, string $step, ?string $fallbackCode = null): array
+    {
+        if (empty($res['success'])) {
+            return $res;
         }
 
-        if ($search) {
-            $needle = mb_strtolower(trim($search));
-            $history = $history->filter(function ($item) use ($needle) {
-                return str_contains(mb_strtolower($item->product_code ?? ''), $needle)
-                    || str_contains(mb_strtolower($item->product_name ?? ''), $needle)
-                    || str_contains(mb_strtolower($item->customer_name ?? ''), $needle)
-                    || str_contains(mb_strtolower($item->order_code ?? ''), $needle)
-                    || str_contains(mb_strtolower($item->operator ?? ''), $needle)
-                    || str_contains(mb_strtolower($item->notes ?? ''), $needle);
-            });
+        $code = $res['data']['product_code'] ?? $fallbackCode;
+        if (!$code) {
+            return $res;
         }
 
-        $todayStr = now()->toDateString();
-        $completedCount = 0;
-        $rollbackOrErrorCount = 0;
-        $todayCount = 0;
-
-        foreach ($history as $item) {
-            $actionLower = mb_strtolower($item->action ?? '');
-            if (
-                str_contains($actionLower, 'quay lại')
-                || str_contains($actionLower, 'lỗi')
-                || $actionLower === 'rollback'
-            ) {
-                $rollbackOrErrorCount++;
-            } else {
-                $completedCount++;
-            }
-
-            if (!empty($item->time)) {
-                try {
-                    if (\Carbon\Carbon::parse($item->time)->toDateString() === $todayStr) {
-                        $todayCount++;
-                    }
-                } catch (\Throwable $e) {
-                }
-            }
+        $orderId = $this->orderSummaryService->findOrderIdByProductCode((string) $code);
+        if ($orderId) {
+            $res['order_summary'] = $this->orderSummaryService->getSingleOrderSummary($step, $orderId);
         }
 
-        $stats = [
-            'total' => $history->count(),
-            'today' => $todayCount,
-            'completed' => $completedCount,
-            'rollback' => $rollbackOrErrorCount,
-        ];
+        return $res;
+    }
 
-        $offset = ($page * $perPage) - $perPage;
-        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
-            $history->slice($offset, $perPage)->values(),
-            $history->count(),
-            $perPage,
-            $page,
-            ['path' => $request->url(), 'query' => $request->query()]
-        );
+    /**
+     * Return per-plate scanned/unscanned breakdown for an order at a step.
+     */
+    public function orderPlates(string $step, int $orderId)
+    {
+        $payload = $this->orderSummaryService->getOrderPlates($step, $orderId);
+        if (!$payload) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
 
-        return [$paginator, $stats];
+        return response()->json([
+            'success' => true,
+            'order'   => $payload['order'],
+            'plates'  => $payload['plates'],
+        ]);
     }
 
     public function cnc(Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        [$history, $historyStats] = $this->paginateHistory($this->cncService->getHistory(), $request);
-        return view('processes.cnc', compact('history', 'historyStats', 'perPage', 'search'));
+        return view('processes.cnc', $this->buildStepViewData('cnc', $request));
     }
 
     public function completeCnc(Request $request)
@@ -147,13 +109,18 @@ class ManufactureStepController extends Controller
         $data = $request->all();
         $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
 
-        $res = $this->cncService->completeOrRollback($data);
+        $res = $this->appendOrderSummary(
+            $this->cncService->completeOrRollback($data),
+            'cnc',
+            $data['product_code']
+        );
 
         return response()->json([
             'success' => $res['success'],
             'message' => $res['message'],
             'action_type' => $res['action_type'] ?? null,
-            'data' => $res['data'] ?? null
+            'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }
 
@@ -171,10 +138,6 @@ class ManufactureStepController extends Controller
 
     public function pressing(Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        [$history, $historyStats] = $this->paginateHistory($this->pressingService->getHistory(), $request);
-        
         $woodBoardPrices = \App\Models\WoodBoardPrice::with(['type', 'board'])
             ->orderBy('code', 'asc')
             ->get()
@@ -182,7 +145,10 @@ class ManufactureStepController extends Controller
                 return $price->type->name ?? 'Loại khác';
             });
 
-        return view('processes.pressing', compact('history', 'historyStats', 'perPage', 'search', 'woodBoardPrices'));
+        return view('processes.pressing', array_merge(
+            $this->buildStepViewData('pressing', $request),
+            compact('woodBoardPrices')
+        ));
     }
 
     public function completePressing(Request $request)
@@ -199,22 +165,24 @@ class ManufactureStepController extends Controller
             $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
         }
 
-        $res = $this->pressingService->completeOrRollback($data);
+        $res = $this->appendOrderSummary(
+            $this->pressingService->completeOrRollback($data),
+            'pressing',
+            $data['product_code'] ?? null
+        );
 
         return response()->json([
             'success' => $res['success'],
             'message' => $res['message'],
             'is_bulk' => $res['is_bulk'] ?? null,
-            'data' => $res['data'] ?? null
+            'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }
 
     public function edgeBanding(Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        [$history, $historyStats] = $this->paginateHistory($this->edgeBandingService->getHistory(), $request);
-        return view('processes.edge_banding', compact('history', 'historyStats', 'perPage', 'search'));
+        return view('processes.edge_banding', $this->buildStepViewData('edge-banding', $request));
     }
 
     public function completeEdgeBanding(Request $request)
@@ -229,13 +197,18 @@ class ManufactureStepController extends Controller
         $data = $request->all();
         $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
 
-        $res = $this->edgeBandingService->completeOrRollback($data);
+        $res = $this->appendOrderSummary(
+            $this->edgeBandingService->completeOrRollback($data),
+            'edge-banding',
+            $data['product_code']
+        );
 
         return response()->json([
             'success' => $res['success'],
             'message' => $res['message'],
             'action_type' => $res['action_type'] ?? null,
-            'data' => $res['data'] ?? null
+            'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }
 
@@ -249,10 +222,7 @@ class ManufactureStepController extends Controller
 
     public function finishing(Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        [$history, $historyStats] = $this->paginateHistory($this->finishingService->getHistory(), $request);
-        return view('processes.finishing', compact('history', 'historyStats', 'perPage', 'search'));
+        return view('processes.finishing', $this->buildStepViewData('finishing', $request));
     }
 
     public function completeFinishing(Request $request)
@@ -266,13 +236,18 @@ class ManufactureStepController extends Controller
         $data = $request->all();
         $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
 
-        $res = $this->finishingService->completeOrRollback($data);
+        $res = $this->appendOrderSummary(
+            $this->finishingService->completeOrRollback($data),
+            'finishing',
+            $data['product_code']
+        );
 
         return response()->json([
             'success' => $res['success'],
             'message' => $res['message'],
             'action_type' => $res['action_type'] ?? null,
-            'data' => $res['data'] ?? null
+            'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }
 
@@ -286,10 +261,7 @@ class ManufactureStepController extends Controller
 
     public function qc(Request $request)
     {
-        $perPage = $request->input('per_page', 15);
-        $search = $request->input('search', '');
-        [$history, $historyStats] = $this->paginateHistory($this->qcService->getHistory(), $request);
-        return view('processes.qc', compact('history', 'historyStats', 'perPage', 'search'));
+        return view('processes.qc', $this->buildStepViewData('qc', $request));
     }
 
     public function completeQc(Request $request)
@@ -304,13 +276,18 @@ class ManufactureStepController extends Controller
         $data = $request->all();
         $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
 
-        $res = $this->qcService->completeOrRollback($data);
+        $res = $this->appendOrderSummary(
+            $this->qcService->completeOrRollback($data),
+            'qc',
+            $data['product_code']
+        );
 
         return response()->json([
             'success' => $res['success'],
             'message' => $res['message'],
             'action_type' => $res['action_type'] ?? null,
-            'data' => $res['data'] ?? null
+            'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }
 

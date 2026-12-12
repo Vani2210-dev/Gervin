@@ -497,6 +497,10 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::get('/qc', [ManufactureStepController::class, 'qc'])->name('qc');
     Route::get('/qc/product-info', [ManufactureStepController::class, 'getProductInfo'])->name('qc.product-info');
     Route::post('/qc/complete', [ManufactureStepController::class, 'completeQc'])->name('qc.complete');
+    Route::get('/{step}/orders/{orderId}/plates', [ManufactureStepController::class, 'orderPlates'])
+        ->where('step', 'pressing|cnc|edge-banding|finishing|qc')
+        ->whereNumber('orderId')
+        ->name('step.order-plates');
     Route::get('/packing', [PackingPackageController::class, 'index'])->name('packing');
     Route::post('/packing', [PackingPackageController::class, 'store'])->name('packing.store');
     Route::post('/packing/scan-order', [PackingPackageController::class, 'scanByOrder'])->name('packing.scan-order');

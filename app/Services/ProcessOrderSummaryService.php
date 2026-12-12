@@ -1,0 +1,628 @@
+<?php
+
+namespace App\Services;
+
+use App\Traits\HasDateFilter;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class ProcessOrderSummaryService
+{
+    use HasDateFilter;
+
+    /**
+     * Normalized configuration per manufacturing step.
+     */
+    public function getStepConfig(string $step): array
+    {
+        $configs = [
+            'pressing' => [
+                'step'             => 'pressing',
+                'title'            => 'Tổng hợp đơn hàng ép ván',
+                'scan_modal_title' => 'Quét đơn ép ván',
+                'scan_modal_desc'  => 'Quét mã QR tấm ván để xác nhận hoàn thành ép ván và theo dõi tiến độ từng đơn.',
+                'complete_route'   => route('processes.pressing.complete'),
+                'page_route'       => route('processes.pressing'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['ép đơn', 'ép dự trữ', 'complete'],
+                'issue_actions'    => ['quay lại ép', 'lỗi ép ván'],
+                'relevant_actions' => ['ép đơn', 'ép dự trữ', 'complete', 'làm lệnh ép', 'xuất kho ván', 'quay lại ép', 'lỗi ép ván'],
+            ],
+            'cnc' => [
+                'step'             => 'cnc',
+                'title'            => 'Tổng hợp đơn hàng cắt CNC',
+                'scan_modal_title' => 'Quét đơn cắt CNC',
+                'scan_modal_desc'  => 'Quét mã QR tấm để xác nhận hoàn thành CNC và theo dõi số lượng đã quét / chưa quét.',
+                'complete_route'   => route('processes.cnc.complete'),
+                'page_route'       => route('processes.cnc'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['hoàn thành cnc'],
+                'issue_actions'    => ['quay lại cnc', 'lỗi cắt cnc'],
+                'relevant_keywords'=> ['cnc'],
+            ],
+            'edge-banding' => [
+                'step'             => 'edge-banding',
+                'title'            => 'Tổng hợp đơn hàng dán cạnh',
+                'scan_modal_title' => 'Quét đơn dán cạnh',
+                'scan_modal_desc'  => 'Quét mã QR tấm để xác nhận hoàn thành dán cạnh và theo dõi tiến độ từng đơn.',
+                'complete_route'   => route('processes.edge-banding.complete'),
+                'page_route'       => route('processes.edge-banding'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['hoàn thành dán cạnh'],
+                'issue_actions'    => ['quay lại dán cạnh', 'lỗi dán cạnh'],
+                'relevant_keywords'=> ['dán cạnh'],
+            ],
+            'finishing' => [
+                'step'             => 'finishing',
+                'title'            => 'Tổng hợp đơn hàng làm đẹp',
+                'scan_modal_title' => 'Quét đơn làm đẹp',
+                'scan_modal_desc'  => 'Quét mã QR tấm để xác nhận hoàn thành làm đẹp và theo dõi tiến độ từng đơn.',
+                'complete_route'   => route('processes.finishing.complete'),
+                'page_route'       => route('processes.finishing'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['hoàn thành làm đẹp'],
+                'issue_actions'    => ['quay lại làm đẹp', 'lỗi làm đẹp'],
+                'relevant_keywords'=> ['làm đẹp'],
+            ],
+            'qc' => [
+                'step'             => 'qc',
+                'title'            => 'Tổng hợp đơn hàng kiểm soát QC',
+                'scan_modal_title' => 'Quét đơn kiểm soát QC',
+                'scan_modal_desc'  => 'Quét mã QR tấm để xác nhận hoàn thành QC và theo dõi tiến độ kiểm tra từng đơn.',
+                'complete_route'   => route('processes.qc.complete'),
+                'page_route'       => route('processes.qc'),
+                'supports_rollback'=> false,
+                'complete_prefixes'=> ['hoàn thành qc'],
+                'issue_actions'    => ['ghi nhận lỗi'],
+                'issue_prefixes'   => ['lỗi'],
+                'relevant_prefixes'=> ['hoàn thành qc', 'ghi nhận lỗi', 'lỗi'],
+            ],
+        ];
+
+        if (!isset($configs[$step])) {
+            abort(404, 'Công đoạn không hợp lệ.');
+        }
+
+        return $configs[$step];
+    }
+
+    /**
+     * Build paginated order summaries and aggregate KPI counters for a step.
+     */
+    public function getPaginatedOrderSummaries(string $step, Request $request): array
+    {
+        $perPage = max(1, (int) $request->input('per_page', 15));
+        $page = max(1, (int) $request->input('page', 1));
+        $search = trim((string) $request->input('search', ''));
+        $scanStatus = (string) $request->input('scan_status', 'all');
+
+        $dateParams = $this->getDateFilterParams($request);
+        $startDate = $dateParams['start_date'];
+        $endDate = $dateParams['end_date'];
+
+        $allOrders = $this->collectOrderSummaries($step, null, $search);
+
+        // Apply date filter before KPI calculation
+        if ($startDate || $endDate) {
+            $allOrders = $allOrders->filter(function (object $order) use ($startDate, $endDate) {
+                if (!empty($order->scan_dates)) {
+                    foreach ($order->scan_dates as $scanDate => $_) {
+                        if ($this->dateInRange($scanDate, $startDate, $endDate)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+
+                // Orders with zero scans in this step match against order date
+                $fallbackDate = null;
+                if (!empty($order->order_created_at)) {
+                    try {
+                        $fallbackDate = Carbon::parse($order->order_created_at)->toDateString();
+                    } catch (\Throwable $e) {
+                    }
+                }
+                return $fallbackDate ? $this->dateInRange($fallbackDate, $startDate, $endDate) : true;
+            })->values();
+        }
+
+        // KPIs reflect date + search filtered dataset before status tab filter
+        $stats = [
+            'total_orders'      => $allOrders->count(),
+            'total_plates'      => (int) $allOrders->sum('total_count'),
+            'scanned_plates'    => (int) $allOrders->sum('scanned_count'),
+            'unscanned_plates'  => (int) $allOrders->sum('unscanned_count'),
+            'completed_orders'  => $allOrders->where('is_completed', true)->count(),
+            'today_plates'      => (int) $allOrders->sum('scanned_today_count'),
+            'issue_plates'      => (int) $allOrders->sum('issue_count'),
+        ];
+
+        // Status filter tab
+        if ($scanStatus === 'pending') {
+            $allOrders = $allOrders->filter(fn (object $o) => $o->unscanned_count > 0)->values();
+        } elseif ($scanStatus === 'completed') {
+            $allOrders = $allOrders->filter(fn (object $o) => $o->is_completed)->values();
+        }
+
+        // Sort: most recently scanned/updated at top
+        $sorted = $allOrders->sortByDesc('sort_time')->values();
+
+        $offset = ($page - 1) * $perPage;
+        $paginator = new LengthAwarePaginator(
+            $sorted->slice($offset, $perPage)->values(),
+            $sorted->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return [$paginator, $stats];
+    }
+
+    /**
+     * Get summary metrics for one order after scanning a plate.
+     */
+    public function getSingleOrderSummary(string $step, int $orderId): ?object
+    {
+        return $this->collectOrderSummaries($step, $orderId, '')->first();
+    }
+
+    /**
+     * Resolve an Order ID from any plate product_id across the 3 plate tables.
+     */
+    public function findOrderIdByProductCode(string $productCode): ?int
+    {
+        $codeStr = trim($productCode);
+        if (str_contains($codeStr, '_')) {
+            $codeStr = trim(explode('_', $codeStr)[0]);
+        }
+        if ($codeStr === '') {
+            return null;
+        }
+
+        foreach ($this->plateSources() as $src) {
+            $orderId = DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->where('c.product_id', $codeStr)
+                ->value('s.order_id');
+
+            if ($orderId) {
+                return (int) $orderId;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Return per-plate status breakdown for a specific order at a specific step.
+     */
+    public function getOrderPlates(string $step, int $orderId): ?array
+    {
+        $order = DB::table('orders')
+            ->where('id', $orderId)
+            ->select(['id', 'order_code', 'customer_name', 'status', 'created_at', 'updated_at'])
+            ->first();
+
+        if (!$order) {
+            return null;
+        }
+
+        $config = $this->getStepConfig($step);
+        $plates = [];
+        $scannedCount = 0;
+        $issueCount = 0;
+
+        foreach ($this->plateSources() as $src) {
+            $dimCols = $src['dim_cols'];
+            $rows = DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->where('s.order_id', $orderId)
+                ->select(array_merge([
+                    'c.id as code_pk',
+                    'c.product_id',
+                    'c.status',
+                    'c.updated_at',
+                    DB::raw($src['name_col'] . ' as product_name'),
+                    'i.notes as item_notes',
+                    'i.thickness',
+                ], $dimCols))
+                ->orderBy('c.id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $stepState = $this->evaluatePlateStepState($row->status, $row->updated_at, $config);
+                if ($stepState['is_scanned']) {
+                    $scannedCount++;
+                }
+                if ($stepState['is_issue']) {
+                    $issueCount++;
+                }
+
+                $plates[] = [
+                    'product_code' => $row->product_id,
+                    'product_name' => $row->product_name ?: '—',
+                    'type'         => $src['type'],
+                    'dimensions'   => $this->formatDimensions($src['type'], $row),
+                    'is_scanned'   => $stepState['is_scanned'],
+                    'is_issue'     => $stepState['is_issue'],
+                    'action'       => $stepState['action'],
+                    'operator'     => $stepState['operator'],
+                    'time'         => $stepState['formatted_time'],
+                    'notes'        => $stepState['notes'] ?: ($row->item_notes ?: ''),
+                ];
+            }
+        }
+
+        // Unscanned and issue plates appear first so operators immediately see what remains
+        usort($plates, function (array $a, array $b) {
+            if ($a['is_scanned'] !== $b['is_scanned']) {
+                return $a['is_scanned'] ? 1 : -1;
+            }
+            if ($a['is_issue'] !== $b['is_issue']) {
+                return $a['is_issue'] ? -1 : 1;
+            }
+            return strcmp($a['product_code'], $b['product_code']);
+        });
+
+        $totalCount = count($plates);
+
+        return [
+            'order' => [
+                'order_id'        => (int) $order->id,
+                'order_code'      => $order->order_code ?: ('Đơn #' . $order->id),
+                'customer_name'   => $order->customer_name ?: '—',
+                'order_status'    => $order->status,
+                'total_count'     => $totalCount,
+                'scanned_count'   => $scannedCount,
+                'unscanned_count' => max(0, $totalCount - $scannedCount),
+                'issue_count'     => $issueCount,
+                'progress_pct'    => $totalCount > 0 ? (int) round(($scannedCount / $totalCount) * 100) : 0,
+            ],
+            'plates' => $plates,
+        ];
+    }
+
+    /**
+     * Aggregate order-level scan counts across all 3 plate tables cleanly without model hydration.
+     */
+    protected function collectOrderSummaries(string $step, ?int $onlyOrderId, string $search): Collection
+    {
+        $config = $this->getStepConfig($step);
+        $needle = mb_strtolower(trim($search));
+        $todayStr = now()->toDateString();
+        $orders = [];
+
+        foreach ($this->plateSources() as $src) {
+            $query = DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->join('orders as o', 's.order_id', '=', 'o.id')
+                ->select([
+                    'c.id as code_pk',
+                    'c.product_id',
+                    'c.status',
+                    'c.updated_at',
+                    DB::raw($src['name_col'] . ' as product_name'),
+                    'o.id as order_id',
+                    'o.order_code',
+                    'o.customer_name',
+                    'o.status as order_status',
+                    'o.created_at as order_created_at',
+                    'o.updated_at as order_updated_at',
+                ])
+                ->orderBy('c.id');
+
+            if ($onlyOrderId !== null) {
+                $query->where('o.id', $onlyOrderId);
+            } else {
+                $query->where(function ($q) {
+                    $q->whereNull('o.status')
+                        ->orWhereNotIn('o.status', ['draft', 'cancelled']);
+                });
+            }
+
+            $query->chunkById(1000, function ($rows) use (&$orders, $config, $needle, $todayStr) {
+                foreach ($rows as $row) {
+                    $orderId = (int) $row->order_id;
+
+                    if (!isset($orders[$orderId])) {
+                        $orderCodeDisplay = $row->order_code ?: ('Đơn #' . $orderId);
+                        $customerDisplay = $row->customer_name ?: '—';
+
+                        $orderMatches = $needle === ''
+                            || str_contains(mb_strtolower($orderCodeDisplay), $needle)
+                            || str_contains(mb_strtolower($customerDisplay), $needle);
+
+                        $orders[$orderId] = [
+                            'order_id'            => $orderId,
+                            'order_code'          => $orderCodeDisplay,
+                            'customer_name'       => $customerDisplay,
+                            'order_status'        => $row->order_status,
+                            'order_created_at'    => $row->order_created_at,
+                            'order_updated_at'    => $row->order_updated_at,
+                            'total_count'         => 0,
+                            'scanned_count'       => 0,
+                            'unscanned_count'     => 0,
+                            'issue_count'         => 0,
+                            'scanned_today_count' => 0,
+                            'last_scan_time'      => null,
+                            'last_operator'       => null,
+                            'scan_dates'          => [],
+                            'matched_search'      => $orderMatches,
+                        ];
+                    }
+
+                    if ($needle !== '' && !$orders[$orderId]['matched_search']) {
+                        if (
+                            str_contains(mb_strtolower((string) $row->product_id), $needle)
+                            || str_contains(mb_strtolower((string) $row->product_name), $needle)
+                        ) {
+                            $orders[$orderId]['matched_search'] = true;
+                        }
+                    }
+
+                    $orders[$orderId]['total_count']++;
+
+                    $state = $this->evaluatePlateStepState($row->status, $row->updated_at, $config);
+
+                    if ($state['is_scanned']) {
+                        $orders[$orderId]['scanned_count']++;
+                        if ($state['date'] === $todayStr) {
+                            $orders[$orderId]['scanned_today_count']++;
+                        }
+                    } elseif ($state['is_issue']) {
+                        $orders[$orderId]['issue_count']++;
+                    }
+
+                    if ($state['time']) {
+                        if ($state['date']) {
+                            $orders[$orderId]['scan_dates'][$state['date']] = true;
+                        }
+                        if (
+                            $orders[$orderId]['last_scan_time'] === null
+                            || strcmp($state['time'], $orders[$orderId]['last_scan_time']) > 0
+                        ) {
+                            $orders[$orderId]['last_scan_time'] = $state['time'];
+                            $orders[$orderId]['last_operator'] = $state['operator'];
+                        }
+                    }
+                }
+            }, 'c.id', 'code_pk');
+        }
+
+        $result = collect();
+        foreach ($orders as $order) {
+            if ($needle !== '' && !$order['matched_search']) {
+                continue;
+            }
+
+            $total = $order['total_count'];
+            if ($total <= 0) {
+                continue;
+            }
+
+            $scanned = $order['scanned_count'];
+            $unscanned = max(0, $total - $scanned);
+            $lastTime = $order['last_scan_time'];
+
+            $formattedLastTime = null;
+            if ($lastTime) {
+                try {
+                    $formattedLastTime = Carbon::parse($lastTime)->format('H:i d/m');
+                } catch (\Throwable $e) {
+                    $formattedLastTime = $lastTime;
+                }
+            }
+
+            $result->push((object) [
+                'order_id'            => $order['order_id'],
+                'order_code'          => $order['order_code'],
+                'customer_name'       => $order['customer_name'],
+                'order_status'        => $order['order_status'],
+                'order_created_at'    => $order['order_created_at'],
+                'total_count'         => $total,
+                'scanned_count'       => $scanned,
+                'unscanned_count'     => $unscanned,
+                'issue_count'         => $order['issue_count'],
+                'scanned_today_count' => $order['scanned_today_count'],
+                'progress_pct'        => (int) round(($scanned / $total) * 100),
+                'is_completed'        => $unscanned === 0,
+                'last_scan_time'      => $lastTime,
+                'formatted_last_time' => $formattedLastTime,
+                'last_operator'       => $order['last_operator'],
+                'scan_dates'          => $order['scan_dates'],
+                'sort_time'           => $lastTime ?: ($order['order_updated_at'] ?: ($order['order_created_at'] ?: '')),
+            ]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Evaluate the latest relevant log entry on a single plate for the given step config.
+     */
+    protected function evaluatePlateStepState($rawStatus, $fallbackUpdatedAt, array $config): array
+    {
+        $statusLogs = is_array($rawStatus) ? $rawStatus : json_decode((string) $rawStatus, true);
+        if (!is_array($statusLogs) || empty($statusLogs)) {
+            return [
+                'is_scanned'     => false,
+                'is_issue'       => false,
+                'action'         => null,
+                'operator'       => null,
+                'time'           => null,
+                'formatted_time' => null,
+                'date'           => null,
+                'notes'          => null,
+            ];
+        }
+
+        $latestLog = null;
+        foreach ($statusLogs as $log) {
+            if (!is_array($log)) {
+                continue;
+            }
+            $actLower = mb_strtolower(trim((string) ($log['action'] ?? '')));
+            if ($actLower === '') {
+                continue;
+            }
+            if ($this->matchesStepAction($actLower, $config)) {
+                $latestLog = $log;
+            }
+        }
+
+        if ($latestLog === null) {
+            return [
+                'is_scanned'     => false,
+                'is_issue'       => false,
+                'action'         => null,
+                'operator'       => null,
+                'time'           => null,
+                'formatted_time' => null,
+                'date'           => null,
+                'notes'          => null,
+            ];
+        }
+
+        $latestLower = mb_strtolower(trim((string) ($latestLog['action'] ?? '')));
+        $isScanned = $this->matchesActionList(
+            $latestLower,
+            $config['complete_actions'] ?? [],
+            $config['complete_prefixes'] ?? []
+        );
+        $isIssue = !$isScanned && $this->matchesActionList(
+            $latestLower,
+            $config['issue_actions'] ?? [],
+            $config['issue_prefixes'] ?? []
+        );
+
+        $rawTime = $latestLog['time'] ?? ($fallbackUpdatedAt ? (string) $fallbackUpdatedAt : null);
+        $normalizedTime = null;
+        $dateStr = null;
+        $formattedTime = null;
+
+        if ($rawTime) {
+            try {
+                $carbon = Carbon::parse($rawTime);
+                $normalizedTime = $carbon->toDateTimeString();
+                $dateStr = $carbon->toDateString();
+                $formattedTime = $carbon->format('H:i d/m');
+            } catch (\Throwable $e) {
+                $normalizedTime = (string) $rawTime;
+                $formattedTime = $normalizedTime;
+            }
+        }
+
+        return [
+            'is_scanned'     => $isScanned,
+            'is_issue'       => $isIssue,
+            'action'         => $latestLog['action'] ?? null,
+            'operator'       => $latestLog['operator'] ?? $latestLog['user'] ?? 'Hệ thống',
+            'time'           => $normalizedTime,
+            'formatted_time' => $formattedTime,
+            'date'           => $dateStr,
+            'notes'          => $latestLog['notes'] ?? null,
+        ];
+    }
+
+    protected function matchesStepAction(string $actLower, array $config): bool
+    {
+        if (!empty($config['relevant_actions']) && in_array($actLower, $config['relevant_actions'], true)) {
+            return true;
+        }
+        foreach ($config['relevant_keywords'] ?? [] as $kw) {
+            if (str_contains($actLower, $kw)) {
+                return true;
+            }
+        }
+        foreach ($config['relevant_prefixes'] ?? [] as $prefix) {
+            if (str_starts_with($actLower, $prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected function matchesActionList(string $actLower, array $exactList, array $prefixList): bool
+    {
+        if (!empty($exactList) && in_array($actLower, $exactList, true)) {
+            return true;
+        }
+        foreach ($prefixList as $prefix) {
+            if (str_starts_with($actLower, $prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected function plateSources(): array
+    {
+        return [
+            [
+                'code_table' => 'acrylic_order_item_codes',
+                'item_table' => 'acrylic_order_items',
+                'fk'         => 'acrylic_order_item_id',
+                'name_col'   => 'i.product_name',
+                'type'       => 'acrylic',
+                'dim_cols'   => ['i.height', 'i.width'],
+            ],
+            [
+                'code_table' => 'glass_order_item_codes',
+                'item_table' => 'glass_order_items',
+                'fk'         => 'glass_order_item_id',
+                'name_col'   => 'i.product_name',
+                'type'       => 'glass',
+                'dim_cols'   => ['i.height', 'i.width'],
+            ],
+            [
+                'code_table' => 'min_late_order_item_codes',
+                'item_table' => 'min_late_order_items',
+                'fk'         => 'min_late_order_item_id',
+                'name_col'   => 'i.name',
+                'type'       => 'min_late',
+                'dim_cols'   => ['i.size'],
+            ],
+        ];
+    }
+
+    protected function formatDimensions(string $type, object $row): string
+    {
+        if ($type === 'min_late') {
+            $parts = array_filter([
+                !empty($row->size) ? trim((string) $row->size) : null,
+                !empty($row->thickness) ? ($row->thickness . 'mm') : null,
+            ]);
+            return !empty($parts) ? implode(' · ', $parts) : '—';
+        }
+
+        $h = $row->height ?? null;
+        $w = $row->width ?? null;
+        $t = $row->thickness ?? null;
+
+        if ($h && $w) {
+            return $h . ' × ' . $w . ($t ? ' × ' . $t . 'mm' : '');
+        }
+        return $t ? ($t . 'mm') : '—';
+    }
+
+    protected function dateInRange(string $dateStr, ?string $startDate, ?string $endDate): bool
+    {
+        if ($startDate && $endDate) {
+            return $dateStr >= $startDate && $dateStr <= $endDate;
+        }
+        if ($startDate) {
+            return $dateStr >= $startDate;
+        }
+        if ($endDate) {
+            return $dateStr <= $endDate;
+        }
+        return true;
+    }
+}
