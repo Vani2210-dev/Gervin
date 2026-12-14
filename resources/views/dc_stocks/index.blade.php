@@ -240,14 +240,14 @@
                 </a>
 
                 {{-- MDF 1 Mặt --}}
-                <a href="{{ route('dc-stocks.index', array_merge(request()->except(['board_type', 'page']), ['board_type' => 'MDF 1 MẶT ACRYLIC'])) }}"
-                   class="px-2.5 py-1 rounded-lg font-bold transition-all text-xs flex items-center gap-1 {{ ($boardType ?? '') === 'MDF 1 MẶT ACRYLIC' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white dark:bg-neutral-800 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50' }}">
+                <a href="{{ route('dc-stocks.index', array_merge(request()->except(['board_type', 'page']), ['board_type' => ($standardTypes['mdf1']?->name ?? 'MDF 1 MẶT ACRYLIC')])) }}"
+                   class="px-2.5 py-1 rounded-lg font-bold transition-all text-xs flex items-center gap-1 {{ (!empty($boardType) && str_contains(mb_strtoupper($boardType), 'MDF') && !str_contains(mb_strtoupper($boardType), '2')) ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white dark:bg-neutral-800 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50' }}">
                    MDF 1 Mặt
                 </a>
 
                 {{-- MDF 2 Mặt --}}
-                <a href="{{ route('dc-stocks.index', array_merge(request()->except(['board_type', 'page']), ['board_type' => 'MDF 2 MẶT ACRYLIC'])) }}"
-                   class="px-2.5 py-1 rounded-lg font-bold transition-all text-xs flex items-center gap-1 {{ ($boardType ?? '') === 'MDF 2 MẶT ACRYLIC' ? 'bg-purple-600 text-white shadow-sm' : 'bg-white dark:bg-neutral-800 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800/60 hover:bg-purple-50' }}">
+                <a href="{{ route('dc-stocks.index', array_merge(request()->except(['board_type', 'page']), ['board_type' => ($standardTypes['mdf2']?->name ?? 'MDF 2 MẶT ACRYLIC')])) }}"
+                   class="px-2.5 py-1 rounded-lg font-bold transition-all text-xs flex items-center gap-1 {{ (!empty($boardType) && str_contains(mb_strtoupper($boardType), 'MDF') && str_contains(mb_strtoupper($boardType), '2')) ? 'bg-purple-600 text-white shadow-sm' : 'bg-white dark:bg-neutral-800 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800/60 hover:bg-purple-50' }}">
                    MDF 2 Mặt
                 </a>
 
@@ -484,19 +484,22 @@
                             <span class="text-[10px] text-neutral-400 font-semibold">Chọn nhanh:</span>
                         </div>
                         @php
-                            $typeMdf1 = $boardTypes->first(function($t) {
+                            $typeMdf1 = $standardTypes['mdf1'] ?? $boardTypes->first(function($t) {
+                                $p = mb_strtoupper(trim((string)$t->prefix));
                                 $n = mb_strtolower($t->name);
-                                return (str_contains($n, '1') || str_contains($n, '1m')) && !str_contains($n, 'nhựa') && !str_contains($n, 'pvc') && !str_contains($n, 'foil');
+                                return $p === '.TP' || str_contains($n, 'mdf 1 mặt') || (str_contains($n, 'mdf') && str_contains($n, 'mặt sau') && !str_contains($n, '2'));
                             }) ?? $boardTypes->first();
 
-                            $typeMdf2 = $boardTypes->first(function($t) {
+                            $typeMdf2 = $standardTypes['mdf2'] ?? $boardTypes->first(function($t) {
+                                $p = mb_strtoupper(trim((string)$t->prefix));
                                 $n = mb_strtolower($t->name);
-                                return (str_contains($n, '2') || str_contains($n, '2m')) && !str_contains($n, 'nhựa') && !str_contains($n, 'pvc');
+                                return $p === '.TP.2M' || (str_contains($n, 'mdf') && (str_contains($n, '2') || str_contains($n, '2m')) && !str_contains($n, 'nhựa') && !str_contains($n, 'pvc'));
                             });
 
-                            $typePvc = $boardTypes->first(function($t) {
+                            $typePvc = $standardTypes['pvc1'] ?? $boardTypes->first(function($t) {
+                                $p = mb_strtoupper(trim((string)$t->prefix));
                                 $n = mb_strtolower($t->name);
-                                return str_contains($n, 'nhựa') || str_contains($n, 'pvc');
+                                return in_array($p, ['.TP.PVC', '.TP.PVC.1M'], true) || ((str_contains($n, 'nhựa') || str_contains($n, 'pvc')) && !str_contains($n, '2') && !str_contains($n, '9mm'));
                             });
                             $defaultTypeId = $typeMdf1?->id ?? ($boardTypes->first()?->id ?? 1);
                         @endphp

@@ -46,10 +46,13 @@ class DcStockController extends Controller
 
         if ($boardType) {
             $boardTypeUpper = mb_strtoupper(trim($boardType));
+            $stdTypes = $this->resolveStandardBoardTypes();
             if ($boardType === 'CỐT NHỰA PVC' || $boardType === 'PVC') {
-                $query->where(function ($q) {
+                $query->where(function ($q) use ($stdTypes) {
                     $q->where('board_type', 'like', '%NHỰA%')
-                      ->orWhere('board_type', 'like', '%PVC%');
+                      ->orWhere('board_type', 'like', '%PVC%')
+                      ->when($stdTypes['pvc1'], fn ($sub) => $sub->orWhere('wood_board_type_id', $stdTypes['pvc1']->id))
+                      ->when($stdTypes['pvc2'], fn ($sub) => $sub->orWhere('wood_board_type_id', $stdTypes['pvc2']->id));
                 });
             } elseif ($boardTypeUpper === 'FOIL' || $boardTypeUpper === 'ACRYLIC FOIL') {
                 $foilTypeIds = WoodBoardType::where('name', 'like', '%FOIL%')->pluck('id');
@@ -57,6 +60,28 @@ class DcStockController extends Controller
                     $q->whereIn('board_type', ['FOIL', 'ACRYLIC FOIL', 'Acrylic Foil'])
                       ->orWhere('board_type', 'like', '%FOIL%')
                       ->when($foilTypeIds->isNotEmpty(), fn ($sub) => $sub->orWhereIn('wood_board_type_id', $foilTypeIds));
+                });
+            } elseif (str_contains($boardTypeUpper, 'MDF') && !str_contains($boardTypeUpper, '2')) {
+                $query->where(function ($q) use ($stdTypes, $boardType) {
+                    $q->where('board_type', $boardType)
+                      ->orWhere(function ($sub) {
+                          $sub->where('board_type', 'like', '%MDF%')
+                              ->where('board_type', 'not like', '%2%')
+                              ->where('board_type', 'not like', '%FOIL%')
+                              ->where('board_type', 'not like', '%PVC%');
+                      })
+                      ->when($stdTypes['mdf1'], fn ($sub) => $sub->orWhere('wood_board_type_id', $stdTypes['mdf1']->id));
+                });
+            } elseif (str_contains($boardTypeUpper, 'MDF') && str_contains($boardTypeUpper, '2')) {
+                $query->where(function ($q) use ($stdTypes, $boardType) {
+                    $q->where('board_type', $boardType)
+                      ->orWhere(function ($sub) {
+                          $sub->where('board_type', 'like', '%MDF%')
+                              ->where('board_type', 'like', '%2%')
+                              ->where('board_type', 'not like', '%PVC%')
+                              ->where('board_type', 'not like', '%NHỰA%');
+                      })
+                      ->when($stdTypes['mdf2'], fn ($sub) => $sub->orWhere('wood_board_type_id', $stdTypes['mdf2']->id));
                 });
             } else {
                 $query->where('board_type', $boardType);
@@ -69,6 +94,7 @@ class DcStockController extends Controller
 
         // Lấy danh sách Loại ván
         $boardTypes = WoodBoardType::orderBy('display_order')->get();
+        $standardTypes = $this->resolveStandardBoardTypes();
 
         // Lấy danh sách mã màu để gợi ý khi nhập
         $colorCodes = WoodBoard::select('color_code')->distinct()->orderBy('color_code')->pluck('color_code')
@@ -81,7 +107,7 @@ class DcStockController extends Controller
         $totalReserved  = DcStock::where('status', 'reserved')->count();
 
         return view('dc_stocks.index', compact(
-            'stocks', 'colorCodes', 'boardTypes', 'search', 'status', 'boardType', 'perPage',
+            'stocks', 'colorCodes', 'boardTypes', 'standardTypes', 'search', 'status', 'boardType', 'perPage',
             'totalAvailable', 'totalUsed', 'totalReserved'
         ));
     }
@@ -696,23 +722,17 @@ class DcStockController extends Controller
             $cleanColor = $matchedBoard->color_code;
         }
 
-        $typeMdf1 = WoodBoardType::where('name', 'like', '%MDF 1 MẶT%')->first() ?? WoodBoardType::find(1);
-        $typeMdf2 = WoodBoardType::where('name', 'like', '%MDF 2 MẶT%')->first() ?? WoodBoardType::find(2);
-        $typePvc1 = WoodBoardType::where('name', 'like', '%NHỰA 1 MẶT%')->orWhere('name', 'like', '%PVC 1%')->first() ?? WoodBoardType::find(3);
-        $typePvc2 = WoodBoardType::where('name', 'like', '%NHỰA 2 MẶT%')->orWhere('name', 'like', '%PVC 2%')->first();
-        if (!$typePvc2) {
-            $typePvc2 = WoodBoardType::firstOrCreate([
-                'name' => 'CỐT NHỰA 2 MẶT ACRYLIC'
-            ], [
-                'prefix' => '.TP.PVC.2M',
-                'display_order' => 4,
-            ]);
-        }
+        $standardTypes = $this->resolveStandardBoardTypes();
+        $typeMdf1 = $standardTypes['mdf1'];
+        $typeMdf2 = $standardTypes['mdf2'];
+        $typePvc1 = $standardTypes['pvc1'];
+        $typePvc2 = $standardTypes['pvc2'];
 
         $selectedType = null;
         $skuUpper = mb_strtoupper((string)$rawBoardCode);
         $rawUpper = mb_strtoupper($raw);
         $hasPvcHint = str_contains($skuUpper, 'PVC') || str_contains($rawUpper, 'PVC') || preg_match('/^PVC[\s\-_]*\d/u', $rawUpper);
+        $hasMdfPrefix = preg_match('/^MDF[\s\-_]*\d/u', $rawUpper) === 1;
 
         if ((str_contains($noteLower, 'pvc') || str_contains($noteLower, 'nhựa') || ($hasPvcHint && !str_contains($noteLower, 'mdf'))) && (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m'))) {
             $selectedType = $typePvc2;
@@ -720,7 +740,7 @@ class DcStockController extends Controller
             $selectedType = $typePvc1;
         } elseif (str_contains($noteLower, '2 mặt') || str_contains($noteLower, '2m') || str_contains($noteLower, '2 măt') || str_contains($noteLower, '2 mătt')) {
             $selectedType = $typeMdf2;
-        } elseif (str_contains($noteLower, '1 mặt') || str_contains($noteLower, '1m') || str_contains($noteLower, 'mdf')) {
+        } elseif (str_contains($noteLower, '1 mặt') || str_contains($noteLower, '1m') || str_contains($noteLower, 'mdf') || $hasMdfPrefix) {
             $selectedType = $typeMdf1;
         } elseif (str_contains($skuUpper, '.TP.PVC.2M') || str_contains($rawUpper, '.TP.PVC.2M')) {
             $selectedType = $typePvc2;
@@ -745,8 +765,11 @@ class DcStockController extends Controller
         }
 
         $typeId = $selectedType?->id ?? ($typeMdf1 ? $typeMdf1->id : 1);
-        $boardType = $this->formatDcBoardType($selectedType?->name ?? 'MDF 1 MẶT ACRYLIC');
+        $boardType = $this->formatDcBoardType($selectedType?->name ?? 'MDF MẶT SAU ACRYLIC');
         $prefix = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)($selectedType?->prefix ?? '.TP'));
+        if (($typeMdf1 && (int)$typeId === (int)$typeMdf1->id) && trim((string)$prefix) === '') {
+            $prefix = '.TP';
+        }
 
         $matchedPrice = $matchedBoard ? $matchedBoard->prices->firstWhere('wood_board_type_id', $typeId) : null;
         if ($matchedPrice?->code) {
@@ -755,6 +778,9 @@ class DcStockController extends Controller
             $boardCode = $cleanColor . $prefix;
         }
         $boardCode = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)$boardCode);
+        if (($hasMdfPrefix || ($typeMdf1 && (int)$typeId === (int)$typeMdf1->id)) && !str_contains(mb_strtoupper((string)$boardCode), '.TP')) {
+            $boardCode .= '.TP';
+        }
 
         return [
             'color_code'         => $cleanColor,
@@ -762,6 +788,61 @@ class DcStockController extends Controller
             'board_type'         => $boardType,
             'wood_board_type_id' => $typeId,
             'wood_board_id'      => $matchedBoard?->id,
+        ];
+    }
+
+    /**
+     * Nhận diện chính xác ID loại ván chuẩn (MDF 1 mặt / MDF 2 mặt / PVC 1 mặt / PVC 2 mặt)
+     * kể cả khi DB đặt tên kiểu "MDF MẶT SAU ACRYLIC", "2 MẶT MDF ACRYLIC" hoặc "MDF 1 MẶT ACRYLIC".
+     */
+    private function resolveStandardBoardTypes(): array
+    {
+        $all = WoodBoardType::orderBy('display_order')->orderBy('id')->get();
+
+        $typeMdf1 = $all->first(function ($t) {
+            $p = mb_strtoupper(trim((string) $t->prefix));
+            $n = mb_strtolower(trim((string) $t->name));
+            return $p === '.TP'
+                || str_contains($n, 'mdf 1 mặt')
+                || (str_contains($n, 'mdf') && str_contains($n, 'mặt sau') && !str_contains($n, '2'));
+        }) ?? $all->first(function ($t) {
+            $n = mb_strtolower(trim((string) $t->name));
+            return str_contains($n, 'mdf') && !str_contains($n, '2') && !str_contains($n, 'pvc') && !str_contains($n, 'nhựa') && !str_contains($n, 'foil');
+        });
+
+        $typeMdf2 = $all->first(function ($t) {
+            $p = mb_strtoupper(trim((string) $t->prefix));
+            $n = mb_strtolower(trim((string) $t->name));
+            return $p === '.TP.2M'
+                || (str_contains($n, 'mdf') && (str_contains($n, '2 mặt') || str_contains($n, '2m')) && !str_contains($n, 'pvc') && !str_contains($n, 'nhựa'));
+        });
+
+        $typePvc1 = $all->first(function ($t) {
+            $p = mb_strtoupper(trim((string) $t->prefix));
+            $n = mb_strtolower(trim((string) $t->name));
+            return in_array($p, ['.TP.PVC', '.TP.PVC.1M'], true)
+                || ((str_contains($n, 'nhựa') || str_contains($n, 'pvc')) && !str_contains($n, '2') && !str_contains($n, '9mm') && !str_contains($n, 'foil'));
+        });
+
+        $typePvc2 = $all->first(function ($t) {
+            $p = mb_strtoupper(trim((string) $t->prefix));
+            $n = mb_strtolower(trim((string) $t->name));
+            return $p === '.TP.PVC.2M'
+                || ((str_contains($n, 'nhựa') || str_contains($n, 'pvc')) && (str_contains($n, '2 mặt') || str_contains($n, '2m')));
+        });
+
+        if (!$typePvc2) {
+            $typePvc2 = WoodBoardType::firstOrCreate(
+                ['name' => 'CỐT NHỰA 2 MẶT ACRYLIC'],
+                ['prefix' => '.TP.PVC.2M', 'display_order' => 4]
+            );
+        }
+
+        return [
+            'mdf1' => $typeMdf1,
+            'mdf2' => $typeMdf2,
+            'pvc1' => $typePvc1,
+            'pvc2' => $typePvc2,
         ];
     }
 
