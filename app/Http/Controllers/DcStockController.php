@@ -45,10 +45,18 @@ class DcStockController extends Controller
         }
 
         if ($boardType) {
+            $boardTypeUpper = mb_strtoupper(trim($boardType));
             if ($boardType === 'CỐT NHỰA PVC' || $boardType === 'PVC') {
                 $query->where(function ($q) {
                     $q->where('board_type', 'like', '%NHỰA%')
                       ->orWhere('board_type', 'like', '%PVC%');
+                });
+            } elseif ($boardTypeUpper === 'FOIL' || $boardTypeUpper === 'ACRYLIC FOIL') {
+                $foilTypeIds = WoodBoardType::where('name', 'like', '%FOIL%')->pluck('id');
+                $query->where(function ($q) use ($foilTypeIds) {
+                    $q->whereIn('board_type', ['FOIL', 'ACRYLIC FOIL', 'Acrylic Foil'])
+                      ->orWhere('board_type', 'like', '%FOIL%')
+                      ->when($foilTypeIds->isNotEmpty(), fn ($sub) => $sub->orWhereIn('wood_board_type_id', $foilTypeIds));
                 });
             } else {
                 $query->where('board_type', $boardType);
@@ -128,6 +136,10 @@ class DcStockController extends Controller
             } elseif (empty($request->input('board_code'))) {
                 $data['board_code'] = $matchedBoard->color_code;
             }
+        }
+
+        if (!empty($data['board_type'])) {
+            $data['board_type'] = $this->formatDcBoardType($data['board_type']);
         }
 
         $data['created_by'] = Auth::id();
@@ -265,6 +277,10 @@ class DcStockController extends Controller
             }
         } else {
             $data['wood_board_id'] = null;
+        }
+
+        if (!empty($data['board_type'])) {
+            $data['board_type'] = $this->formatDcBoardType($data['board_type']);
         }
 
         $dcStock->update($data);
@@ -506,7 +522,7 @@ class DcStockController extends Controller
             $sheet->setCellValue("A{$r}", $stt++);
             $sheet->setCellValue("B{$r}", $s->board_code ?: $s->color_code);
             $sheet->setCellValue("C{$r}", $s->color_code);
-            $sheet->setCellValue("D{$r}", $s->board_type ?: ($s->boardTypeRel?->name ?: '—'));
+            $sheet->setCellValue("D{$r}", $this->formatDcBoardType($s->board_type ?: ($s->boardTypeRel?->name ?: '—')));
             $sheet->setCellValue("E{$r}", $s->thickness ?: '17mm');
             $sheet->setCellValue("F{$r}", $s->height);
             $sheet->setCellValue("G{$r}", $s->width);
@@ -729,7 +745,7 @@ class DcStockController extends Controller
         }
 
         $typeId = $selectedType?->id ?? ($typeMdf1 ? $typeMdf1->id : 1);
-        $boardType = $selectedType?->name ?? 'MDF 1 MẶT ACRYLIC';
+        $boardType = $this->formatDcBoardType($selectedType?->name ?? 'MDF 1 MẶT ACRYLIC');
         $prefix = preg_replace('/\.TP\.PVC\.1M$/i', '.TP.PVC', (string)($selectedType?->prefix ?? '.TP'));
 
         $matchedPrice = $matchedBoard ? $matchedBoard->prices->firstWhere('wood_board_type_id', $typeId) : null;
@@ -747,6 +763,19 @@ class DcStockController extends Controller
             'wood_board_type_id' => $typeId,
             'wood_board_id'      => $matchedBoard?->id,
         ];
+    }
+
+    /**
+     * Hiển thị / lưu ngắn gọn tên loại "ACRYLIC FOIL" thành "FOIL" trên Kho DC.
+     */
+    private function formatDcBoardType(?string $label): string
+    {
+        $trimmed = trim((string) $label);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        return preg_replace('/\bACRYLIC\s+FOIL\b/iu', 'FOIL', $trimmed) ?? $trimmed;
     }
 
     /**

@@ -97,12 +97,16 @@
                         </div>
 
                         {{-- Board Type filter --}}
+                        @php
+                            $dcFormatBoardType = static fn (?string $val): string => preg_replace('/\bACRYLIC\s+FOIL\b/iu', 'FOIL', trim((string) $val)) ?? trim((string) $val);
+                        @endphp
                         <select name="board_type" onchange="this.form.submit()"
                                 class="form-select form-select-sm w-auto border border-neutral-200 dark:border-neutral-700 rounded-lg py-1 px-2 text-xs bg-transparent dark:text-neutral-300">
                             <option value="">-- Tất cả loại ván --</option>
                             @foreach($boardTypes as $bt)
-                                <option value="{{ $bt->name }}" {{ ($boardType ?? '') === $bt->name ? 'selected' : '' }}>
-                                    {{ $bt->name }}
+                                @php $btDisplayName = $dcFormatBoardType($bt->name); @endphp
+                                <option value="{{ $btDisplayName }}" {{ (($boardType ?? '') === $btDisplayName || ($boardType ?? '') === $bt->name) ? 'selected' : '' }}>
+                                    {{ $btDisplayName }}
                                 </option>
                             @endforeach
                         </select>
@@ -305,7 +309,7 @@
                         @forelse($stocks as $index => $item)
                         @php
                             $stt = $stocks->firstItem() + $index;
-                            $bType = $item->board_type ?: ($item->boardTypeRel?->name ?: 'MDF 1 MẶT ACRYLIC');
+                            $bType = $dcFormatBoardType($item->board_type ?: ($item->boardTypeRel?->name ?: 'MDF 1 MẶT ACRYLIC'));
                             $typeBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800/40 dark:text-emerald-400';
                             if (stripos($bType, 'nhựa') !== false || stripos($bType, 'pvc') !== false) {
                                 $typeBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:border-amber-800/40 dark:text-amber-400';
@@ -525,12 +529,13 @@
                         <select id="f_wood_board_type_id" onchange="onTypeSelectChange()"
                                 class="w-full px-3 py-1.5 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-orange-500 text-xs font-semibold">
                             @foreach($boardTypes as $bt)
-                                <option value="{{ $bt->id }}" data-prefix="{{ $bt->prefix }}" data-name="{{ $bt->name }}" {{ $bt->id == $defaultTypeId ? 'selected' : '' }}>
-                                    {{ $bt->name }}
+                                @php $btDisplayName = $dcFormatBoardType($bt->name); @endphp
+                                <option value="{{ $bt->id }}" data-prefix="{{ $bt->prefix }}" data-name="{{ $btDisplayName }}" data-raw-name="{{ $bt->name }}" {{ $bt->id == $defaultTypeId ? 'selected' : '' }}>
+                                    {{ $btDisplayName }}
                                 </option>
                             @endforeach
                         </select>
-                        <input type="hidden" id="f_board_type" value="{{ $typeMdf1?->name ?? 'MDF 1 MẶT ACRYLIC' }}">
+                        <input type="hidden" id="f_board_type" value="{{ $dcFormatBoardType($typeMdf1?->name ?? 'MDF 1 MẶT ACRYLIC') }}">
                     </div>
                 </div>
 
@@ -883,9 +888,11 @@
 
             if (data.success && (data.board || data.price)) {
                 document.getElementById("boardMatchAlert").classList.remove("hidden");
-                let matchText = `✓ Tìm thấy trong Bảng giá: ${data.computed_name || color}`;
+                const computedDisplayName = String(data.computed_name || color).replace(/\bACRYLIC\s+FOIL\b/gi, "FOIL");
+                let matchText = `✓ Tìm thấy trong Bảng giá: ${computedDisplayName}`;
                 if (data.price_group) {
-                    matchText += ` (Nhóm: ${data.price_group})`;
+                    const cleanGroup = String(data.price_group).replace(/\bACRYLIC\s+FOIL\b/gi, "FOIL");
+                    matchText += ` (Nhóm: ${cleanGroup})`;
                 }
                 document.getElementById("boardMatchText").textContent = matchText;
 
@@ -1084,24 +1091,30 @@
         setTimeout(() => document.getElementById("f_color_code").focus(), 200);
     }
 
+    function resolveBoardTypeSelectId(item) {
+        let targetTypeId = item.wood_board_type_id;
+        const typeSelect = document.getElementById("f_wood_board_type_id");
+        if (!targetTypeId && item.board_type && typeSelect) {
+            const itemTypeNorm = String(item.board_type).replace(/\bACRYLIC\s+FOIL\b/gi, "FOIL").toLowerCase();
+            for (let i = 0; i < typeSelect.options.length; i++) {
+                const optName = (typeSelect.options[i].getAttribute("data-name") || "").toLowerCase();
+                const optRaw = (typeSelect.options[i].getAttribute("data-raw-name") || "").toLowerCase();
+                if (optName === itemTypeNorm || optRaw === item.board_type.toLowerCase() || optName.includes(itemTypeNorm) || itemTypeNorm.includes(optName)) {
+                    targetTypeId = typeSelect.options[i].value;
+                    break;
+                }
+            }
+        }
+        return targetTypeId;
+    }
+
     // ─── Duplicate Stock (Tạo tấm tương tự) ───────────────
     function duplicateStock(item) {
         openAddModal();
         document.getElementById("modalTitle").innerHTML = `<iconify-icon icon="solar:copy-bold" class="text-sky-500 text-lg"></iconify-icon> Nhân bản tấm dư (Tạo tương tự)`;
         document.getElementById("f_color_code").value = item.color_code || "";
 
-        let targetTypeId = item.wood_board_type_id;
-        const typeSelect = document.getElementById("f_wood_board_type_id");
-        if (!targetTypeId && item.board_type && typeSelect) {
-            for (let i = 0; i < typeSelect.options.length; i++) {
-                const optName = typeSelect.options[i].getAttribute("data-name") || "";
-                if (optName.toLowerCase() === item.board_type.toLowerCase() || optName.includes(item.board_type) || item.board_type.includes(optName)) {
-                    targetTypeId = typeSelect.options[i].value;
-                    break;
-                }
-            }
-        }
-        selectTypeShortcut(targetTypeId || DEFAULT_TYPE_ID);
+        selectTypeShortcut(resolveBoardTypeSelectId(item) || DEFAULT_TYPE_ID);
 
         document.getElementById("f_board_code").value = item.board_code || item.color_code;
         document.getElementById("f_thickness").value = item.thickness || "17mm";
@@ -1123,21 +1136,10 @@
         document.getElementById("stockId").value = item.id;
         document.getElementById("f_color_code").value = item.color_code;
 
-        let targetTypeId = item.wood_board_type_id;
-        const typeSelect = document.getElementById("f_wood_board_type_id");
-        if (!targetTypeId && item.board_type && typeSelect) {
-            for (let i = 0; i < typeSelect.options.length; i++) {
-                const optName = typeSelect.options[i].getAttribute("data-name") || "";
-                if (optName.toLowerCase() === item.board_type.toLowerCase() || optName.includes(item.board_type) || item.board_type.includes(optName)) {
-                    targetTypeId = typeSelect.options[i].value;
-                    break;
-                }
-            }
-        }
-        selectTypeShortcut(targetTypeId || DEFAULT_TYPE_ID);
+        selectTypeShortcut(resolveBoardTypeSelectId(item) || DEFAULT_TYPE_ID);
 
         if (item.board_type) {
-            document.getElementById("f_board_type").value = item.board_type;
+            document.getElementById("f_board_type").value = String(item.board_type).replace(/\bACRYLIC\s+FOIL\b/gi, "FOIL");
         }
         document.getElementById("f_board_code").value = item.board_code || item.color_code;
         document.getElementById("f_thickness").value = item.thickness || "17mm";
