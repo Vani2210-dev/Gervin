@@ -2150,6 +2150,10 @@ select.tomselected {
     border: none !important;
     background-image: none !important;
 }
+.ts-dropdown,
+body > .ts-dropdown {
+    z-index: 10000050 !important;
+}
 </style>
 @endpush
 

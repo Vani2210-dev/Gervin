@@ -1956,7 +1956,7 @@ select{
   border: 1px solid #d1d5db;
   border-radius: 0.5rem;
   box-shadow: 0 4px 16px rgba(0,0,0,.1);
-  z-index: 9999;
+  z-index: 10000050 !important;
 }
 .ts-dropdown,
 .ts-dropdown .option,
