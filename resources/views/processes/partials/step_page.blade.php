@@ -15,3 +15,7 @@
 ])
 
 @include('processes.partials.scan_order_modal', ['stepConfig' => $stepConfig])
+
+@if(in_array($stepConfig['step'] ?? '', ['pressing', 'cnc'], true))
+    @include('processes.partials.daily_inventory_modal', ['stepConfig' => $stepConfig])
+@endif

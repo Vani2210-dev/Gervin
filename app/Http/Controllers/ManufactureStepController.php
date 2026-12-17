@@ -9,6 +9,7 @@ use App\Services\EdgeBandingService;
 use App\Services\FinishingService;
 use App\Services\QCService;
 use App\Services\ProcessOrderSummaryService;
+use App\Services\DailyProcessInventoryService;
 
 class ManufactureStepController extends Controller
 {
@@ -90,6 +91,62 @@ class ManufactureStepController extends Controller
             'order'   => $payload['order'],
             'plates'  => $payload['plates'],
         ]);
+    }
+
+    /**
+     * Tổng hợp số tấm đã quét cuối ngày để tạo Phiếu xuất kho / Phiếu nhập kho.
+     */
+    public function dailyInventoryPreview(Request $request, DailyProcessInventoryService $dailyService)
+    {
+        $step = (string) $request->input('step', 'pressing');
+        $date = (string) $request->input('date', now()->toDateString());
+        $warehouseId = $request->filled('warehouse_id') ? (int) $request->input('warehouse_id') : null;
+
+        try {
+            $data = $dailyService->previewDailySummary($step, $date, $warehouseId);
+            return response()->json(array_merge(['success' => true], $data));
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể tổng hợp dữ liệu kho cuối ngày: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Tạo Phiếu xuất kho (PXK) hoặc Phiếu nhập kho (PNK) cuối ngày từ bảng tổng hợp.
+     */
+    public function storeDailyInventoryVoucher(Request $request, DailyProcessInventoryService $dailyService)
+    {
+        $validated = $request->validate([
+            'voucher_type'        => 'required|in:issue,receipt',
+            'step'                => 'required|in:pressing,cnc',
+            'warehouse_id'        => 'required|integer|exists:warehouses,id',
+            'date'                => 'required|date',
+            'recipient'           => 'nullable|string|max:255',
+            'reason'              => 'nullable|string|max:255',
+            'notes'               => 'nullable|string|max:1000',
+            'items'               => 'required|array|min:1',
+            'items.*.material_id' => 'required|string',
+            'items.*.quantity'    => 'required|numeric|min:0.01',
+            'items.*.unit_price'  => 'nullable|numeric|min:0',
+            'items.*.notes'       => 'nullable|string|max:500',
+        ]);
+
+        try {
+            $res = $dailyService->createDailyVoucher($validated, auth()->id());
+            return response()->json($res);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Lỗi khi tạo phiếu kho cuối ngày: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     public function cnc(Request $request)

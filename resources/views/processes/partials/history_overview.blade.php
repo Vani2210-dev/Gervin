@@ -94,7 +94,16 @@
         </div>
     </div>
 
-    <div class="flex items-center justify-end gap-2 shrink-0">
+    <div class="flex items-center justify-end gap-2 shrink-0 flex-wrap">
+        @if(in_array($stepSlug, ['pressing', 'cnc'], true))
+            <button type="button" onclick="openDailyInventoryModal()"
+                class="btn w-full sm:w-auto px-4 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
+                style="background-color: #4f46e5; color: #ffffff; border: none;"
+                title="Tổng hợp số tấm đã quét theo ngày để lập Phiếu xuất kho hoặc Phiếu nhập kho cuối ngày">
+                <iconify-icon icon="lucide:package-plus" class="text-lg"></iconify-icon>
+                <span>Xuất / Nhập kho cuối ngày</span>
+            </button>
+        @endif
         <button type="button" onclick="openStepScanOrderModal()"
             class="btn bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto px-4 sm:px-5 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap">
             <iconify-icon icon="lucide:qr-code" class="text-lg sm:text-xl"></iconify-icon>

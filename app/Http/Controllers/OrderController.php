@@ -1887,9 +1887,10 @@ class OrderController extends Controller
 
                 $dstItem = null;
                 if ($targetGroup === 'acrylic') {
-                    $isNarrowWidth = $wFloat > 0 && $wFloat <= 55;
-                    $wingArea = $srcItem->wing_area ?? $srcItem->area_m2 ?? ((!$isNarrowWidth && $hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : null);
-                    $moldingLength = $srcItem->molding_length ?? (($isNarrowWidth && $hFloat > 0) ? round(($hFloat * $qty) / 1000, 4) : null);
+                    $isNarrowDim = ($wFloat > 0 && $wFloat <= 55) || ($hFloat > 0 && $hFloat <= 55);
+                    $longDim = max($hFloat, $wFloat);
+                    $wingArea = $srcItem->wing_area ?? $srcItem->area_m2 ?? ((!$isNarrowDim && $hFloat > 0 && $wFloat > 0) ? round(($hFloat * $wFloat * $qty) / 1000000, 4) : null);
+                    $moldingLength = $srcItem->molding_length ?? (($isNarrowDim && $longDim > 0) ? round(($longDim * $qty) / 1000, 4) : null);
                     $srcUnitPrice = (float) ($srcItem->unit_price ?? 0);
                     $srcTotalPrice = (float) ($srcItem->total_price ?? 0);
                     if ($srcTotalPrice <= 0 && $srcUnitPrice > 0 && ((float) ($wingArea ?? 0) + (float) ($moldingLength ?? 0)) > 0) {

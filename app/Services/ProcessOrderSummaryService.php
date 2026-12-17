@@ -215,6 +215,111 @@ class ProcessOrderSummaryService
     }
 
     /**
+     * Thu thập toàn bộ các tấm đã quét hoàn thành tại một công đoạn trong đúng ngày targetDate (YYYY-MM-DD).
+     */
+    public function getDailyScannedPlates(string $step, string $targetDate): Collection
+    {
+        $config = $this->getStepConfig($step);
+        $plates = collect();
+
+        foreach ($this->plateSources() as $src) {
+            DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->join('orders as o', 's.order_id', '=', 'o.id')
+                ->whereNotNull('c.status')
+                ->where('c.status', '!=', '[]')
+                ->whereNotIn('o.status', ['cancelled'])
+                ->select([
+                    'c.id as code_pk',
+                    'c.product_id',
+                    'c.status',
+                    'c.updated_at',
+                    's.id as supply_id',
+                    's.order_supply_code',
+                    's.supply_name',
+                    's.quantity as supply_quantity',
+                    'o.id as order_id',
+                    'o.order_code',
+                    'o.customer_name',
+                    DB::raw($src['name_col'] . ' as product_name'),
+                ])
+                ->orderBy('c.id')
+                ->chunkById(1000, function ($rows) use ($plates, $config, $targetDate, $src) {
+                    foreach ($rows as $row) {
+                        $state = $this->evaluatePlateStepState($row->status, $row->updated_at, $config);
+                        if (!$state['is_scanned'] || $state['date'] !== $targetDate) {
+                            continue;
+                        }
+                        $plates->push((object) [
+                            'source'          => 'order_plate',
+                            'type'            => $src['type'],
+                            'product_code'    => $row->product_id,
+                            'product_name'    => $row->product_name ?: '—',
+                            'supply_id'       => (int) $row->supply_id,
+                            'supply_code'     => trim((string) ($row->order_supply_code ?? '')),
+                            'supply_name'     => trim((string) ($row->supply_name ?? '')),
+                            'supply_quantity' => (float) ($row->supply_quantity ?? 0),
+                            'order_id'        => (int) $row->order_id,
+                            'order_code'      => $row->order_code ?: ('ĐH #' . $row->order_id),
+                            'customer_name'   => $row->customer_name ?: '—',
+                            'wood_board_id'   => null,
+                            'scanned_at'      => $state['time'],
+                        ]);
+                    }
+                }, 'c.id', 'code_pk');
+        }
+
+        if ($step === 'pressing' && Schema::hasTable('pressing_order_items')) {
+            DB::table('pressing_order_items as pi')
+                ->join('pressing_orders as po', 'pi.pressing_order_id', '=', 'po.id')
+                ->leftJoin('orders as o', 'po.order_id', '=', 'o.id')
+                ->where('pi.status', 'completed')
+                ->whereNotNull('pi.status_logs')
+                ->select([
+                    'pi.id as pi_pk',
+                    'pi.piece_code',
+                    'pi.status_logs',
+                    'pi.updated_at',
+                    'po.id as pressing_order_id',
+                    'po.code as pressing_code',
+                    'po.material_name',
+                    'po.wood_board_id',
+                    'po.purpose',
+                    'o.id as order_id',
+                    'o.order_code',
+                    'o.customer_name',
+                ])
+                ->orderBy('pi.id')
+                ->chunkById(500, function ($rows) use ($plates, $config, $targetDate) {
+                    foreach ($rows as $row) {
+                        $state = $this->evaluatePlateStepState($row->status_logs, $row->updated_at, $config);
+                        if (!$state['is_scanned'] || $state['date'] !== $targetDate) {
+                            continue;
+                        }
+                        $plates->push((object) [
+                            'source'          => 'pressing_order',
+                            'type'            => 'pressing_order',
+                            'product_code'    => $row->piece_code,
+                            'product_name'    => $row->material_name ?: 'Lệnh ép ván',
+                            'supply_id'       => 'po_' . $row->pressing_order_id,
+                            'supply_code'     => trim((string) ($row->pressing_code ?? '')),
+                            'supply_name'     => trim((string) ($row->material_name ?? '')),
+                            'supply_quantity' => 1.0,
+                            'order_id'        => $row->order_id ? (int) $row->order_id : ('po_' . $row->pressing_order_id),
+                            'order_code'      => $row->order_code ?: ($row->pressing_code ?: 'Lệnh ép'),
+                            'customer_name'   => $row->customer_name ?: ($row->purpose === 'stock' ? 'Ép dự trữ kho' : '—'),
+                            'wood_board_id'   => $row->wood_board_id ? (int) $row->wood_board_id : null,
+                            'scanned_at'      => $state['time'],
+                        ]);
+                    }
+                }, 'pi.id', 'pi_pk');
+        }
+
+        return $plates;
+    }
+
+    /**
      * Return per-plate status breakdown for a specific order at a specific step.
      */
     public function getOrderPlates(string $step, int $orderId): ?array

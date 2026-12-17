@@ -407,8 +407,8 @@ trait HandlesMixedSupplies
 
             if ($isFakeThickness && $h > 0 && $q > 0) {
                 $wingArea = ($h * $q) / 1000;
-            } elseif ($w > 0 && $w <= 55 && $h > 0 && $q > 0) {
-                $moldingLength = ($h * $q) / 1000;
+            } elseif ((($w > 0 && $w <= 55) || ($h > 0 && $h <= 55)) && $q > 0 && ($longDim = max($h, $w)) > 0) {
+                $moldingLength = ($longDim * $q) / 1000;
             } elseif ($h > 0 && $w > 0 && $q > 0) {
                 $wingArea = ($h * $w * $q) / 1000000;
             }

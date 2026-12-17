@@ -5726,10 +5726,12 @@ function submitQuickCreateCustomer(e) {
         // 2. Phào (m) trong đơn Acrylic
         if (name.includes('[molding_length]')) {
             const h = typeof window.parseInputValue === 'function' ? window.parseInputValue(row.querySelector('input[name*="[height]"]')) : (parseFloat(row.querySelector('input[name*="[height]"]')?.value) || 0);
+            const w = typeof window.parseInputValue === 'function' ? window.parseInputValue(row.querySelector('input[name*="[width]"]')) : (parseFloat(row.querySelector('input[name*="[width]"]')?.value) || 0);
             const q = typeof window.parseInputValue === 'function' ? (window.parseInputValue(row.querySelector('input[name*="[quantity]"]')) || 1) : (parseFloat(row.querySelector('input[name*="[quantity]"]')?.value) || 1);
             const currentVal = typeof window.parseInputValue === 'function' ? window.parseInputValue(input) : (parseFloat(input.value) || 0);
-            if (h > 0 && currentVal > 0) {
-                return (q > 1) ? `=${h}*${q}/1000` : `=${h}/1000`;
+            const longDim = Math.max(h > 0 ? h : 0, w > 0 ? w : 0);
+            if (longDim > 0 && currentVal > 0) {
+                return (q > 1) ? `=${longDim}*${q}/1000` : `=${longDim}/1000`;
             }
         }
 
@@ -6034,15 +6036,23 @@ function submitQuickCreateCustomer(e) {
             syncRowFormulasToHiddenInput(row);
         });
 
-        // 2. Xử lý ngay width timeout đang chờ (rộng <= 55mm) & tính lại thành tiền cho dòng chưa tính (hoặc vừa đổi)
+        // 2. Xử lý ngay height/width timeout đang chờ (cao hoặc rộng <= 55mm) & tính lại thành tiền cho dòng chưa tính (hoặc vừa đổi)
         document.querySelectorAll('tr.order-item-row').forEach(row => {
+            const heightInput = row.querySelector('input[name*="[height]"]');
             const widthInput = row.querySelector('input[name*="[width]"]');
+            let hadPendingNarrow = false;
+            if (heightInput && heightInput.narrowTimeout) {
+                clearTimeout(heightInput.narrowTimeout);
+                heightInput.narrowTimeout = null;
+                hadPendingNarrow = true;
+            }
             if (widthInput && widthInput.narrowTimeout) {
                 clearTimeout(widthInput.narrowTimeout);
                 widthInput.narrowTimeout = null;
-                if (typeof applyNarrowWidthRule === 'function') {
-                    applyNarrowWidthRule(row, true);
-                }
+                hadPendingNarrow = true;
+            }
+            if (hadPendingNarrow && typeof applyNarrowWidthRule === 'function') {
+                applyNarrowWidthRule(row, true);
             }
             const totalInp = row.querySelector('input[name*="[total_price]"]');
             if (!totalInp) return;

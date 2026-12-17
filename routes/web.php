@@ -489,6 +489,8 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::post('/cnc/complete', [ManufactureStepController::class, 'completeCnc'])->name('cnc.complete');
     Route::get('/pressing', [ManufactureStepController::class, 'pressing'])->name('pressing');
     Route::post('/pressing/complete', [ManufactureStepController::class, 'completePressing'])->name('pressing.complete');
+    Route::get('/daily-inventory-preview', [ManufactureStepController::class, 'dailyInventoryPreview'])->name('daily-inventory.preview');
+    Route::post('/daily-inventory-voucher', [ManufactureStepController::class, 'storeDailyInventoryVoucher'])->name('daily-inventory.store');
     Route::get('/pressing/orders', [PressingOrderController::class, 'index'])->name('pressing.orders.index');
     Route::post('/pressing/orders', [PressingOrderController::class, 'store'])->name('pressing.orders.store');
     Route::get('/pressing/orders/{pressingOrder}', [PressingOrderController::class, 'show'])->name('pressing.orders.show');

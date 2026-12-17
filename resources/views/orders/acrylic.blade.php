@@ -1187,45 +1187,47 @@ function bindAcrylicRowEvents(row) {
         });
     }
     
-    if (heightInput) {
-        ['input', 'change', 'blur'].forEach(evt => {
-            heightInput.addEventListener(evt, () => {
-                if (evt === 'blur' && typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(heightInput)) return;
-                applyNarrowWidthRule(row, false);
-                calculateTotalPrice(row, 'height');
-                syncBevelOnSizeChange(row);
-                syncGrainOnHeightChange(row);
-            });
-        });
-    }
-    if (widthInput) {
-        const triggerNarrowCheck = () => {
-            if (widthInput.narrowTimeout) {
-                clearTimeout(widthInput.narrowTimeout);
-                widthInput.narrowTimeout = null;
+    const bindNarrowDimInput = (dimInput, fieldKey, afterUpdateFn) => {
+        if (!dimInput) return;
+        const triggerCheck = () => {
+            if (dimInput.narrowTimeout) {
+                clearTimeout(dimInput.narrowTimeout);
+                dimInput.narrowTimeout = null;
             }
-            if (typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(widthInput)) return;
+            if (typeof window.shouldTriggerBlurRecalc === 'function' && !window.shouldTriggerBlurRecalc(dimInput)) return;
             applyNarrowWidthRule(row, true);
         };
 
-        widthInput.addEventListener('input', () => {
-            calculateTotalPrice(row, 'width');
-            syncBevelOnSizeChange(row);
-            
-            // Dùng debounce để tránh đổi đơn giá liên tục khi người dùng đang nhập số (ví dụ: gõ 120 không bị nhảy xuống 100k ở số 1 và 12)
-            clearTimeout(widthInput.narrowTimeout);
-            widthInput.narrowTimeout = setTimeout(() => {
-                widthInput.narrowTimeout = null;
+        dimInput.addEventListener('input', () => {
+            calculateTotalPrice(row, fieldKey);
+            if (afterUpdateFn) afterUpdateFn();
+
+            // Debounce để tránh đổi đơn giá liên tục khi đang gõ số (vd: gõ 2200 không nhảy sang 100k ở số 2, 22)
+            clearTimeout(dimInput.narrowTimeout);
+            dimInput.narrowTimeout = setTimeout(() => {
+                dimInput.narrowTimeout = null;
                 applyNarrowWidthRule(row, true);
             }, 300);
         });
 
-        widthInput.addEventListener('change', () => {
-            triggerNarrowCheck();
-            calculateTotalPrice(row, 'width');
+        dimInput.addEventListener('change', () => {
+            triggerCheck();
+            calculateTotalPrice(row, fieldKey);
+            if (afterUpdateFn) afterUpdateFn();
         });
-        widthInput.addEventListener('blur', triggerNarrowCheck);
-    }
+        dimInput.addEventListener('blur', () => {
+            triggerCheck();
+            if (afterUpdateFn) afterUpdateFn();
+        });
+    };
+
+    bindNarrowDimInput(heightInput, 'height', () => {
+        syncBevelOnSizeChange(row);
+        syncGrainOnHeightChange(row);
+    });
+    bindNarrowDimInput(widthInput, 'width', () => {
+        syncBevelOnSizeChange(row);
+    });
     if (quantityInput) {
         ['input', 'change', 'blur'].forEach(evt => {
             quantityInput.addEventListener(evt, () => {
@@ -1533,7 +1535,7 @@ function calculateTotalPrice(row, sourceEvent) {
             if (wingArea > 0) wingAreaInput.setAttribute('data-exact-value', wingArea);
             else wingAreaInput.removeAttribute('data-exact-value');
         } else {
-            if (!isNaN(width) && width > 0 && width <= 55) {
+            if ((!isNaN(width) && width > 0 && width <= 55) || (!isNaN(height) && height > 0 && height <= 55)) {
                 wingAreaInput.value = '';
                 wingAreaInput.removeAttribute('data-exact-value');
                 delete wingAreaInput.dataset.formula;
@@ -1580,8 +1582,8 @@ function calculateTotalPrice(row, sourceEvent) {
 }
 
 /**
- * Narrow-width rule: width <= 55mm → Phào = (cao × SL) / 1000, Đơn giá = 100.000, Cánh = 0.
- * Width input gets red border as visual warning.
+ * Narrow-dimension rule: height <= 55mm hoặc width <= 55mm → Phào = (cạnh dài × SL) / 1000, Đơn giá = 100.000, Cánh = 0.
+ * Height/Width input <= 55mm gets red border as visual warning.
  */
 function applyNarrowWidthRule(row, triggerCalculation = true) {
     const heightInput       = row.querySelector('input[name*="[height]"]');
@@ -1591,35 +1593,42 @@ function applyNarrowWidthRule(row, triggerCalculation = true) {
     const moldingLengthInput= row.querySelector('input[name*="[molding_length]"]');
     const unitPriceInput    = row.querySelector('input[name*="[unit_price]"]');
 
-    if (!widthInput) return;
+    if (!widthInput && !heightInput) return;
 
     const productNameInput = row.querySelector('input[name*="[product_name]"]');
     if (productNameInput && productNameInput.value.trim() === "Công giả dày") {
-        widthInput.classList.remove('input-narrow-warning');
+        if (heightInput) heightInput.classList.remove('input-narrow-warning');
+        if (widthInput) widthInput.classList.remove('input-narrow-warning');
         return;
     }
 
     const parseFn = typeof window.parseInputValue === 'function' ? window.parseInputValue : (el => parseFloat(el?.value) || 0);
-    const width    = parseFn(widthInput);
-    const height   = parseFn(heightInput);
+    const width    = widthInput ? parseFn(widthInput) : 0;
+    const height   = heightInput ? parseFn(heightInput) : 0;
     const quantity = quantityInput ? (parseFn(quantityInput) || 1) : 1;
 
-    const lastWidth = parseFloat(widthInput.dataset.lastWidth);
-    const isPreviousNarrow = !isNaN(lastWidth) && lastWidth > 0 && lastWidth <= 55;
-    const isCurrentNarrow = !isNaN(width) && width > 0 && width <= 55;
+    const lastHeight = heightInput ? parseFloat(heightInput.dataset.lastHeight) : NaN;
+    const lastWidth  = widthInput ? parseFloat(widthInput.dataset.lastWidth) : NaN;
+    const isPreviousNarrow = (!isNaN(lastHeight) && lastHeight > 0 && lastHeight <= 55)
+        || (!isNaN(lastWidth) && lastWidth > 0 && lastWidth <= 55);
+
+    const isNarrowH = !isNaN(height) && height > 0 && height <= 55;
+    const isNarrowW = !isNaN(width) && width > 0 && width <= 55;
+    const isCurrentNarrow = isNarrowH || isNarrowW;
+
+    if (heightInput) heightInput.classList.toggle('input-narrow-warning', isNarrowH);
+    if (widthInput) widthInput.classList.toggle('input-narrow-warning', isNarrowW);
 
     if (isCurrentNarrow) {
-        // Red border warning
-        widthInput.classList.add('input-narrow-warning');
-
-        // Phào (m) = (cao × SL) / 1000
+        // Phào (m) = (cạnh dài × SL) / 1000
+        const longDim = Math.max(height > 0 ? height : 0, width > 0 ? width : 0);
         if (moldingLengthInput) {
-            const phao = height > 0 ? ((height * quantity) / 1000) : 0;
+            const phao = longDim > 0 ? ((longDim * quantity) / 1000) : 0;
             moldingLengthInput.value = phao > 0 ? phao : '';
             if (phao > 0) moldingLengthInput.setAttribute('data-exact-value', phao);
             else moldingLengthInput.removeAttribute('data-exact-value');
-            if (height > 0) {
-                moldingLengthInput.dataset.formula = (quantity > 1) ? `=${height}*${quantity}/1000` : `=${height}/1000`;
+            if (longDim > 0) {
+                moldingLengthInput.dataset.formula = (quantity > 1) ? `=${longDim}*${quantity}/1000` : `=${longDim}/1000`;
                 moldingLengthInput.title = `Công thức: ${moldingLengthInput.dataset.formula}`;
             }
         }
@@ -1636,10 +1645,7 @@ function applyNarrowWidthRule(row, triggerCalculation = true) {
             wingAreaInput.removeAttribute('title');
         }
     } else {
-        // Restore normal border
-        widthInput.classList.remove('input-narrow-warning');
-
-        // Phào (m) = 0 khi rộng > 55
+        // Phào (m) = 0 khi cả cao và rộng đều > 55
         if (moldingLengthInput) {
             moldingLengthInput.value = '';
             moldingLengthInput.removeAttribute('data-exact-value');
@@ -1662,13 +1668,16 @@ function applyNarrowWidthRule(row, triggerCalculation = true) {
         }
     }
 
-    if (!isNaN(width)) {
-        widthInput.dataset.lastWidth = width;
-    } else {
-        delete widthInput.dataset.lastWidth;
+    if (heightInput) {
+        if (!isNaN(height)) heightInput.dataset.lastHeight = height;
+        else delete heightInput.dataset.lastHeight;
+    }
+    if (widthInput) {
+        if (!isNaN(width)) widthInput.dataset.lastWidth = width;
+        else delete widthInput.dataset.lastWidth;
     }
 
-    // Tính toán lại tổng tiền và tóm tắt đơn sau khi áp dụng/hủy quy tắc chiều rộng nhỏ
+    // Tính toán lại tổng tiền và tóm tắt đơn sau khi áp dụng/hủy quy tắc kích thước nhỏ
     if (triggerCalculation) {
         calculateTotalPrice(row);
         updateOrderSummary();
@@ -1815,19 +1824,21 @@ document.addEventListener('DOMContentLoaded', function() {
         bindAcrylicRowEvents(row);
         const isExistingSavedRow = !!window.isOrderEditPage || !!(row.dataset.itemId && String(row.dataset.itemId).trim() !== '');
         if (isExistingSavedRow) {
-            // Khi mở trang Sửa đơn: chỉ hiển thị cảnh báo viền đỏ nếu rộng <= 55mm, không tự tính lại hay ghi đè giá trị/công thức đã lưu
+            // Khi mở trang Sửa đơn: chỉ hiển thị cảnh báo viền đỏ nếu cao hoặc rộng <= 55mm, không tự tính lại hay ghi đè giá trị/công thức đã lưu
+            const parseFn = typeof window.parseInputValue === 'function' ? window.parseInputValue : (el => parseFloat(el?.value) || 0);
+            const heightInput = row.querySelector('input[name*="[height]"]');
             const widthInput = row.querySelector('input[name*="[width]"]');
+            const prodNameVal = row.querySelector('input[name*="[product_name]"]')?.value?.trim() || '';
+            const isLaborSaved = prodNameVal === 'Công giả dày';
+            if (heightInput) {
+                const hVal = parseFn(heightInput);
+                heightInput.classList.toggle('input-narrow-warning', !isLaborSaved && !isNaN(hVal) && hVal > 0 && hVal <= 55);
+                if (!isNaN(hVal)) heightInput.dataset.lastHeight = hVal;
+            }
             if (widthInput) {
-                const parseFn = typeof window.parseInputValue === 'function' ? window.parseInputValue : (el => parseFloat(el?.value) || 0);
                 const wVal = parseFn(widthInput);
-                if (!isNaN(wVal) && wVal > 0 && wVal <= 55) {
-                    widthInput.classList.add('input-narrow-warning');
-                } else {
-                    widthInput.classList.remove('input-narrow-warning');
-                }
-                if (!isNaN(wVal)) {
-                    widthInput.dataset.lastWidth = wVal;
-                }
+                widthInput.classList.toggle('input-narrow-warning', !isLaborSaved && !isNaN(wVal) && wVal > 0 && wVal <= 55);
+                if (!isNaN(wVal)) widthInput.dataset.lastWidth = wVal;
             }
             initBevelField(row);
         } else {
