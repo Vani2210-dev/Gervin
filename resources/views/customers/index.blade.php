@@ -150,101 +150,11 @@
                     </div>
                 </div>
 
-                {{-- Tầng 2: Bộ lọc thời gian, Chiết khấu tháng & Hiển thị --}}
+                {{-- Tầng 2: Bộ lọc thời gian & Hiển thị --}}
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Bộ lọc ngày tháng chung --}}
                         <x-date-filter :action="route('customers.index')" />
-
-                        {{-- Chọn tháng chiết khấu & Lọc trạng thái & Nút chốt hàng loạt --}}
-                        <div class="flex items-center flex-wrap gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5">
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-xs font-semibold text-neutral-600 whitespace-nowrap">Tháng CK:</span>
-                                <input type="month" value="{{ $discountMonth }}"
-                                    onchange="updateCustomerQueryParam('discount_month', this.value)"
-                                    class="form-control form-control-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 font-bold text-neutral-800 cursor-pointer w-auto">
-                            </div>
-
-                            <select onchange="updateCustomerQueryParam('filter_discount_status', this.value)"
-                                class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
-                                <option value="" {{ empty($filterDiscountStatus) ? 'selected' : '' }}>Tất cả KH</option>
-                                <option value="eligible" {{ ($filterDiscountStatus ?? '') === 'eligible' ? 'selected' : '' }}>Đủ ĐK chờ chốt ({{ $eligibleDiscountCount }})</option>
-                                <option value="applied" {{ ($filterDiscountStatus ?? '') === 'applied' ? 'selected' : '' }}>Đã chốt CK ({{ $appliedDiscountCount }})</option>
-                                <option value="has_policy" {{ ($filterDiscountStatus ?? '') === 'has_policy' ? 'selected' : '' }}>Có chính sách CK</option>
-                            </select>
-
-                            @can('edit customer')
-                                @if($eligibleDiscountCount > 0)
-                                    <form method="POST" action="{{ route('customers.bulk-apply-monthly-discount') }}" class="m-0 inline-block"
-                                        onsubmit="return confirm('Xác nhận chốt chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách hàng đủ điều kiện?\nTổng tiền giảm trừ công nợ: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫')">
-                                        @csrf
-                                        <input type="hidden" name="month" value="{{ $discountMonth }}">
-                                        <button type="submit"
-                                            class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold shadow-2xs transition whitespace-nowrap"
-                                            title="Chốt và tạo phiếu chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách đủ điều kiện (Tổng: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫)">
-                                            <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
-                                            <span>Chốt CK tháng {{ $discountMonthLabel }} ({{ $eligibleDiscountCount }} KH)</span>
-                                        </button>
-                                    </form>
-                                @else
-                                    <button type="button" disabled
-                                        class="btn bg-neutral-200 text-neutral-500 text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold cursor-not-allowed whitespace-nowrap"
-                                        title="Không có khách hàng nào đủ điều kiện hoặc chưa chốt chiết khấu trong tháng {{ $discountMonthLabel }}">
-                                        <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
-                                        <span>Chốt CK tháng {{ $discountMonthLabel }} (0 KH)</span>
-                                    </button>
-                                @endif
-                            @endcan
-                        </div>
-
-                        {{-- Bộ lọc thời gian chưa phát sinh đơn --}}
-                        <form method="GET" action="{{ route('customers.index') }}" id="noOrderFilterForm"
-                            class="flex items-center flex-wrap gap-1.5 bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 m-0">
-                            @foreach(request()->except(['filter_no_order_period', 'filter_no_order_value', 'filter_no_order_unit', 'page']) as $k => $v)
-                                @if(is_array($v))
-                                    @foreach($v as $arrV)
-                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-                                    @endforeach
-                                @elseif($v !== null && $v !== '')
-                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-                                @endif
-                            @endforeach
-                            <span class="text-xs font-semibold text-neutral-600 whitespace-nowrap flex items-center gap-1">
-                                <iconify-icon icon="lucide:clock" class="text-sm text-orange-500"></iconify-icon>
-                                Chưa đặt đơn:
-                            </span>
-                            <select name="filter_no_order_period" id="toolbar_no_order_period"
-                                onchange="handleToolbarNoOrderPeriodChange(this.value)"
-                                class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
-                                <option value="" {{ ($noOrderPeriod ?? '') === '' ? 'selected' : '' }}>Tất cả</option>
-                                <option value="1w" {{ ($noOrderPeriod ?? '') === '1w' ? 'selected' : '' }}>Từ 1 tuần trở lên</option>
-                                <option value="2w" {{ ($noOrderPeriod ?? '') === '2w' ? 'selected' : '' }}>Từ 2 tuần trở lên</option>
-                                <option value="3w" {{ ($noOrderPeriod ?? '') === '3w' ? 'selected' : '' }}>Từ 3 tuần trở lên</option>
-                                <option value="1m" {{ ($noOrderPeriod ?? '') === '1m' ? 'selected' : '' }}>Từ 1 tháng trở lên</option>
-                                <option value="2m" {{ ($noOrderPeriod ?? '') === '2m' ? 'selected' : '' }}>Từ 2 tháng trở lên</option>
-                                <option value="3m" {{ ($noOrderPeriod ?? '') === '3m' ? 'selected' : '' }}>Từ 3 tháng trở lên</option>
-                                <option value="6m" {{ ($noOrderPeriod ?? '') === '6m' ? 'selected' : '' }}>Từ 6 tháng trở lên</option>
-                                <option value="1y" {{ ($noOrderPeriod ?? '') === '1y' ? 'selected' : '' }}>Từ 1 năm trở lên</option>
-                                <option value="never" {{ ($noOrderPeriod ?? '') === 'never' ? 'selected' : '' }}>Chưa từng có đơn</option>
-                                <option value="custom" {{ ($noOrderPeriod ?? '') === 'custom' ? 'selected' : '' }}>Tùy chỉnh...</option>
-                            </select>
-                            <div id="toolbar_no_order_custom_wrap" class="items-center gap-1 {{ ($noOrderPeriod ?? '') === 'custom' ? 'flex' : 'hidden' }}">
-                                <input type="number" min="1" max="9999" name="filter_no_order_value" id="toolbar_no_order_value"
-                                    value="{{ ($noOrderValue ?? 0) > 0 ? $noOrderValue : 2 }}"
-                                    {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
-                                    class="form-control form-control-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 font-semibold text-neutral-800 w-16 text-center"
-                                    placeholder="Số">
-                                <select name="filter_no_order_unit" id="toolbar_no_order_unit"
-                                    {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
-                                    class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
-                                    <option value="days" {{ ($noOrderUnit ?? 'weeks') === 'days' ? 'selected' : '' }}>Ngày</option>
-                                    <option value="weeks" {{ ($noOrderUnit ?? 'weeks') === 'weeks' ? 'selected' : '' }}>Tuần</option>
-                                    <option value="months" {{ ($noOrderUnit ?? 'weeks') === 'months' ? 'selected' : '' }}>Tháng</option>
-                                    <option value="years" {{ ($noOrderUnit ?? 'weeks') === 'years' ? 'selected' : '' }}>Năm</option>
-                                </select>
-                                <button type="submit" class="btn btn-xs btn-primary rounded-lg px-2 py-1 text-xs font-semibold">Lọc</button>
-                            </div>
-                        </form>
                     </div>
 
                     {{-- Per page --}}
@@ -1115,11 +1025,38 @@ function previewCustomerPhotos(photos, custName) {
                 <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :standalone="false" formId="customerFilterModalForm" prefix="modal_cust_fdf" />
             </div>
         </div>
-        <div class="px-6 py-4 border-t border-neutral-200 flex gap-3">
-            <button type="submit" class="btn btn-primary px-5 py-2.5 rounded-lg">Áp dụng lọc</button>
-            <button type="button" onclick="closeModal('filter-modal')" class="btn btn-neutral px-5 py-2.5 rounded-lg">Hủy</button>
+        <div class="px-6 py-4 border-t border-neutral-200 flex items-center justify-between flex-wrap gap-3">
+            <div class="flex items-center gap-3">
+                <button type="submit" class="btn btn-primary px-5 py-2.5 rounded-lg">Áp dụng lọc</button>
+                <button type="button" onclick="closeModal('filter-modal')" class="btn btn-neutral px-5 py-2.5 rounded-lg">Hủy</button>
+            </div>
+            @can('edit customer')
+                @if($eligibleDiscountCount > 0)
+                    <button type="button" onclick="submitBulkApplyDiscountForm()"
+                        class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 font-semibold shadow-2xs transition whitespace-nowrap"
+                        title="Chốt và tạo phiếu chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách đủ điều kiện (Tổng: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫)">
+                        <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
+                        <span>Chốt CK tháng {{ $discountMonthLabel }} ({{ $eligibleDiscountCount }} KH)</span>
+                    </button>
+                @else
+                    <button type="button" disabled
+                        class="btn bg-neutral-200 text-neutral-500 text-xs px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 font-semibold cursor-not-allowed whitespace-nowrap"
+                        title="Không có khách hàng nào đủ điều kiện hoặc chưa chốt chiết khấu trong tháng {{ $discountMonthLabel }}">
+                        <iconify-icon icon="lucide:check-check" class="text-sm"></iconify-icon>
+                        <span>Chốt CK tháng {{ $discountMonthLabel }} (0 KH)</span>
+                    </button>
+                @endif
+            @endcan
         </div>
     </form>
+    @can('edit customer')
+        @if($eligibleDiscountCount > 0)
+            <form id="bulkApplyDiscountForm" method="POST" action="{{ route('customers.bulk-apply-monthly-discount') }}" class="hidden">
+                @csrf
+                <input type="hidden" name="month" value="{{ $discountMonth }}">
+            </form>
+        @endif
+    @endcan
 </x-modal>
 
 {{-- Modal Tổng quan khách hàng --}}
@@ -2204,24 +2141,11 @@ function updateCustomerQueryParam(key, value) {
     window.location.href = url.toString();
 }
 
-function handleToolbarNoOrderPeriodChange(val) {
-    const customWrap = document.getElementById('toolbar_no_order_custom_wrap');
-    const valInput = document.getElementById('toolbar_no_order_value');
-    const unitSelect = document.getElementById('toolbar_no_order_unit');
-    const isCustom = val === 'custom';
-
-    if (customWrap) {
-        customWrap.classList.toggle('hidden', !isCustom);
-        customWrap.classList.toggle('flex', isCustom);
+function submitBulkApplyDiscountForm() {
+    if (!confirm('Xác nhận chốt chiết khấu tháng {{ $discountMonthLabel }} cho {{ $eligibleDiscountCount }} khách hàng đủ điều kiện?\nTổng tiền giảm trừ công nợ: {{ number_format($eligibleDiscountTotal, 0, ',', '.') }}₫')) {
+        return;
     }
-    if (valInput) valInput.disabled = !isCustom;
-    if (unitSelect) unitSelect.disabled = !isCustom;
-
-    if (!isCustom) {
-        document.getElementById('noOrderFilterForm')?.submit();
-    } else if (valInput) {
-        valInput.focus();
-    }
+    document.getElementById('bulkApplyDiscountForm')?.submit();
 }
 
 function toggleModalNoOrderCustom(val) {
