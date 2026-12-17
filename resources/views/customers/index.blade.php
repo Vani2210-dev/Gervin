@@ -96,25 +96,15 @@
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Search (Bên trái ngoài cùng) --}}
                         <form method="GET" action="{{ route('customers.index') }}" class="navbar-search">
-                            <input type="hidden" name="per_page" value="{{ $perPage }}">
-                            @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_preset" value="{{ $dateMode }}">
-                            @endif
-                            @if(!empty($startDate))
-                                <input type="hidden" name="start_date" value="{{ $startDate }}">
-                            @endif
-                            @if(!empty($endDate))
-                                <input type="hidden" name="end_date" value="{{ $endDate }}">
-                            @endif
-                            @if(!empty($dateVal))
-                                <input type="hidden" name="date_val" value="{{ $dateVal }}">
-                            @endif
-                            @if(request()->filled('discount_month'))
-                                <input type="hidden" name="discount_month" value="{{ $discountMonth }}">
-                            @endif
-                            @if(!empty($filterDiscountStatus))
-                                <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
-                            @endif
+                            @foreach(request()->except(['search', 'page']) as $k => $v)
+                                @if(is_array($v))
+                                    @foreach($v as $arrV)
+                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
+                                    @endforeach
+                                @elseif($v !== null && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
                                 <input type="text" name="search" class="form-control form-control-sm border-neutral-200 rounded-lg pl-9 pr-3 w-60 md:w-72" placeholder="Tìm kiếm tên, SĐT, mã..." value="{{ $search }}">
@@ -126,7 +116,7 @@
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
                             Lọc nâng cao
                         </button>
-                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || ($dateMode !== 'all' && request()->filled('date_mode')))
+                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || request()->filled('filter_no_order_period') || request()->filled('sort') || ($dateMode !== 'all' && request()->filled('date_mode')))
                         <a href="{{ route('customers.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -206,31 +196,70 @@
                                 @endif
                             @endcan
                         </div>
+
+                        {{-- Bộ lọc thời gian chưa phát sinh đơn --}}
+                        <form method="GET" action="{{ route('customers.index') }}" id="noOrderFilterForm"
+                            class="flex items-center flex-wrap gap-1.5 bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 m-0">
+                            @foreach(request()->except(['filter_no_order_period', 'filter_no_order_value', 'filter_no_order_unit', 'page']) as $k => $v)
+                                @if(is_array($v))
+                                    @foreach($v as $arrV)
+                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
+                                    @endforeach
+                                @elseif($v !== null && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
+                            <span class="text-xs font-semibold text-neutral-600 whitespace-nowrap flex items-center gap-1">
+                                <iconify-icon icon="lucide:clock" class="text-sm text-orange-500"></iconify-icon>
+                                Chưa đặt đơn:
+                            </span>
+                            <select name="filter_no_order_period" id="toolbar_no_order_period"
+                                onchange="handleToolbarNoOrderPeriodChange(this.value)"
+                                class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
+                                <option value="" {{ ($noOrderPeriod ?? '') === '' ? 'selected' : '' }}>Tất cả</option>
+                                <option value="1w" {{ ($noOrderPeriod ?? '') === '1w' ? 'selected' : '' }}>Từ 1 tuần trở lên</option>
+                                <option value="2w" {{ ($noOrderPeriod ?? '') === '2w' ? 'selected' : '' }}>Từ 2 tuần trở lên</option>
+                                <option value="3w" {{ ($noOrderPeriod ?? '') === '3w' ? 'selected' : '' }}>Từ 3 tuần trở lên</option>
+                                <option value="1m" {{ ($noOrderPeriod ?? '') === '1m' ? 'selected' : '' }}>Từ 1 tháng trở lên</option>
+                                <option value="2m" {{ ($noOrderPeriod ?? '') === '2m' ? 'selected' : '' }}>Từ 2 tháng trở lên</option>
+                                <option value="3m" {{ ($noOrderPeriod ?? '') === '3m' ? 'selected' : '' }}>Từ 3 tháng trở lên</option>
+                                <option value="6m" {{ ($noOrderPeriod ?? '') === '6m' ? 'selected' : '' }}>Từ 6 tháng trở lên</option>
+                                <option value="1y" {{ ($noOrderPeriod ?? '') === '1y' ? 'selected' : '' }}>Từ 1 năm trở lên</option>
+                                <option value="never" {{ ($noOrderPeriod ?? '') === 'never' ? 'selected' : '' }}>Chưa từng có đơn</option>
+                                <option value="custom" {{ ($noOrderPeriod ?? '') === 'custom' ? 'selected' : '' }}>Tùy chỉnh...</option>
+                            </select>
+                            <div id="toolbar_no_order_custom_wrap" class="items-center gap-1 {{ ($noOrderPeriod ?? '') === 'custom' ? 'flex' : 'hidden' }}">
+                                <input type="number" min="1" max="9999" name="filter_no_order_value" id="toolbar_no_order_value"
+                                    value="{{ ($noOrderValue ?? 0) > 0 ? $noOrderValue : 2 }}"
+                                    {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
+                                    class="form-control form-control-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 font-semibold text-neutral-800 w-16 text-center"
+                                    placeholder="Số">
+                                <select name="filter_no_order_unit" id="toolbar_no_order_unit"
+                                    {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
+                                    class="form-select form-select-sm rounded-lg text-xs py-1 px-2 bg-white border-neutral-300 text-neutral-700 font-medium w-auto cursor-pointer">
+                                    <option value="days" {{ ($noOrderUnit ?? 'weeks') === 'days' ? 'selected' : '' }}>Ngày</option>
+                                    <option value="weeks" {{ ($noOrderUnit ?? 'weeks') === 'weeks' ? 'selected' : '' }}>Tuần</option>
+                                    <option value="months" {{ ($noOrderUnit ?? 'weeks') === 'months' ? 'selected' : '' }}>Tháng</option>
+                                    <option value="years" {{ ($noOrderUnit ?? 'weeks') === 'years' ? 'selected' : '' }}>Năm</option>
+                                </select>
+                                <button type="submit" class="btn btn-xs btn-primary rounded-lg px-2 py-1 text-xs font-semibold">Lọc</button>
+                            </div>
+                        </form>
                     </div>
 
                     {{-- Per page --}}
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
                         <form method="GET" action="{{ route('customers.index') }}" id="perPageForm">
-                            <input type="hidden" name="search" value="{{ $search }}">
-                            @if($dateMode && $dateMode !== 'all')
-                                <input type="hidden" name="date_preset" value="{{ $dateMode }}">
-                            @endif
-                            @if(!empty($startDate))
-                                <input type="hidden" name="start_date" value="{{ $startDate }}">
-                            @endif
-                            @if(!empty($endDate))
-                                <input type="hidden" name="end_date" value="{{ $endDate }}">
-                            @endif
-                            @if(!empty($dateVal))
-                                <input type="hidden" name="date_val" value="{{ $dateVal }}">
-                            @endif
-                            @if(request()->filled('discount_month'))
-                                <input type="hidden" name="discount_month" value="{{ $discountMonth }}">
-                            @endif
-                            @if(!empty($filterDiscountStatus))
-                                <input type="hidden" name="filter_discount_status" value="{{ $filterDiscountStatus }}">
-                            @endif
+                            @foreach(request()->except(['per_page', 'page']) as $k => $v)
+                                @if(is_array($v))
+                                    @foreach($v as $arrV)
+                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
+                                    @endforeach
+                                @elseif($v !== null && $v !== '')
+                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
+                                @endif
+                            @endforeach
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
                                 @foreach([10, 25, 50, 100] as $option)
@@ -285,6 +314,23 @@
                                     Công nợ
                                     @if(!empty($debtAsOfDateLabel))
                                         <div style="font-size: 10px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</div>
+                                    @endif
+                                </th>
+                                <th scope="col" class="text-center whitespace-nowrap">
+                                    <button type="button" onclick="toggleNoOrderSort()"
+                                        class="inline-flex items-center gap-1 font-semibold hover:text-primary-600 transition cursor-pointer bg-transparent border-0 p-0"
+                                        title="Bấm để sắp xếp theo số ngày chưa phát sinh đơn">
+                                        <span>Chưa phát sinh đơn</span>
+                                        @if(($sortBy ?? '') === 'no_order_desc')
+                                            <iconify-icon icon="lucide:arrow-down-wide-narrow" class="text-xs text-primary-600"></iconify-icon>
+                                        @elseif(($sortBy ?? '') === 'no_order_asc')
+                                            <iconify-icon icon="lucide:arrow-up-narrow-wide" class="text-xs text-primary-600"></iconify-icon>
+                                        @else
+                                            <iconify-icon icon="lucide:arrow-up-down" class="text-xs text-neutral-400"></iconify-icon>
+                                        @endif
+                                    </button>
+                                    @if(!empty($noOrderLabel))
+                                        <div style="font-size: 10px;" class="font-normal text-orange-600">({{ $noOrderLabel }})</div>
                                     @endif
                                 </th>
                                 <th scope="col" class="text-center">Hành động</th>
@@ -460,6 +506,31 @@
                                         {{ number_format($shownDebt, 0, ',', '.') }} đ
                                     </span>
                                 </td>
+                                <td class="text-center whitespace-nowrap">
+                                    @if($c->days_since_last_order === null)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-neutral-100 text-neutral-500 border border-neutral-200">
+                                            Chưa có đơn
+                                        </span>
+                                    @else
+                                        @php
+                                            $daysInactive = (int) $c->days_since_last_order;
+                                            $inactiveBadgeClass = $daysInactive >= 60
+                                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                : ($daysInactive >= 30
+                                                    ? 'bg-orange-50 text-orange-700 border-orange-200'
+                                                    : ($daysInactive >= 14
+                                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'));
+                                        @endphp
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold border {{ $inactiveBadgeClass }}"
+                                            title="Đơn hợp lệ gần nhất: {{ $c->last_order_date_formatted }}">
+                                            {{ $daysInactive === 0 ? 'Hôm nay (0 ngày)' : ($daysInactive . ' ngày') }}
+                                        </span>
+                                        <div class="text-[10px] text-neutral-400 mt-0.5">
+                                            Đơn cuối: {{ $c->last_order_date_formatted }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td class="text-center">
                                     <div class="flex items-center gap-3 justify-center">
                                         <a href="{{ route('customers.show', $c->id) }}"
@@ -498,7 +569,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="14" class="text-center text-neutral-400 py-8">
+                                <td colspan="15" class="text-center text-neutral-400 py-8">
                                     Không tìm thấy khách hàng nào.
                                 </td>
                             </tr>
@@ -927,6 +998,9 @@ function previewCustomerPhotos(photos, custName) {
     <form action="{{ route('customers.index') }}" method="GET" id="customerFilterModalForm">
         <input type="hidden" name="per_page" value="{{ $perPage }}">
         <input type="hidden" name="search" value="{{ $search }}">
+        @if(!empty($sortBy))
+            <input type="hidden" name="sort" value="{{ $sortBy }}">
+        @endif
         <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="form-group md:col-span-2">
                 <label class="form-label font-semibold text-sm text-neutral-600">Chọn nhanh khách hàng</label>
@@ -1001,6 +1075,41 @@ function previewCustomerPhotos(photos, custName) {
                 </select>
             </div>
             
+            <div class="form-group md:col-span-2">
+                <label class="form-label font-semibold text-sm text-neutral-600 mb-1.5 block">Thời gian chưa phát sinh đơn</label>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <select name="filter_no_order_period" id="modal_no_order_period"
+                        onchange="toggleModalNoOrderCustom(this.value)"
+                        class="form-select rounded-lg w-full md:col-span-2">
+                        <option value="" {{ ($noOrderPeriod ?? '') === '' ? 'selected' : '' }}>Tất cả khách hàng</option>
+                        <option value="1w" {{ ($noOrderPeriod ?? '') === '1w' ? 'selected' : '' }}>Từ 1 tuần trở lên (>= 7 ngày)</option>
+                        <option value="2w" {{ ($noOrderPeriod ?? '') === '2w' ? 'selected' : '' }}>Từ 2 tuần trở lên (>= 14 ngày)</option>
+                        <option value="3w" {{ ($noOrderPeriod ?? '') === '3w' ? 'selected' : '' }}>Từ 3 tuần trở lên (>= 21 ngày)</option>
+                        <option value="1m" {{ ($noOrderPeriod ?? '') === '1m' ? 'selected' : '' }}>Từ 1 tháng trở lên</option>
+                        <option value="2m" {{ ($noOrderPeriod ?? '') === '2m' ? 'selected' : '' }}>Từ 2 tháng trở lên</option>
+                        <option value="3m" {{ ($noOrderPeriod ?? '') === '3m' ? 'selected' : '' }}>Từ 3 tháng trở lên</option>
+                        <option value="6m" {{ ($noOrderPeriod ?? '') === '6m' ? 'selected' : '' }}>Từ 6 tháng trở lên</option>
+                        <option value="1y" {{ ($noOrderPeriod ?? '') === '1y' ? 'selected' : '' }}>Từ 1 năm trở lên</option>
+                        <option value="never" {{ ($noOrderPeriod ?? '') === 'never' ? 'selected' : '' }}>Chưa từng phát sinh đơn</option>
+                        <option value="custom" {{ ($noOrderPeriod ?? '') === 'custom' ? 'selected' : '' }}>Tùy chỉnh số tuần / tháng / ngày...</option>
+                    </select>
+                    <div id="modal_no_order_custom_wrap" class="gap-1.5 {{ ($noOrderPeriod ?? '') === 'custom' ? 'flex' : 'hidden' }}">
+                        <input type="number" min="1" max="9999" name="filter_no_order_value" id="modal_no_order_value"
+                            value="{{ ($noOrderValue ?? 0) > 0 ? $noOrderValue : 2 }}"
+                            {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
+                            class="form-control rounded-lg w-20 text-center" placeholder="Số">
+                        <select name="filter_no_order_unit" id="modal_no_order_unit"
+                            {{ ($noOrderPeriod ?? '') === 'custom' ? '' : 'disabled' }}
+                            class="form-select rounded-lg flex-1">
+                            <option value="days" {{ ($noOrderUnit ?? 'weeks') === 'days' ? 'selected' : '' }}>Ngày</option>
+                            <option value="weeks" {{ ($noOrderUnit ?? 'weeks') === 'weeks' ? 'selected' : '' }}>Tuần</option>
+                            <option value="months" {{ ($noOrderUnit ?? 'weeks') === 'months' ? 'selected' : '' }}>Tháng</option>
+                            <option value="years" {{ ($noOrderUnit ?? 'weeks') === 'years' ? 'selected' : '' }}>Năm</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <div class="form-group md:col-span-2">
                 <label class="form-label font-semibold text-sm text-neutral-600 mb-1.5 block">Thời gian phát sinh / Thanh toán</label>
                 <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :standalone="false" formId="customerFilterModalForm" prefix="modal_cust_fdf" />
@@ -2093,6 +2202,48 @@ function updateCustomerQueryParam(key, value) {
     }
     url.searchParams.delete('page');
     window.location.href = url.toString();
+}
+
+function handleToolbarNoOrderPeriodChange(val) {
+    const customWrap = document.getElementById('toolbar_no_order_custom_wrap');
+    const valInput = document.getElementById('toolbar_no_order_value');
+    const unitSelect = document.getElementById('toolbar_no_order_unit');
+    const isCustom = val === 'custom';
+
+    if (customWrap) {
+        customWrap.classList.toggle('hidden', !isCustom);
+        customWrap.classList.toggle('flex', isCustom);
+    }
+    if (valInput) valInput.disabled = !isCustom;
+    if (unitSelect) unitSelect.disabled = !isCustom;
+
+    if (!isCustom) {
+        document.getElementById('noOrderFilterForm')?.submit();
+    } else if (valInput) {
+        valInput.focus();
+    }
+}
+
+function toggleModalNoOrderCustom(val) {
+    const customWrap = document.getElementById('modal_no_order_custom_wrap');
+    const valInput = document.getElementById('modal_no_order_value');
+    const unitSelect = document.getElementById('modal_no_order_unit');
+    const isCustom = val === 'custom';
+
+    if (customWrap) {
+        customWrap.classList.toggle('hidden', !isCustom);
+        customWrap.classList.toggle('flex', isCustom);
+    }
+    if (valInput) valInput.disabled = !isCustom;
+    if (unitSelect) unitSelect.disabled = !isCustom;
+}
+
+function toggleNoOrderSort() {
+    const currentSort = @json($sortBy ?? '');
+    const nextSort = currentSort === 'no_order_desc'
+        ? 'no_order_asc'
+        : (currentSort === 'no_order_asc' ? '' : 'no_order_desc');
+    updateCustomerQueryParam('sort', nextSort);
 }
 </script>
 

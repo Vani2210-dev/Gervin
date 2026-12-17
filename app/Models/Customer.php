@@ -48,6 +48,22 @@ class Customer extends Model
         return $this->hasMany(Order::class);
     }
 
+    /**
+     * Đính kèm ngày đặt hàng hợp lệ gần nhất (bỏ qua đơn nháp / đã hủy).
+     */
+    public function scopeWithLastOrderDate($query)
+    {
+        if (empty($query->getQuery()->columns)) {
+            $query->select('customers.*');
+        }
+
+        return $query->addSelect([
+            'last_order_date' => Order::selectRaw('MAX(DATE(COALESCE(order_date, created_at)))')
+                ->whereColumn('customer_id', 'customers.id')
+                ->whereNotIn('status', ['draft', 'cancelled']),
+        ]);
+    }
+
     public function users()
     {
         return $this->belongsToMany(User::class);

@@ -85,9 +85,11 @@ class CustomerController extends Controller
         }
 
         $customersQuery = $query->when($search, function ($q) use ($search) {
-                $q->where('name', 'like', "%$search%")
-                  ->orWhere('customer_code', 'like', "%$search%")
-                  ->orWhere('phone', 'like', "%$search%");
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%$search%")
+                        ->orWhere('customer_code', 'like', "%$search%")
+                        ->orWhere('phone', 'like', "%$search%");
+                });
             })
             ->when($request->filled('filter_customer_code'), function ($q) use ($request) {
                 $q->where('customer_code', 'like', "%{$request->filter_customer_code}%");
@@ -98,6 +100,13 @@ class CustomerController extends Controller
             ->when($request->filled('filter_phone'), function ($q) use ($request) {
                 $q->where('phone', 'like', "%{$request->filter_phone}%");
             });
+
+        $noOrderFilter = $this->applyNoOrderFilter($customersQuery, $request);
+        $noOrderPeriod = $noOrderFilter['period'];
+        $noOrderValue  = $noOrderFilter['value'];
+        $noOrderUnit   = $noOrderFilter['unit'];
+        $noOrderLabel  = $noOrderFilter['label'];
+        $sortBy        = $this->resolveCustomerSort($request);
 
         // Xác định tháng tính doanh thu Acrylic & chiết khấu tháng
         $discountMonth = now()->format('Y-m');
@@ -220,8 +229,11 @@ class CustomerController extends Controller
             ? array_sum($debtAsOfByCustomer)
             : array_sum($matchingCustomerDebts);
 
-        $customers = $customersQuery->with(['marketGroup', 'marketGroups', 'users'])
-            ->orderBy('id')
+        $customersQuery->with(['marketGroup', 'marketGroups', 'users'])
+            ->withLastOrderDate();
+        $this->applyCustomerSort($customersQuery, $sortBy);
+
+        $customers = $customersQuery
             ->paginate($perPage)
             ->withQueryString();
 
@@ -270,6 +282,8 @@ class CustomerController extends Controller
                 ? ($debtAsOfByCustomer[$c->id] ?? (float) $c->total_debt)
                 : (float) $c->total_debt;
         }
+
+        $this->attachLastOrderStats($customers);
 
         $allPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds);
         if ($paidStartDate) $allPaidQuery->where('payment_date', '>=', $paidStartDate);
@@ -326,7 +340,8 @@ class CustomerController extends Controller
             'dateMode', 'dateVal', 'dateLabel',
             'startDate', 'endDate', 'debtAsOfDateLabel',
             'discountMonth', 'discountMonthLabel',
-            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus'
+            'eligibleDiscountCount', 'eligibleDiscountTotal', 'appliedDiscountCount', 'filterDiscountStatus',
+            'noOrderPeriod', 'noOrderValue', 'noOrderUnit', 'noOrderLabel', 'sortBy'
         ));
     }
 
@@ -1032,6 +1047,9 @@ class CustomerController extends Controller
             });
         }
 
+        $this->applyNoOrderFilter($query, $request);
+        $sortBy = $this->resolveCustomerSort($request);
+
         // Xác định tháng xét doanh thu Acrylic & chiết khấu tháng (đồng bộ với index)
         $discountMonth = now()->format('Y-m');
         if ($request->filled('discount_month')) {
@@ -1084,7 +1102,10 @@ class CustomerController extends Controller
             }
         }
 
-        $customers = $query->orderBy('id')->get();
+        $query->withLastOrderDate();
+        $this->applyCustomerSort($query, $sortBy);
+        $customers = $query->get();
+        $this->attachLastOrderStats($customers);
         $customerIds = $customers->pluck('id')->all();
 
         $debtAsOfByCustomer = [];
@@ -1180,7 +1201,7 @@ class CustomerController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Danh_sach_khach_hang');
 
-        $lastCol = $hasSnapshotCols ? 'W' : 'T';
+        $lastCol = $hasSnapshotCols ? 'Y' : 'V';
 
         // Banner Title
         $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG, DOANH THU ACRYLIC, CHIẾT KHẤU & CÔNG NỢ');
@@ -1222,6 +1243,11 @@ class CustomerController extends Controller
             $headers[] = 'Chênh lệch đối soát (₫)';
             array_push($cols, 'U', 'V', 'W');
         }
+        $headers[] = 'Số ngày chưa phát sinh đơn';
+        $headers[] = 'Ngày đơn gần nhất';
+        $noOrderDaysCol = $hasSnapshotCols ? 'X' : 'U';
+        $lastOrderDateCol = $hasSnapshotCols ? 'Y' : 'V';
+        array_push($cols, $noOrderDaysCol, $lastOrderDateCol);
         foreach ($headers as $idx => $h) {
             $sheet->setCellValue($cols[$idx] . '4', $h);
         }
@@ -1318,6 +1344,8 @@ class CustomerController extends Controller
                     $sheet->setCellValue('W' . $row, '');
                 }
             }
+            $sheet->setCellValue($noOrderDaysCol . $row, $c->days_since_last_order !== null ? (int) $c->days_since_last_order : 'Chưa có đơn');
+            $sheet->setCellValue($lastOrderDateCol . $row, $c->last_order_date_formatted ?: '—');
 
             $row++;
         }
@@ -1338,8 +1366,11 @@ class CustomerController extends Controller
             $sheet->setCellValue('V' . $row, $totalPmAtCutoffSum);
             $sheet->setCellValue('W' . $row, $totalReconcileDiffSum);
         }
+        $sheet->setCellValue($noOrderDaysCol . $row, '');
+        $sheet->setCellValue($lastOrderDateCol . $row, '');
 
         $lastRow = $row;
+        $moneyEndCol = $hasSnapshotCols ? 'W' : 'T';
 
         // Styling
         $sheet->getStyle("A4:{$lastCol}{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
@@ -1353,13 +1384,14 @@ class CustomerController extends Controller
             $sheet->getStyle("O5:O{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("P5:P{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             $sheet->getStyle("Q5:Q{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("R5:{$lastCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("R5:{$moneyEndCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("{$noOrderDaysCol}5:{$lastOrderDateCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
         // Number formats
         $sheet->getStyle("N5:N{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("P5:P{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("R5:{$lastCol}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("R5:{$moneyEndCol}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 
         $sheet->getStyle("A{$lastRow}:{$lastCol}{$lastRow}")->applyFromArray([
             'font' => ['bold' => true],
@@ -2444,6 +2476,141 @@ class CustomerController extends Controller
         }, 'Mau_Import_Khach_Hang_Cong_No_Chot.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    /**
+     * Phân tích tham số lọc số ngày/tuần/tháng chưa phát sinh đơn hàng.
+     */
+    private function resolveNoOrderFilter(Request $request): array
+    {
+        $allowedPeriods = ['1w', '2w', '3w', '1m', '2m', '3m', '6m', '1y', 'never', 'custom'];
+        $period = trim((string) $request->input('filter_no_order_period', ''));
+        if (!in_array($period, $allowedPeriods, true)) {
+            $period = '';
+        }
+
+        $value = max(0, (int) $request->input('filter_no_order_value', 0));
+        $unit = trim((string) $request->input('filter_no_order_unit', 'weeks'));
+        if (!in_array($unit, ['days', 'weeks', 'months', 'years'], true)) {
+            $unit = 'weeks';
+        }
+
+        $mode = 'all';
+        $cutoffDate = null;
+        $label = '';
+
+        if ($period === 'never') {
+            $mode = 'never';
+            $label = 'Chưa từng có đơn';
+        } elseif ($period !== '') {
+            $presetMap = [
+                '1w' => [1, 'weeks', 'Từ 1 tuần trở lên'],
+                '2w' => [2, 'weeks', 'Từ 2 tuần trở lên'],
+                '3w' => [3, 'weeks', 'Từ 3 tuần trở lên'],
+                '1m' => [1, 'months', 'Từ 1 tháng trở lên'],
+                '2m' => [2, 'months', 'Từ 2 tháng trở lên'],
+                '3m' => [3, 'months', 'Từ 3 tháng trở lên'],
+                '6m' => [6, 'months', 'Từ 6 tháng trở lên'],
+                '1y' => [1, 'years', 'Từ 1 năm trở lên'],
+            ];
+
+            if (isset($presetMap[$period])) {
+                [$val, $u, $lbl] = $presetMap[$period];
+                $mode = 'cutoff';
+                $cutoffDate = $this->computeNoOrderCutoffDate($val, $u);
+                $label = $lbl;
+            } elseif ($period === 'custom' && $value > 0) {
+                $mode = 'cutoff';
+                $cutoffDate = $this->computeNoOrderCutoffDate($value, $unit);
+                $unitLabels = [
+                    'days' => 'ngày',
+                    'weeks' => 'tuần',
+                    'months' => 'tháng',
+                    'years' => 'năm',
+                ];
+                $label = 'Từ ' . $value . ' ' . ($unitLabels[$unit] ?? 'tuần') . ' trở lên';
+            }
+        }
+
+        return [
+            'period'      => $period,
+            'value'       => $value,
+            'unit'        => $unit,
+            'mode'        => $mode,
+            'cutoff_date' => $cutoffDate,
+            'label'       => $label,
+        ];
+    }
+
+    private function computeNoOrderCutoffDate(int $value, string $unit): string
+    {
+        $now = now()->startOfDay();
+        return match ($unit) {
+            'days'   => $now->subDays($value)->toDateString(),
+            'weeks'  => $now->subWeeks($value)->toDateString(),
+            'months' => $now->subMonthsNoOverflow($value)->toDateString(),
+            'years'  => $now->subYearsNoOverflow($value)->toDateString(),
+            default  => $now->subWeeks($value)->toDateString(),
+        };
+    }
+
+    /**
+     * Áp dụng lọc thời gian chưa phát sinh đơn vào query Customer (dùng chung cho index và exportExcel).
+     */
+    private function applyNoOrderFilter($query, Request $request): array
+    {
+        $resolved = $this->resolveNoOrderFilter($request);
+
+        if ($resolved['mode'] === 'never') {
+            $query->whereDoesntHave('orders', function ($q) {
+                $q->whereNotIn('status', ['draft', 'cancelled']);
+            });
+        } elseif ($resolved['mode'] === 'cutoff' && !empty($resolved['cutoff_date'])) {
+            $cutoffDate = $resolved['cutoff_date'];
+            $query->whereHas('orders', function ($q) {
+                $q->whereNotIn('status', ['draft', 'cancelled']);
+            })->whereDoesntHave('orders', function ($q) use ($cutoffDate) {
+                $q->whereNotIn('status', ['draft', 'cancelled'])
+                  ->whereRaw('DATE(COALESCE(order_date, created_at)) > ?', [$cutoffDate]);
+            });
+        }
+
+        return $resolved;
+    }
+
+    private function resolveCustomerSort(Request $request): string
+    {
+        $sort = trim((string) $request->input('sort', ''));
+        return in_array($sort, ['no_order_desc', 'no_order_asc'], true) ? $sort : '';
+    }
+
+    private function applyCustomerSort($query, string $sortBy): void
+    {
+        if ($sortBy === 'no_order_desc') {
+            $query->orderByRaw('last_order_date IS NULL ASC, last_order_date ASC, customers.id ASC');
+        } elseif ($sortBy === 'no_order_asc') {
+            $query->orderByRaw('last_order_date IS NULL ASC, last_order_date DESC, customers.id ASC');
+        } else {
+            $query->orderBy('customers.id');
+        }
+    }
+
+    /**
+     * Gắn số ngày chưa phát sinh đơn & ngày đơn gần nhất cho danh sách khách hàng.
+     */
+    private function attachLastOrderStats(iterable $customers): void
+    {
+        $today = now()->startOfDay();
+        foreach ($customers as $c) {
+            if (!empty($c->last_order_date)) {
+                $lastDate = \Carbon\Carbon::parse($c->last_order_date)->startOfDay();
+                $c->last_order_date_formatted = $lastDate->format('d/m/Y');
+                $c->days_since_last_order = max(0, (int) $lastDate->diffInDays($today, false));
+            } else {
+                $c->last_order_date_formatted = null;
+                $c->days_since_last_order = null;
+            }
+        }
     }
 }
 
