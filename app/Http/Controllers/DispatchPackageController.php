@@ -371,23 +371,42 @@ class DispatchPackageController extends Controller
                 $effectiveItems = $package->items;
             }
             $packageOrder = $this->resolvePackageOrder($effectiveItems);
+            $deadlineTs = PHP_INT_MAX;
+            if ($packageOrder && !empty($packageOrder->deadline) && $packageOrder->deadline !== '0000-00-00' && $packageOrder->deadline !== '0000-00-00 00:00:00') {
+                try {
+                    $deadlineTs = \Carbon\Carbon::parse($packageOrder->deadline)->timestamp;
+                } catch (\Throwable) {
+                    $deadlineTs = PHP_INT_MAX;
+                }
+            }
 
             return [
-                'package_id'       => $package->id,
-                'package_code'     => $package->name ?: (string) $package->id,
-                'package_name'     => $package->name,
-                'order_code'       => $packageOrder?->order_code ?? '-',
-                'customer_name'    => $packageOrder?->customer_name ?? '-',
-                'customer_phone'   => $packageOrder?->phone ?? '-',
-                'delivery_address' => $packageOrder?->address ?? '-',
-                'total_items'      => $effectiveItems->count(),
-                'operator'         => $package->packer?->name ?? '-',
-                'packed_time'      => $package->updated_at?->format('H:i d/m/Y') ?? '-',
-                'vehicle_info'     => $package->vehicle ? ($package->vehicle->plate_number . ' - ' . $package->vehicle->name) : 'Chưa gán xe',
-                'dispatched_time'  => $package->dispatched_at?->format('H:i d/m/Y') ?? '-',
-                'view_url'         => route('processes.packing.show', $package),
+                'package_id'          => $package->id,
+                'package_code'        => $package->name ?: (string) $package->id,
+                'package_name'        => $package->name,
+                'order_code'          => $packageOrder?->order_code ?? '-',
+                'customer_name'       => $packageOrder?->customer_name ?? '-',
+                'customer_phone'      => $packageOrder?->phone ?? '-',
+                'delivery_address'    => $packageOrder?->address ?? '-',
+                'total_items'         => $effectiveItems->count(),
+                'operator'            => $package->packer?->name ?? '-',
+                'packed_time'         => $package->updated_at?->format('H:i d/m/Y') ?? '-',
+                'vehicle_info'        => $package->vehicle ? ($package->vehicle->plate_number . ' - ' . $package->vehicle->name) : 'Chưa gán xe',
+                'dispatched_time'     => $package->dispatched_at?->format('H:i d/m/Y') ?? '-',
+                'view_url'            => route('processes.packing.show', $package),
+                'production_priority' => (int) ($packageOrder?->production_priority ?? 0),
+                'deadline_ts'         => $deadlineTs,
+                'updated_ts'          => $package->updated_at?->timestamp ?? 0,
             ];
-        });
+        })->sort(function (array $a, array $b) {
+            if ($a['production_priority'] !== $b['production_priority']) {
+                return $b['production_priority'] <=> $a['production_priority'];
+            }
+            if ($a['deadline_ts'] !== $b['deadline_ts']) {
+                return $a['deadline_ts'] <=> $b['deadline_ts'];
+            }
+            return $b['updated_ts'] <=> $a['updated_ts'];
+        })->values();
     }
 
     private function buildHistoryRows(Collection $packages): Collection

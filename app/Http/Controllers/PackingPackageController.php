@@ -40,16 +40,40 @@ class PackingPackageController extends Controller
 
         $search = trim((string) $request->input('search', ''));
 
-        // Phân trang danh sách đang đóng gói
+        // Phân trang danh sách đang đóng gói (ưu tiên đơn theo /orders/production-plan)
         $draftQuery = PackingPackage::with('packer')
             ->withCount('packagedItems as items_count')
             ->withCount('items as total_items_count')
-            ->where('status', 'draft')
-            ->latest();
+            ->where('status', 'draft');
         $this->applyDateFilter($draftQuery, $request, 'created_at');
         $this->applyPackingSearchFilter($draftQuery, $search);
-        $draftPackages = $draftQuery->paginate($perPageDraft, ['*'], 'draft_page')
-            ->withQueryString();
+
+        $allDrafts = $draftQuery->orderByDesc('id')->get();
+        $draftPriorityMeta = $this->resolvePackagePlanPriorityMap($allDrafts->pluck('id')->all());
+        $sortedDrafts = $allDrafts->sort(function ($a, $b) use ($draftPriorityMeta) {
+            $ma = $draftPriorityMeta[$a->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX];
+            $mb = $draftPriorityMeta[$b->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX];
+            if ($ma['priority'] !== $mb['priority']) {
+                return $mb['priority'] <=> $ma['priority'];
+            }
+            if ($ma['deadline_ts'] !== $mb['deadline_ts']) {
+                return $ma['deadline_ts'] <=> $mb['deadline_ts'];
+            }
+            return $b->id <=> $a->id;
+        })->values();
+
+        $draftPage = max(1, (int) $request->input('draft_page', 1));
+        $draftPackages = new \Illuminate\Pagination\LengthAwarePaginator(
+            $sortedDrafts->forPage($draftPage, $perPageDraft)->values(),
+            $sortedDrafts->count(),
+            $perPageDraft,
+            $draftPage,
+            [
+                'path'     => $request->url(),
+                'pageName' => 'draft_page',
+                'query'    => $request->except('draft_page'),
+            ]
+        );
 
         // Phân trang danh sách đã hoàn tất
         $completedQuery = PackingPackage::with('packer')
@@ -103,6 +127,56 @@ class PackingPackageController extends Controller
             'perPageCompleted'  => $perPageCompleted,
             'search'            => $search,
         ]);
+    }
+
+    /**
+     * Lấy thông tin độ ưu tiên & hạn giao từ đơn hàng gắn với danh sách kiện đóng gói.
+     */
+    private function resolvePackagePlanPriorityMap(array $packageIds): array
+    {
+        if (empty($packageIds)) {
+            return [];
+        }
+
+        $hasPriority = \Illuminate\Support\Facades\Schema::hasColumn('orders', 'production_priority');
+        $sources = [
+            ['class' => AcrylicOrderItemCode::class, 'code_table' => 'acrylic_order_item_codes', 'item_table' => 'acrylic_order_items', 'fk' => 'acrylic_order_item_id'],
+            ['class' => GlassOrderItemCode::class,   'code_table' => 'glass_order_item_codes',   'item_table' => 'glass_order_items',   'fk' => 'glass_order_item_id'],
+            ['class' => MinLateOrderItemCode::class, 'code_table' => 'min_late_order_item_codes', 'item_table' => 'min_late_order_items', 'fk' => 'min_late_order_item_id'],
+        ];
+
+        $map = [];
+        foreach ($sources as $src) {
+            $rows = DB::table('packing_package_items as ppi')
+                ->join($src['code_table'] . ' as c', function ($join) use ($src) {
+                    $join->on('ppi.item_code_id', '=', 'c.product_id')
+                         ->where('ppi.item_code_type', '=', $src['class']);
+                })
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->join('orders as o', 's.order_id', '=', 'o.id')
+                ->whereIn('ppi.packing_package_id', $packageIds)
+                ->groupBy('ppi.packing_package_id')
+                ->selectRaw('ppi.packing_package_id as pkg_id, ' . ($hasPriority ? 'MAX(COALESCE(o.production_priority, 0))' : '0') . ' as max_priority, MIN(o.deadline) as min_deadline')
+                ->get();
+
+            foreach ($rows as $r) {
+                $pid = (int) $r->pkg_id;
+                $prio = (int) ($r->max_priority ?? 0);
+                $deadTs = !empty($r->min_deadline) ? strtotime((string) $r->min_deadline) : PHP_INT_MAX;
+                if ($deadTs === false) {
+                    $deadTs = PHP_INT_MAX;
+                }
+                if (!isset($map[$pid])) {
+                    $map[$pid] = ['priority' => $prio, 'deadline_ts' => $deadTs];
+                } else {
+                    $map[$pid]['priority'] = max($map[$pid]['priority'], $prio);
+                    $map[$pid]['deadline_ts'] = min($map[$pid]['deadline_ts'], $deadTs);
+                }
+            }
+        }
+
+        return $map;
     }
 
     /**

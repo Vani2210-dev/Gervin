@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ProcessOrderSummaryService
 {
@@ -147,8 +148,23 @@ class ProcessOrderSummaryService
             $allOrders = $allOrders->filter(fn (object $o) => $o->is_completed)->values();
         }
 
-        // Sort: most recently scanned/updated at top
-        $sorted = $allOrders->sortByDesc('sort_time')->values();
+        // Sort strictly matching /orders/production-plan:
+        // 1. Uncompleted at step & not completed globally go first; completed drop to bottom
+        // 2. Completed group sorted by latest update/scan time descending
+        // 3. Active group sorted by: production_priority DESC -> deadline ASC -> order_date/created_at ASC -> order_id ASC
+        $sorted = $this->sortByProductionPlan($allOrders);
+
+        $planPos = 0;
+        $sorted = $sorted->map(function (object $order) use (&$planPos) {
+            $isGloballyOrStepDone = $order->is_completed || ($order->order_status === 'completed');
+            if (!$isGloballyOrStepDone) {
+                $planPos++;
+                $order->plan_position = $planPos;
+            } else {
+                $order->plan_position = null;
+            }
+            return $order;
+        })->values();
 
         $offset = ($page - 1) * $perPage;
         $paginator = new LengthAwarePaginator(
@@ -298,6 +314,8 @@ class ProcessOrderSummaryService
         $todayStr = now()->toDateString();
         $orders = [];
 
+        $hasPriorityColumn = Schema::hasColumn('orders', 'production_priority');
+
         foreach ($this->plateSources() as $src) {
             $query = DB::table($src['code_table'] . ' as c')
                 ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
@@ -313,8 +331,11 @@ class ProcessOrderSummaryService
                     'o.order_code',
                     'o.customer_name',
                     'o.status as order_status',
+                    'o.order_date as order_date',
+                    'o.deadline as order_deadline',
                     'o.created_at as order_created_at',
                     'o.updated_at as order_updated_at',
+                    $hasPriorityColumn ? 'o.production_priority' : DB::raw('0 as production_priority'),
                 ])
                 ->orderBy('c.id');
 
@@ -344,6 +365,9 @@ class ProcessOrderSummaryService
                             'order_code'          => $orderCodeDisplay,
                             'customer_name'       => $customerDisplay,
                             'order_status'        => $row->order_status,
+                            'production_priority' => (int) ($row->production_priority ?? 0),
+                            'order_date'          => $row->order_date,
+                            'order_deadline'      => $row->order_deadline,
                             'order_created_at'    => $row->order_created_at,
                             'order_updated_at'    => $row->order_updated_at,
                             'total_count'         => 0,
@@ -420,19 +444,40 @@ class ProcessOrderSummaryService
                 }
             }
 
+            $deadlineCarbon = $this->parseDateSafe($order['order_deadline'] ?? null);
+            $orderDateCarbon = $this->parseDateSafe($order['order_date'] ?? null)
+                ?? $this->parseDateSafe($order['order_created_at'] ?? null);
+            $updatedCarbon = $this->parseDateSafe($lastTime)
+                ?? $this->parseDateSafe($order['order_updated_at'] ?? null)
+                ?? $this->parseDateSafe($order['order_created_at'] ?? null);
+
+            $now = now();
+            $isStepDone = $unscanned === 0;
+            $isPlanDone = $isStepDone || ($order['order_status'] === 'completed');
+            $isOverdue = !$isPlanDone && $deadlineCarbon && $deadlineCarbon->isPast();
+            $isUrgent = !$isPlanDone && $deadlineCarbon && !$isOverdue && $deadlineCarbon->diffInHours($now) <= 24;
+
             $result->push((object) [
                 'order_id'            => $order['order_id'],
                 'order_code'          => $order['order_code'],
                 'customer_name'       => $order['customer_name'],
                 'order_status'        => $order['order_status'],
+                'production_priority' => (int) ($order['production_priority'] ?? 0),
                 'order_created_at'    => $order['order_created_at'],
+                'formatted_deadline'  => $deadlineCarbon?->format('H:i d/m'),
+                'deadline_ts'         => $deadlineCarbon?->timestamp,
+                'order_date_ts'       => $orderDateCarbon?->timestamp,
+                'updated_ts'          => $updatedCarbon?->timestamp ?? 0,
+                'is_overdue'          => $isOverdue,
+                'is_urgent'           => $isUrgent,
                 'total_count'         => $total,
                 'scanned_count'       => $scanned,
                 'unscanned_count'     => $unscanned,
                 'issue_count'         => $order['issue_count'],
                 'scanned_today_count' => $order['scanned_today_count'],
                 'progress_pct'        => (int) round(($scanned / $total) * 100),
-                'is_completed'        => $unscanned === 0,
+                'is_completed'        => $isStepDone,
+                'is_plan_completed'   => $isPlanDone,
                 'last_scan_time'      => $lastTime,
                 'formatted_last_time' => $formattedLastTime,
                 'last_operator'       => $order['last_operator'],
@@ -442,6 +487,63 @@ class ProcessOrderSummaryService
         }
 
         return $result;
+    }
+
+    /**
+     * Sắp xếp giống hệt /orders/production-plan:
+     * Chưa xong lên trên (Ưu tiên cao -> Hạn giao sớm -> Ngày đơn cũ -> ID nhỏ); đã xong rơi xuống dưới.
+     */
+    protected function sortByProductionPlan(Collection $orders): Collection
+    {
+        return $orders->sort(function (object $a, object $b) {
+            $aDone = (bool) ($a->is_plan_completed ?? $a->is_completed);
+            $bDone = (bool) ($b->is_plan_completed ?? $b->is_completed);
+
+            if ($aDone !== $bDone) {
+                return $aDone ? 1 : -1;
+            }
+
+            if ($aDone) {
+                $updA = (int) ($a->updated_ts ?? 0);
+                $updB = (int) ($b->updated_ts ?? 0);
+                if ($updA !== $updB) {
+                    return $updB <=> $updA;
+                }
+                return $b->order_id <=> $a->order_id;
+            }
+
+            $prioA = (int) ($a->production_priority ?? 0);
+            $prioB = (int) ($b->production_priority ?? 0);
+            if ($prioA !== $prioB) {
+                return $prioB <=> $prioA;
+            }
+
+            $deadA = $a->deadline_ts ?? PHP_INT_MAX;
+            $deadB = $b->deadline_ts ?? PHP_INT_MAX;
+            if ($deadA !== $deadB) {
+                return $deadA <=> $deadB;
+            }
+
+            $dateA = $a->order_date_ts ?? PHP_INT_MAX;
+            $dateB = $b->order_date_ts ?? PHP_INT_MAX;
+            if ($dateA !== $dateB) {
+                return $dateA <=> $dateB;
+            }
+
+            return $a->order_id <=> $b->order_id;
+        })->values();
+    }
+
+    protected function parseDateSafe($value): ?Carbon
+    {
+        if (empty($value) || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+            return null;
+        }
+        try {
+            return $value instanceof Carbon ? $value : Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

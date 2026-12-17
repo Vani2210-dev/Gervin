@@ -89,6 +89,17 @@
             ? $acrylicOrder->attachments
             : (json_decode($acrylicOrder->attachments, true) ?? []);
     }
+
+    // Highlight nền đỏ cho dòng tiền công giả dày trong xem trước, copy ảnh và in
+    $isGiaDayLabor = static function ($name, $notes = '', bool $matchAnyGiaDay = false): bool {
+        $needle = $matchAnyGiaDay ? 'giả dày' : 'công giả dày';
+        $cleanName = trim((string) $name);
+        if ($cleanName !== '' && mb_stripos($cleanName, $needle, 0, 'UTF-8') !== false) {
+            return true;
+        }
+        $cleanNotes = trim((string) $notes);
+        return $cleanNotes !== '' && mb_stripos($cleanNotes, $needle, 0, 'UTF-8') !== false;
+    };
 @endphp
 
 <!-- Preview Order Modal -->
@@ -291,7 +302,7 @@
                                             <tbody>
                                                 @forelse($supply->items as $iIdx => $item)
                                                     @php
-                                                        $isLabor = ($item->product_name ?? '') === 'Công giả dày';
+                                                        $isLabor = $isGiaDayLabor($item->product_name ?? '', $item->notes ?? '');
                                                         if (!$isLabor) {
                                                             $sumQty += (float)($item->quantity ?? 0);
                                                             $sumWingArea += (float)($item->wing_area ?? 0);
@@ -319,9 +330,9 @@
                                                             $grainText = $grainVal;
                                                         }
                                                     @endphp
-                                                    <tr style="border-bottom: 1px solid #cbd5e1;">
+                                                    <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: monospace; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->product_name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         @if($isReworkOrder)
@@ -410,14 +421,15 @@
                                             <tbody>
                                                 @forelse($supply->minLateItems as $iIdx => $item)
                                                     @php
+                                                        $isLabor = $isGiaDayLabor($item->name ?? ($item->product_name ?? ''), $item->notes ?? '');
                                                         $sumQty += (float)($item->quantity ?? 0);
                                                         $sizes = is_array($item->size) ? $item->size : (json_decode($item->size, true) ?? []);
                                                         $edges = is_array($item->edge_gluing) ? $item->edge_gluing : (json_decode($item->edge_gluing, true) ?? []);
                                                         $edgeTxt = !empty($edges) ? implode(', ', array_filter($edges)) : '—';
                                                     @endphp
-                                                    <tr style="border-bottom: 1px solid #cbd5e1;">
+                                                    <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: monospace; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         @if($isReworkOrder)
@@ -501,13 +513,14 @@
                                             <tbody>
                                                 @forelse($supply->glassItems as $iIdx => $item)
                                                     @php
+                                                        $isLabor = $isGiaDayLabor($item->product_name ?? ($item->name ?? ''), $item->notes ?? '');
                                                         $sumQty += (float)($item->wing_quantity ?? 0);
                                                         $sumArea += (float)($item->area_m2 ?? 0);
                                                         $sumTotal += (float)($item->total_price ?? 0);
                                                     @endphp
-                                                    <tr style="border-bottom: 1px solid #cbd5e1;">
+                                                    <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: monospace; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->product_name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->wing_opening_direction ?: '—' }}</td>
@@ -608,8 +621,9 @@
                                             $pPriceOnly = floatval(is_object($pDetail) ? ($pDetail->price_only ?? 0) : ($pDetail['price_only'] ?? 0));
                                             $pTotal = floatval(is_object($pDetail) ? ($pDetail->total ?? 0) : ($pDetail['total'] ?? 0));
                                             $sumPayTotal += $pTotal;
+                                            $isGiaDayPay = $isGiaDayLabor($pName, '', true);
                                         @endphp
-                                        <tr style="border-bottom: 1px solid #cbd5e1;">
+                                        <tr class="{{ $isGiaDayPay ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isGiaDayPay ? ' background-color: #fee2e2;' : '' }}">
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $pIdx + 1 }}</td>
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; white-space: normal;">{{ $pName }}</td>
                                             <td style="border: 1px solid #cbd5e1; padding: 7px 4px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $pUnit ?: '—' }}</td>
@@ -1674,6 +1688,11 @@
 </script>
 
 <style>
+#preview-order-capture-area .font-mono,
+#preview-order-print-container .font-mono {
+    font-family: 'Segoe UI', Roboto, Arial, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+}
 .preview-supply-table {
     width: 100% !important;
     table-layout: auto;
@@ -1831,5 +1850,14 @@
         page-break-inside: avoid !important;
         break-inside: avoid !important;
     }
+}
+tr.preview-labor-row,
+tr.preview-labor-row > td {
+    background-color: #fee2e2 !important;
+    color: #b91c1c !important;
+}
+tr.preview-labor-row > td:nth-child(2),
+tr.preview-labor-row > td:nth-child(3) {
+    font-weight: 700 !important;
 }
 </style>

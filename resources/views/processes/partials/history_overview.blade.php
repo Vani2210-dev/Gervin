@@ -180,14 +180,23 @@
         {{-- Mobile Card List --}}
         <div class="md:hidden space-y-2.5" id="orderSummaryMobileList">
             @forelse($ordersList as $order)
+                @php
+                    $isPrioritized = !($order->is_plan_completed ?? $order->is_completed) && ((int) ($order->production_priority ?? 0) > 0);
+                @endphp
                 <div onclick="openStepOrderPlatesModal({{ $order->order_id }})"
                     data-order-id="{{ $order->order_id }}"
-                    class="border {{ $order->is_completed ? 'border-emerald-200 bg-emerald-50/20' : 'border-neutral-200 bg-white' }} dark:border-neutral-700 dark:bg-neutral-900 rounded-xl p-3 space-y-2 cursor-pointer active:bg-neutral-50 transition-colors">
+                    class="border {{ $order->is_completed ? 'border-emerald-200 bg-emerald-50/20' : ($isPrioritized ? 'border-amber-300 bg-amber-50/40' : 'border-neutral-200 bg-white') }} dark:border-neutral-700 dark:bg-neutral-900 rounded-xl p-3 space-y-2 cursor-pointer active:bg-neutral-50 transition-colors">
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
+                                @if(!empty($order->plan_position))
+                                    <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold {{ $isPrioritized ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">#{{ $order->plan_position }}</span>
+                                @endif
                                 <a href="{{ route('orders.show', $order->order_id) }}" onclick="event.stopPropagation()"
                                     class="font-bold text-sm text-primary-600 hover:underline">{{ $order->order_code }}</a>
+                                @if($isPrioritized)
+                                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Ưu tiên</span>
+                                @endif
                                 @if($order->is_completed)
                                     <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">Đủ đơn</span>
                                 @elseif($order->scanned_count > 0)
@@ -197,6 +206,11 @@
                                 @endif
                             </div>
                             <div class="text-xs font-medium text-neutral-700 dark:text-neutral-300 mt-0.5 truncate">{{ $order->customer_name }}</div>
+                            @if(!empty($order->formatted_deadline))
+                                <div class="text-[11px] mt-0.5 {{ !empty($order->is_overdue) ? 'text-danger-600 font-bold' : (!empty($order->is_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                    Hạn: {{ $order->formatted_deadline }}
+                                </div>
+                            @endif
                         </div>
                         <span class="text-xs font-bold text-neutral-500 shrink-0">{{ $order->progress_pct }}%</span>
                     </div>
@@ -250,14 +264,33 @@
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="orderSummaryTableBody">
                     @forelse($ordersList as $order)
-                        <tr class="hover:bg-neutral-50/70 dark:hover:bg-neutral-800/30 transition-colors cursor-pointer"
+                        @php
+                            $isPrioritized = !($order->is_plan_completed ?? $order->is_completed) && ((int) ($order->production_priority ?? 0) > 0);
+                        @endphp
+                        <tr class="transition-colors cursor-pointer {{ $order->is_completed ? 'bg-neutral-50/60 opacity-80 hover:opacity-100' : ($isPrioritized ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-neutral-50/70 dark:hover:bg-neutral-800/30') }}"
+                            @if($isPrioritized) style="box-shadow: inset 4px 0 0 #f59e0b;" @endif
                             data-order-id="{{ $order->order_id }}"
                             onclick="openStepOrderPlatesModal({{ $order->order_id }})">
                             <td class="py-3 px-4 font-mono">
-                                <a href="{{ route('orders.show', $order->order_id) }}" onclick="event.stopPropagation()"
-                                    class="inline-block bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800 px-2.5 py-0.5 rounded font-bold text-xs hover:underline">
-                                    {{ $order->order_code }}
-                                </a>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    @if(!empty($order->plan_position))
+                                        <span class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded text-[11px] font-bold {{ $isPrioritized ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">
+                                            #{{ $order->plan_position }}
+                                        </span>
+                                    @endif
+                                    <a href="{{ route('orders.show', $order->order_id) }}" onclick="event.stopPropagation()"
+                                        class="inline-block bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800 px-2.5 py-0.5 rounded font-bold text-xs hover:underline">
+                                        {{ $order->order_code }}
+                                    </a>
+                                    @if($isPrioritized)
+                                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 font-sans">Ưu tiên</span>
+                                    @endif
+                                </div>
+                                @if(!empty($order->formatted_deadline))
+                                    <div class="text-[11px] font-sans mt-1 {{ !empty($order->is_overdue) ? 'text-danger-600 font-bold' : (!empty($order->is_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                        Hạn: {{ $order->formatted_deadline }}
+                                    </div>
+                                @endif
                             </td>
 
                             <td class="py-3 px-4">
@@ -590,7 +623,6 @@
                     tr.querySelector('[data-role="pct"]').textContent = pct + '%';
                     tr.querySelector('[data-role="meta"]').textContent = metaText;
                     tr.classList.add('bg-emerald-50/40');
-                    tbody.insertBefore(tr, tbody.firstChild);
                 } else {
                     const row = document.createElement('tr');
                     row.className = 'hover:bg-neutral-50/70 dark:hover:bg-neutral-800/30 transition-colors cursor-pointer bg-emerald-50/40';
@@ -633,7 +665,6 @@
                     card.querySelector('[data-role="unscanned"]').textContent = unscanned;
                     card.querySelector('[data-role="bar"]').style.width = pct + '%';
                     card.querySelector('[data-role="meta"]').textContent = metaText;
-                    mobileList.insertBefore(card, mobileList.firstChild);
                 } else {
                     const cardEl = document.createElement('div');
                     cardEl.className = `border ${isDone ? 'border-emerald-200 bg-emerald-50/20' : 'border-neutral-200 bg-white'} dark:border-neutral-700 dark:bg-neutral-900 rounded-xl p-3 space-y-2 cursor-pointer active:bg-neutral-50 transition-colors`;
