@@ -127,7 +127,8 @@
                     <div class="flex items-center gap-2 flex-wrap">
                         @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
                         <button type="button" onclick="openSyncMonthlyDiscountModal()"
-                            class="btn bg-violet-600 hover:bg-violet-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
+                            class="btn text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
+                            style="background-color: #7c3aed; color: #ffffff; border: none;"
                             title="Quét ghi chú Chính sách KH để chuyển đổi hàng loạt sang Chiết khấu tháng">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             <span>Đồng bộ CK tháng</span>
@@ -2128,7 +2129,8 @@ select.tomselected {
 @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
 {{-- ===== MODAL ĐỒNG BỘ CHIẾT KHẤU THÁNG TỪ CHÍNH SÁCH KH ===== --}}
 <x-modal name="sync-monthly-discount-modal" maxWidth="7xl">
-    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-violet-50/60">
+    <div style="display: flex; flex-direction: column; max-height: 90vh; overflow: hidden;">
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-violet-50/60" style="flex-shrink: 0;">
         <div class="flex items-center gap-2.5">
             <div class="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
                 <iconify-icon icon="lucide:sparkles" class="text-lg"></iconify-icon>
@@ -2141,7 +2143,7 @@ select.tomselected {
         <button type="button" onclick="closeModal('sync-monthly-discount-modal')" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">&times;</button>
     </div>
 
-    <div class="p-5 space-y-4">
+    <div class="p-5 space-y-4" style="flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;">
         {{-- Loading --}}
         <div id="sync-ck-loading" class="py-12 text-center">
             <iconify-icon icon="lucide:loader-2" class="text-3xl text-violet-600 animate-spin inline-block"></iconify-icon>
@@ -2149,9 +2151,9 @@ select.tomselected {
         </div>
 
         {{-- Body --}}
-        <div id="sync-ck-content" class="hidden space-y-3">
+        <div id="sync-ck-content" style="display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden;">
             {{-- Thống kê & Bộ lọc trong modal --}}
-            <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center justify-between flex-wrap gap-2" style="flex-shrink: 0;">
                 <div class="flex items-center flex-wrap gap-1.5" id="sync-ck-tabs">
                     <button type="button" data-sync-tab="parsed" onclick="setSyncCkTab('parsed')"
                         class="sync-ck-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-violet-600 text-white border-violet-600">
@@ -2186,10 +2188,10 @@ select.tomselected {
             </div>
 
             {{-- Bảng xem trước --}}
-            <div class="border border-neutral-200 rounded-xl overflow-hidden">
-                <div class="max-h-[55vh] overflow-y-auto scroll-sm">
+            <div class="border border-neutral-200 rounded-xl overflow-hidden" style="flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;">
+                <div class="scroll-sm" style="flex: 1 1 auto; min-height: 180px; max-height: calc(90vh - 250px); overflow-y: auto; overflow-x: auto;">
                     <table class="table sm-table mb-0 w-full">
-                        <thead class="sticky top-0 bg-neutral-100 z-10 shadow-2xs">
+                        <thead class="sticky top-0 bg-neutral-100 z-10 shadow-2xs" style="position: sticky; top: 0; z-index: 10; background-color: #f3f4f6;">
                             <tr>
                                 <th class="w-10 text-center">
                                     <input type="checkbox" id="sync-ck-select-all" onchange="toggleSelectAllSyncCk(this.checked)"
@@ -2206,16 +2208,16 @@ select.tomselected {
                 </div>
             </div>
 
-            <div class="flex items-center justify-between text-xs text-neutral-500 flex-wrap gap-2">
+            <div class="flex items-center justify-between text-xs text-neutral-500 flex-wrap gap-2" style="flex-shrink: 0;">
                 <div>
                     Mẹo: Khách đã nhận diện sẵn được tự động tick chọn (trừ khách đã cài sẵn CK tháng trước đó). Bạn có thể sửa trực tiếp số tiền mốc / % hoặc bấm <strong>+ Mốc</strong> ngay trên từng dòng.
                 </div>
-                <div class="font-semibold text-violet-700" id="sync-ck-selected-summary">Đang chọn: 0 khách hàng</div>
+                <div class="font-semibold text-violet-700" id="sync-ck-selected-summary" style="color: #6d28d9;">Đang chọn: 0 khách hàng</div>
             </div>
         </div>
     </div>
 
-    <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between flex-wrap gap-3">
+    <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between flex-wrap gap-3" style="flex-shrink: 0;">
         <button type="button" onclick="loadSyncMonthlyDiscountPreview()" class="btn bg-white border border-neutral-300 hover:bg-neutral-100 text-neutral-700 text-xs px-3 py-2 rounded-xl font-semibold flex items-center gap-1.5">
             <iconify-icon icon="lucide:refresh-cw" class="text-sm"></iconify-icon>
             <span>Quét lại</span>
@@ -2223,11 +2225,13 @@ select.tomselected {
         <div class="flex items-center gap-2.5">
             <button type="button" onclick="closeModal('sync-monthly-discount-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Đóng</button>
             <button type="button" id="sync-ck-submit-btn" onclick="submitSyncMonthlyDiscount()"
-                class="btn bg-violet-600 hover:bg-violet-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm">
+                class="btn text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm"
+                style="background-color: #7c3aed; color: #ffffff; border: none;">
                 <iconify-icon icon="lucide:check-check" class="text-base"></iconify-icon>
                 <span id="sync-ck-submit-label">Lưu đồng bộ (0 KH)</span>
             </button>
         </div>
+    </div>
     </div>
 </x-modal>
 @endif
@@ -2316,8 +2320,8 @@ function openSyncMonthlyDiscountModal() {
 async function loadSyncMonthlyDiscountPreview() {
     const loadingEl = document.getElementById('sync-ck-loading');
     const contentEl = document.getElementById('sync-ck-content');
-    if (loadingEl) loadingEl.classList.remove('hidden');
-    if (contentEl) contentEl.classList.add('hidden');
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (contentEl) contentEl.style.display = 'none';
 
     try {
         const res = await fetch('{{ route("customers.sync-monthly-discount.preview") }}', {
@@ -2355,10 +2359,10 @@ async function loadSyncMonthlyDiscountPreview() {
         updateSyncCkTabButtons();
         renderSyncCkTable();
 
-        if (loadingEl) loadingEl.classList.add('hidden');
-        if (contentEl) contentEl.classList.remove('hidden');
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (contentEl) contentEl.style.display = 'flex';
     } catch (err) {
-        if (loadingEl) loadingEl.classList.add('hidden');
+        if (loadingEl) loadingEl.style.display = 'none';
         alert(err.message || 'Lỗi khi quét dữ liệu khách hàng.');
     }
 }
@@ -2376,12 +2380,9 @@ function setSyncCkTab(tab) {
 function updateSyncCkTabButtons() {
     document.querySelectorAll('.sync-ck-tab-btn').forEach(btn => {
         const active = btn.dataset.syncTab === syncCkActiveTab;
-        btn.classList.toggle('bg-violet-600', active);
-        btn.classList.toggle('text-white', active);
-        btn.classList.toggle('border-violet-600', active);
-        btn.classList.toggle('bg-white', !active);
-        btn.classList.toggle('text-neutral-600', !active);
-        btn.classList.toggle('border-neutral-200', !active);
+        btn.style.backgroundColor = active ? '#7c3aed' : '#ffffff';
+        btn.style.color = active ? '#ffffff' : '#4b5563';
+        btn.style.borderColor = active ? '#7c3aed' : '#e5e7eb';
     });
 }
 
