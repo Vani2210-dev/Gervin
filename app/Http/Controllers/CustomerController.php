@@ -19,7 +19,7 @@ class CustomerController extends Controller
     {
         $this->middleware('permission:view customer',   ['only' => ['index', 'show', 'exportExcel', 'exportOrdersExcel', 'exportPaymentsExcel']]);
         $this->middleware('permission:add customer',    ['only' => ['store']]);
-        $this->middleware('permission:edit customer',   ['only' => ['update']]);
+        $this->middleware('permission:edit customer',   ['only' => ['update', 'syncMonthlyDiscountPreview', 'syncMonthlyDiscountApply']]);
         $this->middleware('permission:delete customer', ['only' => ['destroy']]);
     }
 
@@ -945,6 +945,52 @@ class CustomerController extends Controller
         }
 
         return redirect()->back()->with('success', $successMsg);
+    }
+
+    /**
+     * Quét ghi chú Chính sách KH (policy) -> phân tích thành các mốc Chiết khấu tháng để xem trước.
+     */
+    public function syncMonthlyDiscountPreview(Request $request)
+    {
+        $service = app(\App\Services\CustomerMonthlyDiscountSyncService::class);
+        $data = $service->buildPreviewForUser(auth()->user());
+
+        return response()->json([
+            'success' => true,
+            'summary' => $data['summary'],
+            'rows'    => $data['rows'],
+        ]);
+    }
+
+    /**
+     * Áp dụng đồng bộ hàng loạt Chiết khấu tháng từ modal xem trước (nhận JSON để không bị giới hạn max_input_vars).
+     */
+    public function syncMonthlyDiscountApply(Request $request)
+    {
+        $items = $request->input('items', []);
+        if (!is_array($items) || empty($items)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Chưa chọn khách hàng hoặc chưa có mốc chiết khấu hợp lệ để lưu.',
+            ], 422);
+        }
+
+        $service = app(\App\Services\CustomerMonthlyDiscountSyncService::class);
+        $result = $service->applyBulkSync($items, auth()->user());
+
+        if ($result['updated'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không có khách hàng nào được cập nhật. Vui lòng kiểm tra lại mốc doanh số và % chiết khấu.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'updated' => $result['updated'],
+            'skipped' => $result['skipped'],
+            'message' => "Đã đồng bộ chính sách chiết khấu tháng cho {$result['updated']} khách hàng thành công!",
+        ]);
     }
 
     public function cancelMonthlyDiscount(Request $request, Customer $customer)

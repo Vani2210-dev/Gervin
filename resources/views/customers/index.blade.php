@@ -125,6 +125,14 @@
                     </div>
 
                     <div class="flex items-center gap-2 flex-wrap">
+                        @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                        <button type="button" onclick="openSyncMonthlyDiscountModal()"
+                            class="btn bg-violet-600 hover:bg-violet-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
+                            title="Quét ghi chú Chính sách KH để chuyển đổi hàng loạt sang Chiết khấu tháng">
+                            <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
+                            <span>Đồng bộ CK tháng</span>
+                        </button>
+                        @endif
                         @if(auth()->user()->can('add customer') || auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
                         <button type="button" onclick="openModal('import-customer-debt-modal')"
                             class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
@@ -2117,6 +2125,113 @@ select.tomselected {
 </x-modal>
 @endif
 
+@if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+{{-- ===== MODAL ĐỒNG BỘ CHIẾT KHẤU THÁNG TỪ CHÍNH SÁCH KH ===== --}}
+<x-modal name="sync-monthly-discount-modal" maxWidth="7xl">
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-violet-50/60">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
+                <iconify-icon icon="lucide:sparkles" class="text-lg"></iconify-icon>
+            </div>
+            <div>
+                <h5 class="font-bold text-base text-neutral-800 m-0">Đồng bộ Chiết khấu tháng từ ghi chú Chính sách KH</h5>
+                <p class="text-xs text-neutral-500 m-0 mt-0.5">Tự động đọc nội dung Sale đã ghi để bóc tách mốc doanh số &amp; % chiết khấu tháng — xem trước và chỉnh sửa trước khi lưu hàng loạt.</p>
+            </div>
+        </div>
+        <button type="button" onclick="closeModal('sync-monthly-discount-modal')" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">&times;</button>
+    </div>
+
+    <div class="p-5 space-y-4">
+        {{-- Loading --}}
+        <div id="sync-ck-loading" class="py-12 text-center">
+            <iconify-icon icon="lucide:loader-2" class="text-3xl text-violet-600 animate-spin inline-block"></iconify-icon>
+            <div class="text-xs text-neutral-500 mt-2 font-medium">Đang quét danh sách khách hàng và phân tích chính sách...</div>
+        </div>
+
+        {{-- Body --}}
+        <div id="sync-ck-content" class="hidden space-y-3">
+            {{-- Thống kê & Bộ lọc trong modal --}}
+            <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center flex-wrap gap-1.5" id="sync-ck-tabs">
+                    <button type="button" data-sync-tab="parsed" onclick="setSyncCkTab('parsed')"
+                        class="sync-ck-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-violet-600 text-white border-violet-600">
+                        Nhận diện được (<span id="sync-cnt-parsed">0</span>)
+                    </button>
+                    <button type="button" data-sync-tab="needs_review" onclick="setSyncCkTab('needs_review')"
+                        class="sync-ck-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50">
+                        Cần rà soát (<span id="sync-cnt-review">0</span>)
+                    </button>
+                    <button type="button" data-sync-tab="existing" onclick="setSyncCkTab('existing')"
+                        class="sync-ck-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50">
+                        Đã có CK tháng (<span id="sync-cnt-existing">0</span>)
+                    </button>
+                    <button type="button" data-sync-tab="all" onclick="setSyncCkTab('all')"
+                        class="sync-ck-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50">
+                        Tất cả có ghi chú (<span id="sync-cnt-all">0</span>)
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <label class="inline-flex items-center gap-1.5 text-xs text-neutral-600 font-medium cursor-pointer select-none bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5">
+                        <input type="checkbox" id="sync-ck-hide-existing" checked onchange="renderSyncCkTable()" class="rounded text-violet-600 border-neutral-300 w-3.5 h-3.5">
+                        <span>Ẩn khách đã cài sẵn CK tháng</span>
+                    </label>
+                    <div class="relative">
+                        <iconify-icon icon="solar:magnifer-linear" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 text-sm"></iconify-icon>
+                        <input type="text" id="sync-ck-search" oninput="renderSyncCkTable()"
+                            placeholder="Tìm mã, tên KH, ghi chú..."
+                            class="form-control form-control-sm rounded-lg border-neutral-300 pl-8 pr-3 text-xs w-56">
+                    </div>
+                </div>
+            </div>
+
+            {{-- Bảng xem trước --}}
+            <div class="border border-neutral-200 rounded-xl overflow-hidden">
+                <div class="max-h-[55vh] overflow-y-auto scroll-sm">
+                    <table class="table sm-table mb-0 w-full">
+                        <thead class="sticky top-0 bg-neutral-100 z-10 shadow-2xs">
+                            <tr>
+                                <th class="w-10 text-center">
+                                    <input type="checkbox" id="sync-ck-select-all" onchange="toggleSelectAllSyncCk(this.checked)"
+                                        class="rounded text-violet-600 border-neutral-300 w-4 h-4 cursor-pointer" title="Chọn / Bỏ chọn tất cả dòng đang hiển thị">
+                                </th>
+                                <th class="w-52">Khách hàng</th>
+                                <th class="min-w-[260px]">Ghi chú chính sách (Sale đã nhập)</th>
+                                <th class="min-w-[270px]">Mốc Chiết khấu tháng sẽ áp dụng</th>
+                                <th class="w-40 text-center">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sync-ck-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-neutral-500 flex-wrap gap-2">
+                <div>
+                    Mẹo: Khách đã nhận diện sẵn được tự động tick chọn (trừ khách đã cài sẵn CK tháng trước đó). Bạn có thể sửa trực tiếp số tiền mốc / % hoặc bấm <strong>+ Mốc</strong> ngay trên từng dòng.
+                </div>
+                <div class="font-semibold text-violet-700" id="sync-ck-selected-summary">Đang chọn: 0 khách hàng</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between flex-wrap gap-3">
+        <button type="button" onclick="loadSyncMonthlyDiscountPreview()" class="btn bg-white border border-neutral-300 hover:bg-neutral-100 text-neutral-700 text-xs px-3 py-2 rounded-xl font-semibold flex items-center gap-1.5">
+            <iconify-icon icon="lucide:refresh-cw" class="text-sm"></iconify-icon>
+            <span>Quét lại</span>
+        </button>
+        <div class="flex items-center gap-2.5">
+            <button type="button" onclick="closeModal('sync-monthly-discount-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Đóng</button>
+            <button type="button" id="sync-ck-submit-btn" onclick="submitSyncMonthlyDiscount()"
+                class="btn bg-violet-600 hover:bg-violet-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-sm">
+                <iconify-icon icon="lucide:check-check" class="text-base"></iconify-icon>
+                <span id="sync-ck-submit-label">Lưu đồng bộ (0 KH)</span>
+            </button>
+        </div>
+    </div>
+</x-modal>
+@endif
+
 {{-- ===== IMAGE LIGHTBOX MODAL ===== --}}
 <div id="image-lightbox-modal" class="hidden fixed inset-0 z-[3000] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4" onclick="closeImageLightbox()">
     <div class="relative max-w-4xl max-h-[92vh] flex flex-col items-center" onclick="event.stopPropagation()">
@@ -2168,6 +2283,318 @@ function toggleNoOrderSort() {
         ? 'no_order_asc'
         : (currentSort === 'no_order_asc' ? '' : 'no_order_desc');
     updateCustomerQueryParam('sort', nextSort);
+}
+
+// ===== ĐỒNG BỘ CHIẾT KHẤU THÁNG TỪ CHÍNH SÁCH KH =====
+let syncCkRows = [];
+let syncCkActiveTab = 'parsed';
+
+function escapeSyncHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatSyncVnd(val) {
+    const num = Math.round(Number(val) || 0);
+    return num > 0 ? num.toLocaleString('vi-VN') : '';
+}
+
+function parseSyncAmountInput(str) {
+    const digits = String(str ?? '').replace(/[^\d]/g, '');
+    return digits ? parseInt(digits, 10) : 0;
+}
+
+function openSyncMonthlyDiscountModal() {
+    openModal('sync-monthly-discount-modal');
+    loadSyncMonthlyDiscountPreview();
+}
+
+async function loadSyncMonthlyDiscountPreview() {
+    const loadingEl = document.getElementById('sync-ck-loading');
+    const contentEl = document.getElementById('sync-ck-content');
+    if (loadingEl) loadingEl.classList.remove('hidden');
+    if (contentEl) contentEl.classList.add('hidden');
+
+    try {
+        const res = await fetch('{{ route("customers.sync-monthly-discount.preview") }}', {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể tải danh sách đồng bộ.');
+        }
+
+        syncCkRows = (data.rows || []).map(r => {
+            const initialTiers = (r.parsed_tiers && r.parsed_tiers.length > 0)
+                ? r.parsed_tiers.map(t => ({ min_amount: Number(t.min_amount) || 0, percent: Number(t.percent) || 0 }))
+                : ((r.existing_tiers && r.existing_tiers.length > 0)
+                    ? r.existing_tiers.map(t => ({ min_amount: Number(t.min_amount) || 0, percent: Number(t.percent) || 0 }))
+                    : [{ min_amount: 0, percent: 0 }]);
+
+            return {
+                ...r,
+                edit_tiers: initialTiers,
+                checked: r.status === 'parsed' && !r.has_existing && initialTiers.some(t => t.min_amount > 0 && t.percent > 0),
+            };
+        });
+
+        const parsedOnly = syncCkRows.filter(r => r.status === 'parsed').length;
+        const reviewOnly = syncCkRows.filter(r => r.status === 'needs_review').length;
+        const existingOnly = syncCkRows.filter(r => r.has_existing).length;
+
+        document.getElementById('sync-cnt-parsed').textContent = parsedOnly;
+        document.getElementById('sync-cnt-review').textContent = reviewOnly;
+        document.getElementById('sync-cnt-existing').textContent = existingOnly;
+        document.getElementById('sync-cnt-all').textContent = syncCkRows.length;
+
+        syncCkActiveTab = parsedOnly > 0 ? 'parsed' : (reviewOnly > 0 ? 'needs_review' : 'all');
+        updateSyncCkTabButtons();
+        renderSyncCkTable();
+
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (contentEl) contentEl.classList.remove('hidden');
+    } catch (err) {
+        if (loadingEl) loadingEl.classList.add('hidden');
+        alert(err.message || 'Lỗi khi quét dữ liệu khách hàng.');
+    }
+}
+
+function setSyncCkTab(tab) {
+    syncCkActiveTab = tab;
+    if (tab === 'existing') {
+        const hideChk = document.getElementById('sync-ck-hide-existing');
+        if (hideChk) hideChk.checked = false;
+    }
+    updateSyncCkTabButtons();
+    renderSyncCkTable();
+}
+
+function updateSyncCkTabButtons() {
+    document.querySelectorAll('.sync-ck-tab-btn').forEach(btn => {
+        const active = btn.dataset.syncTab === syncCkActiveTab;
+        btn.classList.toggle('bg-violet-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('border-violet-600', active);
+        btn.classList.toggle('bg-white', !active);
+        btn.classList.toggle('text-neutral-600', !active);
+        btn.classList.toggle('border-neutral-200', !active);
+    });
+}
+
+function getFilteredSyncCkRows() {
+    const hideExisting = document.getElementById('sync-ck-hide-existing')?.checked ?? false;
+    const kw = (document.getElementById('sync-ck-search')?.value || '').trim().toLowerCase();
+
+    return syncCkRows.filter(r => {
+        if (syncCkActiveTab === 'parsed' && r.status !== 'parsed') return false;
+        if (syncCkActiveTab === 'needs_review' && r.status !== 'needs_review') return false;
+        if (syncCkActiveTab === 'existing' && !r.has_existing) return false;
+        if (hideExisting && syncCkActiveTab !== 'existing' && r.has_existing) return false;
+        if (kw) {
+            const hay = `${r.customer_code} ${r.name} ${r.policy}`.toLowerCase();
+            if (!hay.includes(kw)) return false;
+        }
+        return true;
+    });
+}
+
+function renderSyncCkTable() {
+    const tbody = document.getElementById('sync-ck-tbody');
+    if (!tbody) return;
+
+    const visibleRows = getFilteredSyncCkRows();
+    if (visibleRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-xs text-neutral-400 py-8">Không có khách hàng nào trong mục này.</td></tr>';
+        updateSyncCkCounts();
+        return;
+    }
+
+    tbody.innerHTML = visibleRows.map(r => {
+        const tiersHtml = r.edit_tiers.map((t, idx) => `
+            <div class="flex items-center gap-1 mb-1">
+                <input type="text" value="${escapeSyncHtml(formatSyncVnd(t.min_amount))}"
+                    oninput="updateSyncCkTierAmount(${r.id}, ${idx}, this)"
+                    placeholder="Mốc VNĐ (vd 30.000.000)"
+                    class="form-control form-control-sm rounded-lg text-xs px-2 py-1 w-32 text-right font-semibold border-neutral-300">
+                <span class="text-[11px] text-neutral-400">đ →</span>
+                <input type="number" step="0.1" min="0" max="50" value="${t.percent > 0 ? t.percent : ''}"
+                    oninput="updateSyncCkTierPercent(${r.id}, ${idx}, this.value)"
+                    placeholder="%"
+                    class="form-control form-control-sm rounded-lg text-xs px-1.5 py-1 w-16 text-center font-bold text-emerald-700 border-neutral-300">
+                <span class="text-xs font-semibold text-neutral-500">%</span>
+                ${r.edit_tiers.length > 1
+                    ? `<button type="button" onclick="removeSyncCkTier(${r.id}, ${idx})" class="text-rose-500 hover:text-rose-700 px-1 text-sm leading-none" title="Xóa mốc">&times;</button>`
+                    : ''}
+            </div>
+        `).join('');
+
+        let statusBadge = '';
+        if (r.has_existing) {
+            const exSummary = (r.existing_tiers || []).map(t => `${(Number(t.min_amount)/1000000).toLocaleString('vi-VN')}tr: ${t.percent}%`).join(', ');
+            statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Đã cài CK tháng</span>
+                <div class="text-[10px] text-neutral-500 mt-1">${escapeSyncHtml(exSummary)}</div>`;
+        } else if (r.status === 'parsed') {
+            statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-violet-50 text-violet-700 border border-violet-200">Nhận diện tự động</span>`;
+        } else if (r.status === 'needs_review') {
+            statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Cần nhập tay</span>`;
+        } else {
+            statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 text-neutral-500 border border-neutral-200">Ghi chú khác</span>`;
+        }
+
+        return `
+            <tr class="${r.checked ? 'bg-violet-50/30' : ''}">
+                <td class="text-center align-top pt-3">
+                    <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="toggleSyncCkRow(${r.id}, this.checked)"
+                        class="rounded text-violet-600 border-neutral-300 w-4 h-4 cursor-pointer">
+                </td>
+                <td class="align-top py-2.5">
+                    <a href="${escapeSyncHtml(r.show_url)}" target="_blank" class="font-bold text-xs text-primary-600 hover:underline block">
+                        ${escapeSyncHtml(r.customer_code)}
+                    </a>
+                    <div class="text-xs font-semibold text-neutral-800 mt-0.5">${escapeSyncHtml(r.name)}</div>
+                </td>
+                <td class="align-top py-2.5">
+                    <div class="text-xs text-neutral-700 whitespace-pre-line leading-relaxed max-w-md">${escapeSyncHtml(r.policy)}</div>
+                </td>
+                <td class="align-top py-2.5">
+                    ${tiersHtml}
+                    <button type="button" onclick="addSyncCkTier(${r.id})" class="text-[11px] font-semibold text-violet-600 hover:underline mt-0.5 inline-flex items-center gap-0.5">
+                        + Thêm mốc
+                    </button>
+                </td>
+                <td class="text-center align-top py-2.5">${statusBadge}</td>
+            </tr>
+        `;
+    }).join('');
+
+    updateSyncCkCounts();
+}
+
+function findSyncRow(customerId) {
+    return syncCkRows.find(r => r.id === customerId);
+}
+
+function toggleSyncCkRow(customerId, checked) {
+    const row = findSyncRow(customerId);
+    if (!row) return;
+    row.checked = !!checked;
+    updateSyncCkCounts();
+}
+
+function toggleSelectAllSyncCk(checked) {
+    const visibleIds = new Set(getFilteredSyncCkRows().map(r => r.id));
+    syncCkRows.forEach(r => {
+        if (visibleIds.has(r.id)) {
+            r.checked = !!checked;
+        }
+    });
+    renderSyncCkTable();
+}
+
+function updateSyncCkTierAmount(customerId, idx, inputEl) {
+    const row = findSyncRow(customerId);
+    if (!row || !row.edit_tiers[idx]) return;
+    const val = parseSyncAmountInput(inputEl.value);
+    row.edit_tiers[idx].min_amount = val;
+    if (val > 0 && row.edit_tiers[idx].percent > 0) {
+        row.checked = true;
+    }
+    updateSyncCkCounts();
+}
+
+function updateSyncCkTierPercent(customerId, idx, valStr) {
+    const row = findSyncRow(customerId);
+    if (!row || !row.edit_tiers[idx]) return;
+    const val = parseFloat(valStr) || 0;
+    row.edit_tiers[idx].percent = val;
+    if (val > 0 && row.edit_tiers[idx].min_amount > 0) {
+        row.checked = true;
+    }
+    updateSyncCkCounts();
+}
+
+function addSyncCkTier(customerId) {
+    const row = findSyncRow(customerId);
+    if (!row) return;
+    row.edit_tiers.push({ min_amount: 0, percent: 0 });
+    renderSyncCkTable();
+}
+
+function removeSyncCkTier(customerId, idx) {
+    const row = findSyncRow(customerId);
+    if (!row || row.edit_tiers.length <= 1) return;
+    row.edit_tiers.splice(idx, 1);
+    renderSyncCkTable();
+}
+
+function getValidCheckedSyncItems() {
+    return syncCkRows
+        .filter(r => r.checked)
+        .map(r => ({
+            customer_id: r.id,
+            is_active: true,
+            note: r.policy,
+            tiers: r.edit_tiers.filter(t => Number(t.min_amount) > 0 && Number(t.percent) > 0),
+        }))
+        .filter(item => item.tiers.length > 0);
+}
+
+function updateSyncCkCounts() {
+    const validItems = getValidCheckedSyncItems();
+    const visible = getFilteredSyncCkRows();
+    const selectAllEl = document.getElementById('sync-ck-select-all');
+    if (selectAllEl) {
+        selectAllEl.checked = visible.length > 0 && visible.every(r => r.checked);
+    }
+
+    const sumEl = document.getElementById('sync-ck-selected-summary');
+    if (sumEl) sumEl.textContent = `Đang chọn hợp lệ: ${validItems.length} khách hàng`;
+
+    const lblEl = document.getElementById('sync-ck-submit-label');
+    if (lblEl) lblEl.textContent = `Lưu đồng bộ (${validItems.length} KH)`;
+}
+
+async function submitSyncMonthlyDiscount() {
+    const items = getValidCheckedSyncItems();
+    if (items.length === 0) {
+        alert('Vui lòng tick chọn ít nhất 1 khách hàng có mốc doanh số và % chiết khấu hợp lệ (> 0).');
+        return;
+    }
+
+    if (!confirm(`Xác nhận đồng bộ chính sách chiết khấu tháng cho ${items.length} khách hàng đã chọn?`)) {
+        return;
+    }
+
+    const btn = document.getElementById('sync-ck-submit-btn');
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetch('{{ route("customers.sync-monthly-discount.apply") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ items }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể lưu đồng bộ chiết khấu tháng.');
+        }
+
+        alert(data.message || 'Đồng bộ thành công!');
+        window.location.reload();
+    } catch (err) {
+        alert(err.message || 'Có lỗi xảy ra khi lưu đồng bộ.');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 </script>
 
