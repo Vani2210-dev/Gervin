@@ -1967,9 +1967,10 @@ select.tomselected {
     border: none !important;
     background-image: none !important;
 }
-.ts-dropdown {
-    z-index: 999999 !important;
-    max-height: 200px !important;
+.ts-dropdown,
+body > .ts-dropdown {
+    z-index: 10000050 !important;
+    max-height: 220px !important;
     overflow-y: auto !important;
     border-radius: 8px !important;
 }

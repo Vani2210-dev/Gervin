@@ -70,5 +70,9 @@
             -moz-appearance: textfield !important;
             appearance: textfield !important;
         }
+        .ts-dropdown,
+        body > .ts-dropdown {
+            z-index: 10000050 !important;
+        }
     </style>
 </head>
