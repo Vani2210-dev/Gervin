@@ -130,7 +130,7 @@ class RevenueReportController extends Controller
         $returningThresholdDate = $targetThresholdDate->copy()->subMonths($returningMonths)->toDateString();
 
         // 3. Query danh sách Khách hàng có phân quyền (Không đưa đơn/khách Nhập kho vào báo cáo doanh thu)
-        $customerQuery = Customer::with('users')
+        $customerQuery = Customer::with('users:id,name')
             ->whereNotIn('customer_code', ['NK', 'NHAPKHO'])
             ->whereRaw('LOWER(TRIM(name)) NOT IN (?, ?)', ['nhập kho', 'nhap kho'])
             ->orderBy('customer_code');
@@ -147,7 +147,7 @@ class RevenueReportController extends Controller
             $marketGroups = MarketGroup::orderBy('name')->get(['id', 'name']);
         } else {
             if ($currentUser) {
-                $userMarketGroupIds = $currentUser->marketGroups()->pluck('market_groups.id');
+                $userMarketGroupIds = $currentUser->effectiveOrderMarketGroupIds();
                 $customerQuery->whereInMarketGroups($userMarketGroupIds);
                 $marketGroups = MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get(['id', 'name']);
             } else {
@@ -156,17 +156,22 @@ class RevenueReportController extends Controller
             $staffUsers = collect();
         }
 
-        // Danh sách khách hàng cho dropdown bộ lọc chi tiết (trước khi lọc theo KH / từ khóa)
-        $filterCustomers = (clone $customerQuery)->get(['id', 'customer_code', 'name']);
-
         // Tìm kiếm khách hàng & Bộ lọc chi tiết giống trang Đơn hàng
         $reportFilters = $this->extractReportFilters($request);
         $search = $reportFilters['search'];
         $orderTypeFilter = $reportFilters['order_type'];
-        $this->applyCustomerReportFilters($customerQuery, $reportFilters);
 
-        $customers = $customerQuery->get();
-        $customerIds = $customers->pluck('id')->toArray();
+        $customerCols = ['id', 'customer_code', 'name', 'phone', 'address', 'debt', 'debt_limit', 'policy', 'is_special', 'created_at'];
+        if ($this->hasActiveCustomerFilters($reportFilters)) {
+            $filterCustomers = (clone $customerQuery)->get(['id', 'customer_code', 'name']);
+            $this->applyCustomerReportFilters($customerQuery, $reportFilters);
+            $customers = $customerQuery->get($customerCols);
+        } else {
+            $customers = $customerQuery->get($customerCols);
+            $filterCustomers = $customers;
+        }
+        $customersById = $customers->keyBy('id');
+        $customerIds = $customers->pluck('id')->all();
         $startOfMonth = ($viewMode === 'range')
             ? Carbon::parse($fromDate)->startOfMonth()->toDateString()
             : $selectedCarbon->copy()->startOfMonth()->toDateString();
@@ -174,48 +179,95 @@ class RevenueReportController extends Controller
             ? Carbon::parse($toDate)->endOfMonth()->toDateString()
             : $selectedCarbon->copy()->endOfMonth()->toDateString();
 
-        // 4. Lấy đơn hàng và thanh toán từ đầu tháng được chọn trở đi (startOfMonth)
-        $monthOrders = Order::whereIn('customer_id', $customerIds)
-            ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'cancelled'])
-            ->whereDate('order_date', '>=', $startOfMonth)
-            ->get([
-                'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
-                'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
-                'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
-                'additional_discount_percent', 'additional_discount_amount', 'status'
-            ]);
+        // 4. Lấy đơn hàng và thanh toán từ đầu tháng được chọn trở đi (sử dụng >= yyyy-mm-dd 00:00:00 để tận dụng index DB)
+        $monthOrders = new \Illuminate\Database\Eloquent\Collection();
+        $monthPayments = new \Illuminate\Database\Eloquent\Collection();
+        if (!empty($customerIds)) {
+            foreach (array_chunk($customerIds, 1000) as $cidChunk) {
+                $chunkOrders = Order::whereIn('customer_id', $cidChunk)
+                    ->whereNotNhapKho()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->where('order_date', '>=', $startOfMonth . ' 00:00:00')
+                    ->get([
+                        'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
+                        'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
+                        'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
+                        'additional_discount_percent', 'additional_discount_amount', 'status'
+                    ]);
+                foreach ($chunkOrders as $co) {
+                    $monthOrders->push($co);
+                }
 
-        $monthPayments = CustomerPayment::whereIn('customer_id', $customerIds)
-            ->whereDate('payment_date', '>=', $startOfMonth)
-            ->get(['id', 'customer_id', 'amount', 'payment_date']);
+                $chunkPayments = CustomerPayment::whereIn('customer_id', $cidChunk)
+                    ->where('payment_date', '>=', $startOfMonth)
+                    ->get(['id', 'customer_id', 'amount', 'payment_date']);
+                foreach ($chunkPayments as $cp) {
+                    $monthPayments->push($cp);
+                }
+            }
+        }
 
-        // Lấy tất cả đơn hàng trong quá khứ tính đến ngày/tháng được chọn để thống kê trạng thái khách
+        // Gắn date string YYYY-MM-DD 1 lần duy nhất (tránh gọi Carbon::parse() hàng nghìn lần trong vòng lặp)
+        foreach ($monthOrders as $mo) {
+            $rawOd = $mo->getRawOriginal('order_date') ?? (string) $mo->order_date;
+            $mo->_date_str = substr((string) $rawOd, 0, 10);
+        }
+        foreach ($monthPayments as $mp) {
+            $rawPd = $mp->getRawOriginal('payment_date') ?? (string) $mp->payment_date;
+            $mp->_date_str = substr((string) $rawPd, 0, 10);
+        }
+
+        $periodStartStr = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
+        $periodEndStr = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
+
+        $periodOrders = $monthOrders->filter(fn($o) => $o->_date_str >= $periodStartStr && $o->_date_str <= $periodEndStr)->values();
+        $periodPayments = $monthPayments->filter(fn($p) => $p->_date_str >= $periodStartStr && $p->_date_str <= $periodEndStr)->values();
+
+        // Thay vì tải toàn bộ lịch sử đơn hàng mọi năm vào RAM, chỉ lấy MAX(DATE(order_date)) bằng SQL GROUP BY
         $pastLimitDate = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
-        $pastOrders = Order::whereIn('customer_id', $customerIds)
-            ->whereNotNhapKho()
-            ->whereNotIn('status', ['draft', 'cancelled'])
-            ->whereDate('order_date', '<=', $pastLimitDate)
-            ->orderBy('order_date', 'desc')
-            ->get(['id', 'customer_id', 'order_date']);
-        $pastOrdersByCustomer = $pastOrders->groupBy('customer_id');
+        $priorLimitDate = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
 
-        // Đơn hàng và thanh toán trong chu kỳ được chọn (Theo ngày, Khoảng ngày hoặc Theo tháng)
-        if ($viewMode === 'month') {
-            $periodOrders = $monthOrders->filter(fn($o) => Carbon::parse($o->order_date)->month == $month && Carbon::parse($o->order_date)->year == $year);
-            $periodPayments = $monthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->month == $month && Carbon::parse($p->payment_date)->year == $year);
-        } elseif ($viewMode === 'range') {
-            $periodOrders = $monthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() >= $fromDate && Carbon::parse($o->order_date)->toDateString() <= $toDate);
-            $periodPayments = $monthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() >= $fromDate && Carbon::parse($p->payment_date)->toDateString() <= $toDate);
-        } else {
-            $periodOrders = $monthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() === $selectedDate);
-            $periodPayments = $monthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() === $selectedDate);
+        $latestOrderDateByCust = [];
+        $latestPriorDateByCust = [];
+        if (!empty($customerIds)) {
+            foreach (array_chunk($customerIds, 1000) as $cidChunk) {
+                $rows = Order::whereIn('customer_id', $cidChunk)
+                    ->whereNotNhapKho()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->where('order_date', '<=', $pastLimitDate . ' 23:59:59')
+                    ->groupBy('customer_id')
+                    ->selectRaw('customer_id, MAX(DATE(order_date)) as max_date')
+                    ->pluck('max_date', 'customer_id');
+                foreach ($rows as $cid => $mDate) {
+                    $latestOrderDateByCust[(int) $cid] = (string) $mDate;
+                }
+            }
+
+            $periodCustomerIds = $periodOrders->pluck('customer_id')->unique()->filter()->map(fn($v) => (int) $v)->values()->all();
+            if (!empty($periodCustomerIds)) {
+                foreach (array_chunk($periodCustomerIds, 1000) as $pidChunk) {
+                    $priorRows = Order::whereIn('customer_id', $pidChunk)
+                        ->whereNotNhapKho()
+                        ->whereNotIn('status', ['draft', 'cancelled'])
+                        ->where('order_date', '<', $priorLimitDate . ' 00:00:00')
+                        ->groupBy('customer_id')
+                        ->selectRaw('customer_id, MAX(DATE(order_date)) as max_date')
+                        ->pluck('max_date', 'customer_id');
+                    foreach ($priorRows as $cid => $mDate) {
+                        $latestPriorDateByCust[(int) $cid] = (string) $mDate;
+                    }
+                }
+            }
         }
 
         if ($reportFilters['filter_supply_code'] !== '') {
             $periodOrders->loadMissing('supplies');
         }
         $hasOrderFilters = $this->hasActiveOrderFilters($reportFilters);
+
+        // Pre-index theo customer_id (O(1) thay vì quét tuyến tính O(N*M))
+        $monthOrdersByCust = $monthOrders->groupBy('customer_id');
+        $monthPaymentsByCust = $monthPayments->groupBy('customer_id');
 
         // 5. Thống kê chi tiết từng dòng Khách hàng cho Bảng
         $tableRows = [];
@@ -236,89 +288,99 @@ class RevenueReportController extends Controller
 
         foreach ($customers as $cust) {
             $currentDebt = (float) ($cust->debt ?? 0);
-            $cMonthOrders = $monthOrders->where('customer_id', $cust->id);
-            $cMonthPayments = $monthPayments->where('customer_id', $cust->id);
+            $cMonthOrders = $monthOrdersByCust->get($cust->id, collect());
+            $cMonthPayments = $monthPaymentsByCust->get($cust->id, collect());
 
-            if ($viewMode === 'month') {
-                $cPeriodOrders = $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->month == $month && Carbon::parse($o->order_date)->year == $year);
-                $cPeriodPayments = $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->month == $month && Carbon::parse($p->payment_date)->year == $year);
-            } elseif ($viewMode === 'range') {
-                $cPeriodOrders = $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() >= $fromDate && Carbon::parse($o->order_date)->toDateString() <= $toDate);
-                $cPeriodPayments = $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() >= $fromDate && Carbon::parse($p->payment_date)->toDateString() <= $toDate);
-            } else {
-                $cPeriodOrders = $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() === $selectedDate);
-                $cPeriodPayments = $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() === $selectedDate);
+            $cPeriodOrders = [];
+            $ordersFromMonthToNow = 0.0;
+            $ordersAfterPeriod = 0.0;
+            foreach ($cMonthOrders as $mo) {
+                $dStr = $mo->_date_str;
+                $amt = (float) $mo->total_amount;
+                $isReturnableDebt = ($mo->board_return_status !== 'returned');
+                if ($isReturnableDebt) {
+                    $ordersFromMonthToNow += $amt;
+                    if ($dStr > $periodEndStr) {
+                        $ordersAfterPeriod += $amt;
+                    }
+                }
+                if ($dStr >= $periodStartStr && $dStr <= $periodEndStr) {
+                    $cPeriodOrders[] = $mo;
+                }
             }
+            $cPeriodOrdersColl = collect($cPeriodOrders);
 
-            // Lịch sử đơn hàng để xét 3 trạng thái KH
-            $custOrders = $pastOrdersByCustomer->get($cust->id, collect());
-            $priorLimitDate = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
-            $cPriorOrders = $custOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() < $priorLimitDate);
+            $cPaidInDay = 0.0;
+            $paymentsFromMonthToNow = 0.0;
+            $paymentsAfterPeriod = 0.0;
+            $hasPeriodPayment = false;
+            foreach ($cMonthPayments as $mp) {
+                $dStr = $mp->_date_str;
+                $amt = (float) $mp->amount;
+                $paymentsFromMonthToNow += $amt;
+                if ($dStr > $periodEndStr) {
+                    $paymentsAfterPeriod += $amt;
+                }
+                if ($dStr >= $periodStartStr && $dStr <= $periodEndStr) {
+                    $cPaidInDay += $amt;
+                    $hasPeriodPayment = true;
+                }
+            }
 
             // 1. Khách mở mới
-            if ($viewMode === 'month') {
-                $cNewCust = (Carbon::parse($cust->created_at)->month == $month && Carbon::parse($cust->created_at)->year == $year) ? 1 : 0;
-            } elseif ($viewMode === 'range') {
-                $cNewCust = (Carbon::parse($cust->created_at)->toDateString() >= $fromDate && Carbon::parse($cust->created_at)->toDateString() <= $toDate) ? 1 : 0;
-            } else {
-                $cNewCust = Carbon::parse($cust->created_at)->toDateString() === $selectedDate ? 1 : 0;
-            }
+            $custCreatedDate = substr((string) ($cust->getRawOriginal('created_at') ?? (string) $cust->created_at), 0, 10);
+            $cNewCust = ($custCreatedDate >= $periodStartStr && $custCreatedDate <= $periodEndStr) ? 1 : 0;
 
             // 2. Khách quay lại
             $cReturningCust = 0;
-            if ($cPeriodOrders->count() > 0 && $cPriorOrders->count() > 0) {
-                $latestPriorOrder = $cPriorOrders->first();
-                if (Carbon::parse($latestPriorOrder->order_date)->toDateString() <= $returningThresholdDate) {
+            if (!empty($cPeriodOrders)) {
+                $latestPrior = $latestPriorDateByCust[$cust->id] ?? null;
+                if ($latestPrior !== null && $latestPrior <= $returningThresholdDate) {
                     $cReturningCust = 1;
                 }
             }
 
             // 3. Khách mất đi
             $cLostCust = 0;
-            if ($custOrders->count() > 0) {
-                $latestOrder = $custOrders->first();
-                if (Carbon::parse($latestOrder->order_date)->toDateString() <= $lostThresholdDate) {
-                    $cLostCust = 1;
-                }
+            $latestOrder = $latestOrderDateByCust[$cust->id] ?? null;
+            if ($latestOrder !== null && $latestOrder <= $lostThresholdDate) {
+                $cLostCust = 1;
             }
 
             $cRevOrders = $hasOrderFilters
-                ? $cPeriodOrders->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))
-                : $cPeriodOrders;
+                ? $cPeriodOrdersColl->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))
+                : $cPeriodOrdersColl;
 
-            // Phân loại doanh số Acrylic & Số đơn bảo hành (Không tính đơn bảo hành và đơn bổ sung đã trả ván/không nợ)
-            $cAcrylicMain = (float) $cRevOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            $cAcrylicWarranty = (int) $cRevOrders->where('relation_type', 'warranty')->count();
-            
-            // Cánh kính & Min Late (Không tính đơn bảo hành và đơn bổ sung đã trả ván/không nợ)
-            $cGlass = (float) $cRevOrders->where('type', 'glass')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            $cMinLate = (float) $cRevOrders->whereIn('type', ['min_late', 'lic'])->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-            
-            // Thương mại & Flywood
-            $cLaminateCommercial = 0;
-            $cFlywoodCommercial = (float) $cRevOrders->where('type', 'Flywood')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
+            $cAcrylicMain = 0.0;
+            $cAcrylicWarranty = 0;
+            $cGlass = 0.0;
+            $cMinLate = 0.0;
+            $cLaminateCommercial = 0.0;
+            $cFlywoodCommercial = 0.0;
 
-            // Tiền về
-            $cPaidInDay = (float) $cPeriodPayments->sum('amount');
-
-            // Công nợ đầu tháng (chỉ trừ những đơn có tính nợ)
-            $ordersFromMonthToNow = (float) $cMonthOrders->filter(fn($o) => $o->board_return_status !== 'returned')->sum('total_amount');
-            $paymentsFromMonthToNow = (float) $cMonthPayments->sum('amount');
-            $cStartMonthDebt = $currentDebt - ($ordersFromMonthToNow - $paymentsFromMonthToNow);
-
-            // Công nợ cuối kỳ (cuối ngày, cuối khoảng ngày hoặc cuối tháng - chỉ tính đơn có nợ)
-            if ($viewMode === 'month') {
-                $ordersAfterPeriod = (float) $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() > $endOfMonth && $o->board_return_status !== 'returned')->sum('total_amount');
-                $paymentsAfterPeriod = (float) $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() > $endOfMonth)->sum('amount');
-            } elseif ($viewMode === 'range') {
-                $ordersAfterPeriod = (float) $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() > $toDate && $o->board_return_status !== 'returned')->sum('total_amount');
-                $paymentsAfterPeriod = (float) $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() > $toDate)->sum('amount');
-            } else {
-                $ordersAfterPeriod = (float) $cMonthOrders->filter(fn($o) => Carbon::parse($o->order_date)->toDateString() > $selectedDate && $o->board_return_status !== 'returned')->sum('total_amount');
-                $paymentsAfterPeriod = (float) $cMonthPayments->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() > $selectedDate)->sum('amount');
+            foreach ($cRevOrders as $ro) {
+                if ($ro->relation_type === 'warranty') {
+                    $cAcrylicWarranty++;
+                    continue;
+                }
+                if ($ro->board_return_status === 'returned') {
+                    continue;
+                }
+                $rAmt = (float) $ro->total_amount;
+                if ($ro->type === 'acrylic') {
+                    $cAcrylicMain += $rAmt;
+                } elseif ($ro->type === 'glass') {
+                    $cGlass += $rAmt;
+                } elseif (in_array($ro->type, ['min_late', 'lic'], true)) {
+                    $cMinLate += $rAmt;
+                } elseif ($ro->type === 'Flywood') {
+                    $cFlywoodCommercial += $rAmt;
+                }
             }
+
+            $cStartMonthDebt = $currentDebt - ($ordersFromMonthToNow - $paymentsFromMonthToNow);
             $cEndDayDebt = $currentDebt - ($ordersAfterPeriod - $paymentsAfterPeriod);
-            
+
             // Định mức công nợ
             $cPolicyDebt = (float) ($cust->debt_limit ?? 0);
             if ($cPolicyDebt == 0 && is_numeric($cust->policy)) {
@@ -349,7 +411,7 @@ class RevenueReportController extends Controller
                 'debt_vs_policy'       => $cDebtVsPolicy,
                 'laminate_commercial'  => $cLaminateCommercial,
                 'Flywood_commercial'   => $cFlywoodCommercial,
-                'has_activity'         => ($cPeriodOrders->count() > 0 || $cPeriodPayments->count() > 0),
+                'has_activity'         => (!empty($cPeriodOrders) || $hasPeriodPayment),
             ];
 
             // Cộng dồn dòng Tổng cộng
@@ -372,21 +434,30 @@ class RevenueReportController extends Controller
         // Bổ sung số liệu Theo Dõi Đơn Hàng chuẩn Excel SO THEO DOI DON HANG
         $trackingOrders = $periodOrders;
         if (!$canViewAll || !empty($filterUserId) || $this->hasActiveCustomerFilters($reportFilters)) {
-            $allowedCustomerIds = $customers->pluck('id')->all();
-            $trackingOrders = $periodOrders->filter(fn($o) => in_array($o->customer_id, $allowedCustomerIds))->values();
+            $trackingOrders = $periodOrders->filter(fn($o) => $customersById->has($o->customer_id))->values();
         }
         if ($hasOrderFilters) {
             $trackingOrders = $trackingOrders->filter(fn($o) => $this->matchesReportOrderFilters($o, $reportFilters))->values();
         }
-        $trackingOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
+        // Gán sẵn customer từ $customersById để không phải query lại customer từ DB
+        foreach ($trackingOrders as $tOrd) {
+            if (!$tOrd->relationLoaded('customer') && $tOrd->customer_id && $customersById->has($tOrd->customer_id)) {
+                $tOrd->setRelation('customer', $customersById->get($tOrd->customer_id));
+            }
+        }
+        if ($trackingOrders->isNotEmpty()) {
+            $trackingOrders = new \Illuminate\Database\Eloquent\Collection($trackingOrders->all());
+            $trackingOrders->loadMissing(['customer', 'supplies.items', 'supplies.minLateItems', 'supplies.glassItems']);
+        }
 
-        // Cập nhật cột Doanh thu Laminate TM (Late BM tính cho KD) cho Bảng Công Nợ từ phân loại chuẩn Excel
+        // Phân loại trước 1 lần (cache vào thuộc tính tạm để buildOrderTrackingReport không tính lại total_sheets / total_area)
         $lateBmByCustomer = [];
         foreach ($trackingOrders as $tOrder) {
             if ($tOrder->board_return_status === 'returned' || $tOrder->isNhapKho() || empty($tOrder->customer_id)) {
                 continue;
             }
             $cls = $this->classifyOrderForTracking($tOrder);
+            $tOrder->_tracking_cls = $cls;
             if ($cls['bucket'] === 'lic_late_bm') {
                 $lateBmByCustomer[$tOrder->customer_id] = ($lateBmByCustomer[$tOrder->customer_id] ?? 0) + $cls['amount'];
             }
@@ -1727,13 +1798,17 @@ class RevenueReportController extends Controller
         $glassMainTotals = $emptyGlassTotals;
         $glassBsTotals = $emptyGlassTotals;
         $warrantyCount = 0;
+        $totalAllSheets = 0.0;
+        $totalAllArea = 0.0;
 
         foreach ($validOrders as $order) {
-            $cls = $this->classifyOrderForTracking($order);
+            $cls = $order->_tracking_cls ?? $this->classifyOrderForTracking($order);
             $bucket = $cls['bucket'];
             $amt = $cls['amount'];
             $sheets = $cls['sheets'];
             $area = $cls['area'];
+            $totalAllSheets += $sheets;
+            $totalAllArea += $area;
             if (in_array($bucket, ['lic_warranty', 'glass_warranty'], true)) {
                 $warrantyCount++;
             }
@@ -1880,8 +1955,8 @@ class RevenueReportController extends Controller
                 'may_house'          => $sumMayHouse,
                 'warranty'           => $sumWarranty,
                 'warranty_count'     => $warrantyCount,
-                'total_sheets'       => $validOrders->sum(fn($o) => (float) $o->total_sheets),
-                'total_area'         => round($validOrders->sum(fn($o) => (float) $o->total_area), 2),
+                'total_sheets'       => $totalAllSheets,
+                'total_area'         => round($totalAllArea, 2),
                 'main_orders_count'  => count($licMainRows) + count($glassMainRows),
                 'bs_orders_count'    => count($licBsRows) + count($glassBsRows),
             ],

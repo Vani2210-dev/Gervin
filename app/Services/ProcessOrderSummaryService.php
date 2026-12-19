@@ -14,6 +14,8 @@ class ProcessOrderSummaryService
 {
     use HasDateFilter;
 
+    private static ?bool $hasPriorityColumnCache = null;
+
     /**
      * Normalized configuration per manufacturing step.
      */
@@ -106,7 +108,7 @@ class ProcessOrderSummaryService
 
         $allOrders = $this->collectOrderSummaries($step, null, $search);
 
-        // Apply date filter before KPI calculation
+        // Apply date filter before KPI calculation (so sánh chuỗi YYYY-MM-DD nhanh, không gọi Carbon::parse)
         if ($startDate || $endDate) {
             $allOrders = $allOrders->filter(function (object $order) use ($startDate, $endDate) {
                 if (!empty($order->scan_dates)) {
@@ -118,15 +120,10 @@ class ProcessOrderSummaryService
                     return false;
                 }
 
-                // Orders with zero scans in this step match against order date
-                $fallbackDate = null;
-                if (!empty($order->order_created_at)) {
-                    try {
-                        $fallbackDate = Carbon::parse($order->order_created_at)->toDateString();
-                    } catch (\Throwable $e) {
-                    }
-                }
-                return $fallbackDate ? $this->dateInRange($fallbackDate, $startDate, $endDate) : true;
+                $fallbackDate = !empty($order->order_created_at) ? substr((string) $order->order_created_at, 0, 10) : null;
+                return ($fallbackDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fallbackDate))
+                    ? $this->dateInRange($fallbackDate, $startDate, $endDate)
+                    : true;
             })->values();
         }
 
@@ -416,89 +413,163 @@ class ProcessOrderSummaryService
     {
         $config = $this->getStepConfig($step);
         $needle = mb_strtolower(trim($search));
-        $todayStr = now()->toDateString();
+        $todayStr = date('Y-m-d');
+        $nowTs = time();
+
+        if (self::$hasPriorityColumnCache === null) {
+            self::$hasPriorityColumnCache = Schema::hasColumn('orders', 'production_priority');
+        }
+        $hasPriorityColumn = self::$hasPriorityColumnCache;
+
+        // 1. Nạp danh sách orders hợp lệ 1 lần duy nhất thay vì lặp metadata trên hàng chục nghìn dòng tấm
+        $orderQuery = DB::table('orders')
+            ->select([
+                'id',
+                'order_code',
+                'customer_name',
+                'status',
+                'order_date',
+                'deadline',
+                'created_at',
+                'updated_at',
+                $hasPriorityColumn ? 'production_priority' : DB::raw('0 as production_priority'),
+            ]);
+
+        if ($onlyOrderId !== null) {
+            $orderQuery->where('id', $onlyOrderId);
+        } else {
+            $orderQuery->where(function ($q) {
+                $q->whereNull('status')
+                    ->orWhereNotIn('status', ['draft', 'cancelled']);
+            });
+        }
+
+        // Nếu có tìm kiếm, thu gọn tập đơn hàng bằng SQL trước khi quét mã tấm
+        $matchedByOrderIds = null;
+        if ($needle !== '' && $onlyOrderId === null) {
+            $like = '%' . $needle . '%';
+            $matchedIds = [];
+
+            $directIds = (clone $orderQuery)
+                ->where(function ($q) use ($like) {
+                    $q->where('order_code', 'like', $like)
+                      ->orWhere('customer_name', 'like', $like);
+                })
+                ->pluck('id')
+                ->all();
+            foreach ($directIds as $did) {
+                $matchedIds[(int) $did] = true;
+            }
+
+            foreach ($this->plateSources() as $src) {
+                $plateMatchIds = DB::table($src['code_table'] . ' as c')
+                    ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                    ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                    ->where(function ($q) use ($like, $src) {
+                        $q->where('c.product_id', 'like', $like)
+                          ->orWhere($src['name_col'], 'like', $like);
+                    })
+                    ->distinct()
+                    ->pluck('s.order_id')
+                    ->all();
+                foreach ($plateMatchIds as $pmid) {
+                    $matchedIds[(int) $pmid] = true;
+                }
+            }
+
+            $matchedByOrderIds = array_keys($matchedIds);
+            if (empty($matchedByOrderIds)) {
+                return collect();
+            }
+            $orderQuery->whereIn('id', $matchedByOrderIds);
+        }
+
         $orders = [];
+        foreach ($orderQuery->get() as $oRow) {
+            $oid = (int) $oRow->id;
+            $orders[$oid] = [
+                'order_id'            => $oid,
+                'order_code'          => $oRow->order_code ?: ('Đơn #' . $oid),
+                'customer_name'       => $oRow->customer_name ?: '—',
+                'order_status'        => $oRow->status,
+                'production_priority' => (int) ($oRow->production_priority ?? 0),
+                'order_date'          => $oRow->order_date,
+                'order_deadline'      => $oRow->deadline,
+                'order_created_at'    => $oRow->created_at,
+                'order_updated_at'    => $oRow->updated_at,
+                'total_count'         => 0,
+                'scanned_count'       => 0,
+                'unscanned_count'     => 0,
+                'issue_count'         => 0,
+                'scanned_today_count' => 0,
+                'last_scan_time'      => null,
+                'last_operator'       => null,
+                'scan_dates'          => [],
+            ];
+        }
 
-        $hasPriorityColumn = Schema::hasColumn('orders', 'production_priority');
+        if (empty($orders)) {
+            return collect();
+        }
 
+        // 2. Đếm tổng số tấm chưa quét (status NULL / '[]' / '') ngay trong MySQL + chỉ đọc dòng có log status
         foreach ($this->plateSources() as $src) {
-            $query = DB::table($src['code_table'] . ' as c')
+            // 2a. Các tấm chưa có log nào -> COUNT(*) GROUP BY s.order_id
+            $emptyCountsQ = DB::table($src['code_table'] . ' as c')
                 ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
                 ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
-                ->join('orders as o', 's.order_id', '=', 'o.id')
+                ->where(function ($q) {
+                    $q->whereNull('c.status')
+                      ->orWhere('c.status', '[]')
+                      ->orWhere('c.status', '');
+                });
+            if ($onlyOrderId !== null) {
+                $emptyCountsQ->where('s.order_id', $onlyOrderId);
+            } elseif ($matchedByOrderIds !== null) {
+                $emptyCountsQ->whereIn('s.order_id', $matchedByOrderIds);
+            }
+            $emptyCounts = $emptyCountsQ
+                ->groupBy('s.order_id')
+                ->selectRaw('s.order_id, COUNT(*) as cnt')
+                ->pluck('cnt', 'order_id');
+            foreach ($emptyCounts as $oid => $cnt) {
+                $oidInt = (int) $oid;
+                if (isset($orders[$oidInt])) {
+                    $orders[$oidInt]['total_count'] += (int) $cnt;
+                }
+            }
+
+            // 2b. Các tấm đã có log status -> chỉ lấy 4 cột nhẹ qua chunkById
+            $loggedQ = DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereNotNull('c.status')
+                ->where('c.status', '!=', '[]')
+                ->where('c.status', '!=', '')
                 ->select([
                     'c.id as code_pk',
-                    'c.product_id',
                     'c.status',
                     'c.updated_at',
-                    DB::raw($src['name_col'] . ' as product_name'),
-                    'o.id as order_id',
-                    'o.order_code',
-                    'o.customer_name',
-                    'o.status as order_status',
-                    'o.order_date as order_date',
-                    'o.deadline as order_deadline',
-                    'o.created_at as order_created_at',
-                    'o.updated_at as order_updated_at',
-                    $hasPriorityColumn ? 'o.production_priority' : DB::raw('0 as production_priority'),
+                    's.order_id',
                 ])
                 ->orderBy('c.id');
 
             if ($onlyOrderId !== null) {
-                $query->where('o.id', $onlyOrderId);
-            } else {
-                $query->where(function ($q) {
-                    $q->whereNull('o.status')
-                        ->orWhereNotIn('o.status', ['draft', 'cancelled']);
-                });
+                $loggedQ->where('s.order_id', $onlyOrderId);
+            } elseif ($matchedByOrderIds !== null) {
+                $loggedQ->whereIn('s.order_id', $matchedByOrderIds);
             }
 
-            $query->chunkById(1000, function ($rows) use (&$orders, $config, $needle, $todayStr) {
+            $loggedQ->chunkById(2000, function ($rows) use (&$orders, $config, $todayStr) {
                 foreach ($rows as $row) {
                     $orderId = (int) $row->order_id;
-
                     if (!isset($orders[$orderId])) {
-                        $orderCodeDisplay = $row->order_code ?: ('Đơn #' . $orderId);
-                        $customerDisplay = $row->customer_name ?: '—';
-
-                        $orderMatches = $needle === ''
-                            || str_contains(mb_strtolower($orderCodeDisplay), $needle)
-                            || str_contains(mb_strtolower($customerDisplay), $needle);
-
-                        $orders[$orderId] = [
-                            'order_id'            => $orderId,
-                            'order_code'          => $orderCodeDisplay,
-                            'customer_name'       => $customerDisplay,
-                            'order_status'        => $row->order_status,
-                            'production_priority' => (int) ($row->production_priority ?? 0),
-                            'order_date'          => $row->order_date,
-                            'order_deadline'      => $row->order_deadline,
-                            'order_created_at'    => $row->order_created_at,
-                            'order_updated_at'    => $row->order_updated_at,
-                            'total_count'         => 0,
-                            'scanned_count'       => 0,
-                            'unscanned_count'     => 0,
-                            'issue_count'         => 0,
-                            'scanned_today_count' => 0,
-                            'last_scan_time'      => null,
-                            'last_operator'       => null,
-                            'scan_dates'          => [],
-                            'matched_search'      => $orderMatches,
-                        ];
-                    }
-
-                    if ($needle !== '' && !$orders[$orderId]['matched_search']) {
-                        if (
-                            str_contains(mb_strtolower((string) $row->product_id), $needle)
-                            || str_contains(mb_strtolower((string) $row->product_name), $needle)
-                        ) {
-                            $orders[$orderId]['matched_search'] = true;
-                        }
+                        continue;
                     }
 
                     $orders[$orderId]['total_count']++;
 
-                    $state = $this->evaluatePlateStepState($row->status, $row->updated_at, $config);
+                    $state = $this->evaluatePlateStepState($row->status, $row->updated_at, $config, true);
 
                     if ($state['is_scanned']) {
                         $orders[$orderId]['scanned_count']++;
@@ -527,10 +598,6 @@ class ProcessOrderSummaryService
 
         $result = collect();
         foreach ($orders as $order) {
-            if ($needle !== '' && !$order['matched_search']) {
-                continue;
-            }
-
             $total = $order['total_count'];
             if ($total <= 0) {
                 continue;
@@ -540,27 +607,21 @@ class ProcessOrderSummaryService
             $unscanned = max(0, $total - $scanned);
             $lastTime = $order['last_scan_time'];
 
-            $formattedLastTime = null;
-            if ($lastTime) {
-                try {
-                    $formattedLastTime = Carbon::parse($lastTime)->format('H:i d/m');
-                } catch (\Throwable $e) {
-                    $formattedLastTime = $lastTime;
-                }
-            }
+            $lastTimeTs = $this->parseTimestampFast($lastTime);
+            $formattedLastTime = $lastTimeTs !== null ? date('H:i d/m', $lastTimeTs) : ($lastTime ?: null);
 
-            $deadlineCarbon = $this->parseDateSafe($order['order_deadline'] ?? null);
-            $orderDateCarbon = $this->parseDateSafe($order['order_date'] ?? null)
-                ?? $this->parseDateSafe($order['order_created_at'] ?? null);
-            $updatedCarbon = $this->parseDateSafe($lastTime)
-                ?? $this->parseDateSafe($order['order_updated_at'] ?? null)
-                ?? $this->parseDateSafe($order['order_created_at'] ?? null);
+            $deadlineTs = $this->parseTimestampFast($order['order_deadline'] ?? null);
+            $orderDateTs = $this->parseTimestampFast($order['order_date'] ?? null)
+                ?? $this->parseTimestampFast($order['order_created_at'] ?? null);
+            $updatedTs = $lastTimeTs
+                ?? $this->parseTimestampFast($order['order_updated_at'] ?? null)
+                ?? $this->parseTimestampFast($order['order_created_at'] ?? null)
+                ?? 0;
 
-            $now = now();
             $isStepDone = $unscanned === 0;
             $isPlanDone = $isStepDone || ($order['order_status'] === 'completed');
-            $isOverdue = !$isPlanDone && $deadlineCarbon && $deadlineCarbon->isPast();
-            $isUrgent = !$isPlanDone && $deadlineCarbon && !$isOverdue && $deadlineCarbon->diffInHours($now) <= 24;
+            $isOverdue = !$isPlanDone && $deadlineTs !== null && $deadlineTs < $nowTs;
+            $isUrgent = !$isPlanDone && $deadlineTs !== null && !$isOverdue && ($deadlineTs - $nowTs) <= 86400;
 
             $result->push((object) [
                 'order_id'            => $order['order_id'],
@@ -569,10 +630,10 @@ class ProcessOrderSummaryService
                 'order_status'        => $order['order_status'],
                 'production_priority' => (int) ($order['production_priority'] ?? 0),
                 'order_created_at'    => $order['order_created_at'],
-                'formatted_deadline'  => $deadlineCarbon?->format('H:i d/m'),
-                'deadline_ts'         => $deadlineCarbon?->timestamp,
-                'order_date_ts'       => $orderDateCarbon?->timestamp,
-                'updated_ts'          => $updatedCarbon?->timestamp ?? 0,
+                'formatted_deadline'  => $deadlineTs !== null ? date('H:i d/m', $deadlineTs) : null,
+                'deadline_ts'         => $deadlineTs,
+                'order_date_ts'       => $orderDateTs,
+                'updated_ts'          => $updatedTs,
                 'is_overdue'          => $isOverdue,
                 'is_urgent'           => $isUrgent,
                 'total_count'         => $total,
@@ -639,6 +700,15 @@ class ProcessOrderSummaryService
         })->values();
     }
 
+    protected function parseTimestampFast($value): ?int
+    {
+        if (empty($value) || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+            return null;
+        }
+        $ts = strtotime((string) $value);
+        return $ts !== false ? $ts : null;
+    }
+
     protected function parseDateSafe($value): ?Carbon
     {
         if (empty($value) || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
@@ -654,7 +724,7 @@ class ProcessOrderSummaryService
     /**
      * Evaluate the latest relevant log entry on a single plate for the given step config.
      */
-    protected function evaluatePlateStepState($rawStatus, $fallbackUpdatedAt, array $config): array
+    protected function evaluatePlateStepState($rawStatus, $fallbackUpdatedAt, array $config, bool $fastSummaryMode = false): array
     {
         $statusLogs = is_array($rawStatus) ? $rawStatus : json_decode((string) $rawStatus, true);
         if (!is_array($statusLogs) || empty($statusLogs)) {
@@ -715,14 +785,31 @@ class ProcessOrderSummaryService
         $formattedTime = null;
 
         if ($rawTime) {
-            try {
-                $carbon = Carbon::parse($rawTime);
-                $normalizedTime = $carbon->toDateTimeString();
-                $dateStr = $carbon->toDateString();
-                $formattedTime = $carbon->format('H:i d/m');
-            } catch (\Throwable $e) {
-                $normalizedTime = (string) $rawTime;
-                $formattedTime = $normalizedTime;
+            $rawStr = trim((string) $rawTime);
+            if ($fastSummaryMode) {
+                // Tránh khởi tạo hàng chục nghìn Carbon object trong collectOrderSummaries
+                if (preg_match('/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/', $rawStr, $m)) {
+                    $dateStr = $m[1];
+                    $normalizedTime = $m[1] . ' ' . ($m[2] ?? '00:00:00');
+                } elseif (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/', $rawStr, $m)) {
+                    $dateStr = $m[3] . '-' . $m[2] . '-' . $m[1];
+                    $normalizedTime = $dateStr . ' ' . ($m[4] ?? '00:00:00');
+                } elseif (($ts = strtotime($rawStr)) !== false) {
+                    $dateStr = date('Y-m-d', $ts);
+                    $normalizedTime = date('Y-m-d H:i:s', $ts);
+                } else {
+                    $normalizedTime = $rawStr;
+                }
+            } else {
+                try {
+                    $carbon = Carbon::parse($rawStr);
+                    $normalizedTime = $carbon->toDateTimeString();
+                    $dateStr = $carbon->toDateString();
+                    $formattedTime = $carbon->format('H:i d/m');
+                } catch (\Throwable $e) {
+                    $normalizedTime = $rawStr;
+                    $formattedTime = $normalizedTime;
+                }
             }
         }
 

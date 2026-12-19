@@ -39,23 +39,45 @@ class DispatchPackageController extends Controller
         $perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 50;
         $activeMode = 'delivery';
 
-        // 1. Lịch sử kiện đã nhận hàng
-        $query = PackingPackage::with(['packer', 'items.itemCode'])
+        // 1. Lịch sử kiện đã nhận hàng (khi không tìm kiếm: paginate SQL trước để chỉ load morph cho đúng số kiện trên trang)
+        $query = PackingPackage::with(['packer', 'vehicle'])
             ->whereNotNull('delivered_at')
             ->orderByDesc('delivered_at');
         $this->applyDateFilter($query, $request, 'delivered_at');
 
-        $packages = $query->get();
-        $historyRows = $this->buildHistoryRows($packages);
-        $historyRows = $this->filterHistoryRows($historyRows, $range, $search);
-        $historyRows = $this->paginateHistoryRows($historyRows, $perPage, $request);
+        if ($search === '') {
+            $paginatedPackages = $query->paginate($perPage)->withQueryString();
+            $pagePkgs = $paginatedPackages->getCollection();
+            $pagePkgs->load('items.itemCode');
+            $this->loadMorphCodeRelations(
+                $pagePkgs->flatMap(fn ($pkg) => $pkg->items->map(fn ($it) => $it->itemCode)->filter())
+            );
+            $historyRows = new LengthAwarePaginator(
+                $this->buildHistoryRows($pagePkgs)->values(),
+                $paginatedPackages->total(),
+                $paginatedPackages->perPage(),
+                $paginatedPackages->currentPage(),
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+        } else {
+            $packages = $query->with('items.itemCode')->get();
+            $this->loadMorphCodeRelations(
+                $packages->flatMap(fn ($pkg) => $pkg->items->map(fn ($it) => $it->itemCode)->filter())
+            );
+            $historyRows = $this->buildHistoryRows($packages);
+            $historyRows = $this->filterHistoryRows($historyRows, $range, $search);
+            $historyRows = $this->paginateHistoryRows($historyRows, $perPage, $request);
+        }
 
-        // 2. Kiện CHỜ NHẬN HÀNG (Đã đóng gói hoàn tất, chưa nhận hàng)
-        $pendingDeliveryPackages = PackingPackage::with(['packer', 'items.itemCode'])
+        // 2. Kiện CHỜ NHẬN HÀNG (Đã đóng gói hoàn tất, chưa nhận hàng) - batch load morph 1 lần thay vì N+1
+        $pendingDeliveryPackages = PackingPackage::with(['packer', 'vehicle', 'items.itemCode'])
             ->where('status', 'completed')
             ->whereNull('delivered_at')
             ->orderByDesc('updated_at')
             ->get();
+        $this->loadMorphCodeRelations(
+            $pendingDeliveryPackages->flatMap(fn ($pkg) => $pkg->items->map(fn ($it) => $it->itemCode)->filter())
+        );
         $pendingDeliveryRows = $this->buildDeliveryPendingRows($pendingDeliveryPackages);
 
         // 3. Thống kê hôm nay
@@ -683,14 +705,25 @@ class DispatchPackageController extends Controller
             return;
         }
 
-        $codes->loadMorph('acrylicOrderItem', [
-            AcrylicOrderItemCode::class => ['acrylicOrderItem.orderSupply.order'],
-        ]);
-        $codes->loadMorph('glassOrderItem', [
-            GlassOrderItemCode::class => ['glassOrderItem.orderSupply.order'],
-        ]);
-        $codes->loadMorph('minLateOrderItem', [
-            MinLateOrderItemCode::class => ['minLateOrderItem.orderSupply.order'],
-        ]);
+        $acrylic = new \Illuminate\Database\Eloquent\Collection(
+            $codes->filter(fn ($code) => $code instanceof AcrylicOrderItemCode)->all()
+        );
+        if ($acrylic->isNotEmpty()) {
+            $acrylic->loadMissing('acrylicOrderItem.orderSupply.order');
+        }
+
+        $glass = new \Illuminate\Database\Eloquent\Collection(
+            $codes->filter(fn ($code) => $code instanceof GlassOrderItemCode)->all()
+        );
+        if ($glass->isNotEmpty()) {
+            $glass->loadMissing('glassOrderItem.orderSupply.order');
+        }
+
+        $minLate = new \Illuminate\Database\Eloquent\Collection(
+            $codes->filter(fn ($code) => $code instanceof MinLateOrderItemCode)->all()
+        );
+        if ($minLate->isNotEmpty()) {
+            $minLate->loadMissing('minLateOrderItem.orderSupply.order');
+        }
     }
 }
