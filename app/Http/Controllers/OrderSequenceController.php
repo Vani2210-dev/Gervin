@@ -73,8 +73,37 @@ class OrderSequenceController extends Controller
             });
         }
 
+        $isSingleDayMode = false;
+        $targetDate = null;
+        if (!empty($date)) {
+            $isSingleDayMode = true;
+            $targetDate = $date;
+        } elseif (!empty($startDate) && !empty($endDate) && $startDate === $endDate) {
+            $isSingleDayMode = true;
+            $targetDate = $startDate;
+        }
+
         // Lọc ngày theo ngày chốt đơn (order_date) hoặc created_at nếu order_date rỗng
-        if (!empty($startDate) && !empty($endDate)) {
+        if ($isSingleDayMode && $targetDate) {
+            // Chế độ theo ngày: lấy đơn trong ngày đang xem + toàn bộ đơn các ngày trước chưa hoàn thành (đơn đã xong các ngày trước thì bỏ qua)
+            $query->where(function ($dq) use ($targetDate) {
+                $dq->whereBetween('order_date', [$targetDate . ' 00:00:00', $targetDate . ' 23:59:59'])
+                   ->orWhere(function ($sub) use ($targetDate) {
+                       $sub->whereNull('order_date')
+                           ->whereBetween('created_at', [$targetDate . ' 00:00:00', $targetDate . ' 23:59:59']);
+                   })
+                   ->orWhere(function ($prev) use ($targetDate) {
+                       $prev->whereNotIn('status', ['draft', 'cancelled', 'completed'])
+                            ->where(function ($pd) use ($targetDate) {
+                                $pd->where('order_date', '<', $targetDate . ' 00:00:00')
+                                   ->orWhere(function ($sub2) use ($targetDate) {
+                                       $sub2->whereNull('order_date')
+                                            ->where('created_at', '<', $targetDate . ' 00:00:00');
+                                   });
+                            });
+                   });
+            });
+        } elseif (!empty($startDate) && !empty($endDate)) {
             $query->where(function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('order_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
                   ->orWhere(function ($sub) use ($startDate, $endDate) {
@@ -96,14 +125,6 @@ class OrderSequenceController extends Controller
                   ->orWhere(function ($sub) use ($endDate) {
                       $sub->whereNull('order_date')
                           ->where('created_at', '<=', $endDate . ' 23:59:59');
-                  });
-            });
-        } elseif (!empty($date)) {
-            $query->where(function ($q) use ($date) {
-                $q->whereDate('order_date', $date)
-                  ->orWhere(function ($sub) use ($date) {
-                      $sub->whereNull('order_date')
-                          ->whereDate('created_at', $date);
                   });
             });
         }
@@ -199,8 +220,10 @@ class OrderSequenceController extends Controller
         // Xử lý log trạng thái theo lô trên DB::table thay vì hydrate hàng trăm nghìn Model
         $today = now()->format('Y-m-d');
         $yesterday = now()->subDay()->format('Y-m-d');
-        $day2Date = !empty($date) ? $date : $today;
-        $day1Date = !empty($date) ? date('Y-m-d', strtotime($date . ' -1 day')) : $yesterday;
+        $day2Date = ($isSingleDayMode && !empty($targetDate)) ? $targetDate : (!empty($date) ? $date : $today);
+        $day1Date = ($isSingleDayMode && !empty($targetDate))
+            ? date('Y-m-d', strtotime($targetDate . ' -1 day'))
+            : (!empty($date) ? date('Y-m-d', strtotime($date . ' -1 day')) : $yesterday);
 
         // Thống kê ngày hoàn thành theo supply_id: ['completed_dates' => [Y-m-d => count], 'completed_total' => int, 'in_prod' => int]
         $supplyCodeProgress = ['acrylic' => [], 'min_late' => [], 'glass' => []];
@@ -311,9 +334,12 @@ class OrderSequenceController extends Controller
                 $dateStr = $today;
             }
 
-            if (!isset($groupedData[$dateStr])) {
-                $groupedData[$dateStr] = [
-                    'date' => $dateStr,
+            $isCarriedOverFromPrevDay = $isSingleDayMode && !empty($targetDate) && ($dateStr < $targetDate);
+            $displayDateStr = $isCarriedOverFromPrevDay ? $targetDate : $dateStr;
+
+            if (!isset($groupedData[$displayDateStr])) {
+                $groupedData[$displayDateStr] = [
+                    'date' => $displayDateStr,
                     'supplies' => collect()
                 ];
             }
@@ -357,15 +383,28 @@ class OrderSequenceController extends Controller
                 $day2Count = 0;
                 if (!empty($prog['completed_dates'])) {
                     foreach ($prog['completed_dates'] as $cDate => $cnt) {
-                        if ($cDate === $day2Date || $cDate === $dateStr) {
-                            $day2Count += $cnt;
-                        } elseif ($cDate === $day1Date || $cDate === $orderDateDayBefore) {
-                            $day1Count += $cnt;
+                        if ($isSingleDayMode) {
+                            if ($cDate === $day2Date) {
+                                $day2Count += $cnt;
+                            } elseif ($cDate === $day1Date) {
+                                $day1Count += $cnt;
+                            }
+                        } else {
+                            if ($cDate === $day2Date || $cDate === $dateStr) {
+                                $day2Count += $cnt;
+                            } elseif ($cDate === $day1Date || $cDate === $orderDateDayBefore) {
+                                $day1Count += $cnt;
+                            }
                         }
                     }
                 }
 
                 $remainingCount = max(0, $totalCount - $completedTotalCount);
+
+                // Đơn từ các ngày trước đã xong (hoặc 0 tấm) thì không dồn vào ngày đang xem
+                if ($isCarriedOverFromPrevDay && $remainingCount <= 0) {
+                    continue;
+                }
 
                 $orderTotalPlates += $totalCount;
                 $orderTotalRemaining += $remainingCount;
@@ -410,7 +449,7 @@ class OrderSequenceController extends Controller
                     }
                 }
 
-                $groupedData[$dateStr]['supplies']->push($row);
+                $groupedData[$displayDateStr]['supplies']->push($row);
             }
         }
 
@@ -438,7 +477,7 @@ class OrderSequenceController extends Controller
         if (
             !$request->hasAny(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date', 'search'])
         ) {
-            $request->merge(['date_preset' => 'this_month']);
+            $request->merge(['date_preset' => 'today']);
         }
 
         $dateFilter = $this->getDateFilterParams($request);
@@ -466,7 +505,7 @@ class OrderSequenceController extends Controller
         if (
             !$request->hasAny(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date', 'search'])
         ) {
-            $request->merge(['date_preset' => 'this_month']);
+            $request->merge(['date_preset' => 'today']);
         }
 
         $dateFilter = $this->getDateFilterParams($request);

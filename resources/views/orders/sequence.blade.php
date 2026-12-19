@@ -161,12 +161,12 @@
             </form>
 
             {{-- Bộ lọc ngày tháng chung --}}
-            <x-date-filter :action="route('orders.sequence')" :preset="$datePreset ?? 'this_month'" :startDate="$startDate ?? null" :endDate="$endDate ?? null" />
+            <x-date-filter :action="route('orders.sequence')" :preset="$datePreset ?? 'today'" :startDate="$startDate ?? null" :endDate="$endDate ?? null" />
         </div>
 
         {{-- Bên phải: Nút xuất Excel & Xóa lọc --}}
         <div class="flex items-center gap-2">
-            @if(!empty($date) || !empty($search) || ($datePreset ?? '') !== 'this_month')
+            @if(!empty($date) || !empty($search) || ($datePreset ?? '') !== 'today')
             <a href="{{ route('orders.sequence') }}" class="btn bg-danger-50 hover:bg-danger-100 text-danger-600 text-xs px-3 py-2 rounded-xl flex items-center gap-2 font-semibold transition" title="Xóa toàn bộ bộ lọc">
                 <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
                 Xóa lọc
