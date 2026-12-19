@@ -416,6 +416,10 @@ class Order extends Model
 
     public function getTotalAreaAttribute()
     {
+        if ($this->relation_type === 'rework') {
+            return 0.0;
+        }
+
         if (isset($this->attributes['total_area'])) {
             return (float) $this->attributes['total_area'];
         }

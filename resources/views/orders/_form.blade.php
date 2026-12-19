@@ -1389,11 +1389,13 @@ function _doUpdateOrderSummary() {
                 if (qInput && !qInput.disabled) {
                     const qty = parseFloat(qInput.value) || 0;
                     totalItems++;
-                    totalSheets += qty;
-                    const h = parseFloat(heightInput ? heightInput.value : 0) || 0;
-                    const w = parseFloat(widthInput ? widthInput.value : 0) || 0;
-                    if (h > 0 && w > 0) {
-                        totalArea += (h * w * qty) / 1000000;
+                    if (!window.isReworkOrder) {
+                        totalSheets += qty;
+                        const h = parseFloat(heightInput ? heightInput.value : 0) || 0;
+                        const w = parseFloat(widthInput ? widthInput.value : 0) || 0;
+                        if (h > 0 && w > 0) {
+                            totalArea += (h * w * qty) / 1000000;
+                        }
                     }
                     if (window.isReworkOrder) {
                         if (qty > 0) reworkPlates += qty;
@@ -1434,9 +1436,11 @@ function _doUpdateOrderSummary() {
                     if (isLabor) return;
 
                     totalItems++;
-                    totalSheets += quantity;
-                    if (height > 0 && width > 0) {
-                        totalArea += (height * width * quantity) / 1000000;
+                    if (!window.isReworkOrder) {
+                        totalSheets += quantity;
+                        if (height > 0 && width > 0) {
+                            totalArea += (height * width * quantity) / 1000000;
+                        }
                     }
                 }
             });
