@@ -17,6 +17,16 @@
 </div>
 @endif
 
+@if(session('error'))
+<div class="mb-4 p-4 rounded-xl border border-danger-200 bg-danger-50 text-danger-700 flex items-center justify-between shadow-2xs">
+    <div class="flex items-center gap-2">
+        <iconify-icon icon="lucide:alert-circle" class="text-xl text-danger-600"></iconify-icon>
+        <span class="font-medium text-sm">{{ session('error') }}</span>
+    </div>
+    <button type="button" onclick="this.parentElement.remove()" class="text-neutral-400 hover:text-neutral-600 text-lg">&times;</button>
+</div>
+@endif
+
 @if(isset($errors) && $errors->any())
 <div class="mb-4 p-4 rounded-xl border border-danger-200 bg-danger-50 text-danger-700">
     <div class="font-bold text-sm mb-1">Vui lòng kiểm tra lại thông tin:</div>
@@ -28,6 +38,33 @@
 </div>
 @endif
 
+{{-- Tabs chuyển đổi giữa Sổ Chi phí và Quản lý Xe & Đổ Dầu --}}
+<div class="mb-5 flex items-center justify-between flex-wrap gap-3 border-b border-neutral-200 pb-3">
+    <div class="flex items-center gap-2 flex-wrap">
+        <a href="{{ route('vehicles.index', ['tab' => 'expenses']) }}"
+            class="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition border"
+            style="{{ ($activeTab ?? 'expenses') === 'expenses' ? 'background-color: #2563eb; color: #ffffff; border-color: #2563eb;' : 'background-color: #ffffff; color: #475569; border-color: #e2e8f0;' }}">
+            <iconify-icon icon="solar:wallet-money-bold-duotone" class="text-base"></iconify-icon>
+            <span>Chi phí (Tiền xe / Xăng / Gửi xe)</span>
+        </a>
+        <a href="{{ route('vehicles.index', ['tab' => 'vehicles']) }}"
+            class="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition border"
+            style="{{ ($activeTab ?? 'expenses') === 'vehicles' ? 'background-color: #2563eb; color: #ffffff; border-color: #2563eb;' : 'background-color: #ffffff; color: #475569; border-color: #e2e8f0;' }}">
+            <iconify-icon icon="solar:bus-bold-duotone" class="text-base"></iconify-icon>
+            <span>Quản lý Xe &amp; Đổ Dầu ({{ $totalVehicles }})</span>
+        </a>
+    </div>
+    @if(($activeTab ?? 'expenses') === 'expenses')
+        <span class="text-xs font-medium text-neutral-500 flex items-center gap-1.5">
+            <iconify-icon icon="lucide:shield-check" class="text-emerald-600 text-sm"></iconify-icon>
+            Sổ chi phí nội bộ riêng — không ảnh hưởng công nợ khách hàng
+        </span>
+    @endif
+</div>
+
+@if(($activeTab ?? 'expenses') === 'expenses')
+    @include('vehicles.partials.expenses_tab')
+@else
 {{-- 4 Thẻ KPI thống kê đầu trang --}}
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <div class="bg-white border border-neutral-200 rounded-2xl p-5 shadow-2xs flex items-center gap-4">
@@ -84,6 +121,7 @@
     {{-- Tầng 1: Tìm kiếm, Trạng thái & Thao tác --}}
     <div class="flex items-center justify-between flex-wrap gap-3">
         <form method="GET" action="{{ route('vehicles.index') }}" class="flex flex-wrap items-center gap-2.5">
+            <input type="hidden" name="tab" value="vehicles">
             <div class="relative w-56 md:w-64">
                 <iconify-icon icon="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-sm"></iconify-icon>
                 <input type="text" name="keyword" value="{{ request('keyword') }}" placeholder="Tìm biển số, tên xe, lái xe..."
@@ -111,7 +149,7 @@
             </button>
 
             @if(request()->anyFilled(['keyword', 'status', 'fuel_type', 'date_preset', 'start_date', 'end_date']))
-            <a href="{{ route('vehicles.index') }}" class="px-2.5 py-1.5 text-neutral-500 hover:text-neutral-700 text-xs font-medium inline-flex items-center gap-1">
+            <a href="{{ route('vehicles.index', ['tab' => 'vehicles']) }}" class="px-2.5 py-1.5 text-neutral-500 hover:text-neutral-700 text-xs font-medium inline-flex items-center gap-1">
                 <iconify-icon icon="lucide:rotate-ccw"></iconify-icon>
                 Đặt lại
             </a>
@@ -305,6 +343,7 @@
     </div>
     @endforeach
 </div>
+@endif
 @endif
 
 {{-- ==================== MODAL THÊM XE MỚI ==================== --}}

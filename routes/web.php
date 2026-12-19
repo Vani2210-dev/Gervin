@@ -588,6 +588,13 @@ Route::middleware(['auth'])->prefix('reports')->name('reports.')->group(function
 // Quản lý Xe & Nhật ký đổ dầu
 use App\Http\Controllers\VehicleController;
 Route::middleware(['auth'])->group(function () {
+    Route::post('vehicles/expenses/batch', [VehicleController::class, 'storeExpensesBatch'])->name('vehicles.expenses.batch');
+    Route::post('vehicles/expenses/import', [VehicleController::class, 'importExpenses'])->name('vehicles.expenses.import');
+    Route::get('vehicles/expenses/export', [VehicleController::class, 'exportExpenses'])->name('vehicles.expenses.export');
+    Route::get('vehicles/expenses/template', [VehicleController::class, 'downloadExpenseTemplate'])->name('vehicles.expenses.template');
+    Route::post('vehicles/expenses/ocr-image', [VehicleController::class, 'ocrExpensesImage'])->name('vehicles.expenses.ocr');
+    Route::put('vehicles/expenses/{expense}', [VehicleController::class, 'updateExpense'])->name('vehicles.expenses.update');
+    Route::delete('vehicles/expenses/{expense}', [VehicleController::class, 'destroyExpense'])->name('vehicles.expenses.destroy');
     Route::resource('vehicles', VehicleController::class)->names('vehicles');
     Route::post('vehicles/{vehicle}/fuel-logs', [VehicleController::class, 'storeFuelLog'])->name('vehicles.fuel-logs.store');
     Route::put('vehicles/{vehicle}/fuel-logs/{fuelLog}', [VehicleController::class, 'updateFuelLog'])->name('vehicles.fuel-logs.update');

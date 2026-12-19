@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vehicle;
+use App\Models\VehicleExpense;
 use App\Models\VehicleFuelLog;
+use App\Services\VehicleExpenseService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class VehicleController extends Controller
 {
@@ -20,8 +23,14 @@ class VehicleController extends Controller
      */
     public function index(Request $request)
     {
+        $activeTab = $request->input('tab', 'expenses');
+        if (!in_array($activeTab, ['expenses', 'vehicles'], true)) {
+            $activeTab = 'expenses';
+        }
+
         $dateFilter = $this->getDateFilterParams($request);
         $hasDateFilter = !empty($dateFilter['start_date']) || !empty($dateFilter['end_date']);
+        $dateLabel = $dateFilter['label'];
 
         $query = Vehicle::query()->with(['fuelLogs' => function ($q) use ($dateFilter, $hasDateFilter) {
             if ($hasDateFilter) {
@@ -80,13 +89,41 @@ class VehicleController extends Controller
         $totalAllCost = $vehicles->sum('total_fuel_cost');
         $totalAllLiters = $vehicles->sum('total_liters');
 
+        // Dữ liệu Tab Chi phí (Tách biệt hoàn toàn công nợ khách hàng)
+        $expenseService = app(VehicleExpenseService::class);
+        $expenseService->ensureTableExists();
+
+        $expQuery = $this->buildExpenseQuery($request, $dateFilter);
+        $expenseTotalAmount = (float) (clone $expQuery)->sum('amount');
+        $expenseCount = (int) (clone $expQuery)->count();
+        $expenseShippingAmount = (float) (clone $expQuery)->where('category', 'Trả tiền xe / Ship')->sum('amount');
+        $expenseOtherAmount = max(0, $expenseTotalAmount - $expenseShippingAmount);
+
+        $expPerPage = max(10, min(200, (int) $request->input('per_page', 50)));
+        $expenses = $expQuery
+            ->orderBy('expense_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate($expPerPage)
+            ->withQueryString();
+
+        $expenseCategories = VehicleExpense::CATEGORIES;
+
         return view('vehicles.index', compact(
+            'activeTab',
+            'dateLabel',
             'vehicles',
             'totalVehicles',
             'activeVehicles',
             'needOilChangeCount',
             'totalAllCost',
-            'totalAllLiters'
+            'totalAllLiters',
+            'expenses',
+            'expPerPage',
+            'expenseTotalAmount',
+            'expenseCount',
+            'expenseShippingAmount',
+            'expenseOtherAmount',
+            'expenseCategories'
         ));
     }
 
@@ -224,7 +261,7 @@ class VehicleController extends Controller
         $plate = $vehicle->plate_number;
         $vehicle->delete();
 
-        return redirect()->route('vehicles.index')->with('success', "Đã xóa phương tiện [{$plate}] thành công!");
+        return redirect()->route('vehicles.index', ['tab' => 'vehicles'])->with('success', "Đã xóa phương tiện [{$plate}] thành công!");
     }
 
     /**
@@ -311,5 +348,191 @@ class VehicleController extends Controller
         $vehicle->recalculateLogs();
 
         return redirect()->back()->with('success', "Đã xóa bản ghi nhật ký thành công!");
+    }
+
+    // ==================== SỔ CHI PHÍ (TIỀN XE, XĂNG, GỬI HÀNG, CHI KHÁC) ====================
+
+    private function buildExpenseQuery(Request $request, array $dateFilter)
+    {
+        $query = VehicleExpense::query();
+
+        if (!empty($dateFilter['start_date'])) {
+            $query->whereDate('expense_date', '>=', $dateFilter['start_date']);
+        }
+        if (!empty($dateFilter['end_date'])) {
+            $query->whereDate('expense_date', '<=', $dateFilter['end_date']);
+        }
+
+        if ($request->filled('exp_category')) {
+            $query->where('category', $request->exp_category);
+        }
+
+        if ($request->filled('exp_search')) {
+            $kw = trim((string) $request->exp_search);
+            $query->where(function ($q) use ($kw) {
+                $q->where('customer_code', 'like', "%{$kw}%")
+                  ->orWhere('customer_name', 'like', "%{$kw}%")
+                  ->orWhere('address', 'like', "%{$kw}%")
+                  ->orWhere('content', 'like', "%{$kw}%")
+                  ->orWhere('order_code', 'like', "%{$kw}%")
+                  ->orWhere('carrier_name', 'like', "%{$kw}%")
+                  ->orWhere('notes', 'like', "%{$kw}%");
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * Lưu nhanh 1 dòng hoặc nhiều dòng chi phí (JSON hoặc Form POST).
+     */
+    public function storeExpensesBatch(Request $request, VehicleExpenseService $expenseService)
+    {
+        $rows = $request->input('rows');
+        if (!is_array($rows) || empty($rows)) {
+            $rows = [[
+                'expense_date'  => $request->input('expense_date'),
+                'category'      => $request->input('category'),
+                'customer_code' => $request->input('customer_code'),
+                'customer_name' => $request->input('customer_name'),
+                'address'       => $request->input('address'),
+                'content'       => $request->input('content'),
+                'order_code'    => $request->input('order_code'),
+                'amount'        => $request->input('amount'),
+                'carrier_name'  => $request->input('carrier_name'),
+                'package_count' => $request->input('package_count'),
+                'notes'         => $request->input('notes'),
+            ]];
+        }
+
+        $count = $expenseService->saveBatch($rows, auth()->id());
+
+        if ($request->expectsJson() || $request->isJson()) {
+            if ($count <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Chưa có dòng chi phí hợp lệ (vui lòng nhập Nội dung hoặc Số tiền).',
+                ], 422);
+            }
+            return response()->json([
+                'success' => true,
+                'count'   => $count,
+                'message' => "Đã lưu thành công {$count} khoản chi phí!",
+            ]);
+        }
+
+        if ($count <= 0) {
+            return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+                ->with('error', 'Vui lòng nhập Nội dung hoặc Số tiền hợp lệ.');
+        }
+
+        return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+            ->with('success', "Đã thêm thành công {$count} khoản chi phí!");
+    }
+
+    public function updateExpense(Request $request, VehicleExpense $expense, VehicleExpenseService $expenseService)
+    {
+        $request->validate([
+            'expense_date'  => 'required|date',
+            'content'       => 'required|string|max:500',
+            'amount'        => 'required',
+        ]);
+
+        $amount = VehicleExpense::parseAmountInput($request->input('amount'));
+        $pkgRaw = trim((string) $request->input('package_count', ''));
+
+        $expense->update([
+            'expense_date'  => $expenseService->parseDateFlexible($request->input('expense_date'), now()->toDateString()),
+            'category'      => $expenseService->resolveCategory($request->input('content'), $request->input('category')),
+            'customer_code' => $request->filled('customer_code') ? trim((string) $request->customer_code) : null,
+            'customer_name' => $request->filled('customer_name') ? trim((string) $request->customer_name) : null,
+            'address'       => $request->filled('address') ? trim((string) $request->address) : null,
+            'content'       => trim((string) $request->content),
+            'order_code'    => $request->filled('order_code') ? trim((string) $request->order_code) : null,
+            'amount'        => $amount,
+            'carrier_name'  => $request->filled('carrier_name') ? trim((string) $request->carrier_name) : null,
+            'package_count' => ($pkgRaw !== '' && is_numeric($pkgRaw)) ? (int) $pkgRaw : null,
+            'notes'         => $request->filled('notes') ? trim((string) $request->notes) : null,
+        ]);
+
+        return redirect()->route('vehicles.index', array_merge(['tab' => 'expenses'], $request->only(['exp_search', 'exp_category', 'date_preset', 'start_date', 'end_date', 'date_val'])))
+            ->with('success', 'Đã cập nhật khoản chi phí thành công!');
+    }
+
+    public function destroyExpense(Request $request, VehicleExpense $expense)
+    {
+        $expense->delete();
+
+        return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+            ->with('success', 'Đã xóa khoản chi phí thành công!');
+    }
+
+    public function downloadExpenseTemplate(VehicleExpenseService $expenseService)
+    {
+        $spreadsheet = $expenseService->buildTemplateSpreadsheet();
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, 'Mau_Import_So_Chi_Phi_Tien_Xe.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function importExpenses(Request $request, VehicleExpenseService $expenseService)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ]);
+
+        try {
+            $res = $expenseService->importExcel($request->file('file'), auth()->id());
+            $msgType = ($res['inserted'] ?? 0) > 0 ? 'success' : 'error';
+            return redirect()->route('vehicles.index', ['tab' => 'expenses'])->with($msgType, $res['message']);
+        } catch (\Throwable $e) {
+            return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+                ->with('error', 'Không thể đọc file Excel: ' . $e->getMessage());
+        }
+    }
+
+    public function exportExpenses(Request $request, VehicleExpenseService $expenseService)
+    {
+        $expenseService->ensureTableExists();
+        $dateFilter = $this->getDateFilterParams($request);
+        $expenses = $this->buildExpenseQuery($request, $dateFilter)
+            ->orderBy('expense_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $spreadsheet = $expenseService->buildExportSpreadsheet($expenses, $dateFilter['label'] ?? 'Tất cả');
+        $filename = 'So_Chi_Phi_' . date('Ymd_His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function ocrExpensesImage(Request $request, VehicleExpenseService $expenseService)
+    {
+        $request->validate([
+            'image' => 'required|image|max:15360',
+        ]);
+
+        try {
+            $rows = $expenseService->extractFromImage($request->file('image'));
+            return response()->json([
+                'success' => true,
+                'rows'    => $rows,
+                'message' => 'Đã đọc được ' . count($rows) . ' dòng từ ảnh. Vui lòng kiểm tra lại trước khi bấm Lưu.',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }
