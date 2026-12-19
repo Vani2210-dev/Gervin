@@ -183,7 +183,7 @@
                     </div>
 
                     @php
-                        $canCompleteOrders = auth()->user() && (auth()->user()->hasRole('Admin') || auth()->user()->canApproveTechnicalOrder() || auth()->user()->can('edit order'));
+                        $canCompleteOrders = auth()->user() && auth()->user()->hasRole('Admin');
                     @endphp
                     <div class="flex items-center gap-2">
                         {{-- Nút cài đặt cảnh báo deadline --}}

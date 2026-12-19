@@ -916,7 +916,7 @@
                     class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold border border-neutral-200 text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm text-sm bg-white cursor-pointer">
                     <iconify-icon icon="lucide:arrow-left" class="text-base"></iconify-icon> Quay lại danh sách
                 </a>
-                @if(auth()->user() && (auth()->user()->hasRole('Admin') || auth()->user()->canApproveTechnicalOrder() || auth()->user()->can('edit order')) && !in_array($acrylicOrder->status, ['draft', 'cancelled', 'completed']))
+                @if(auth()->user() && auth()->user()->hasRole('Admin') && !in_array($acrylicOrder->status, ['draft', 'cancelled', 'completed']))
                     <form method="POST" action="{{ route('orders.force-complete', $acrylicOrder) }}"
                         onsubmit="return confirm('Xác nhận hoàn thành trọn vẹn đơn {{ $acrylicOrder->order_code ?: ('#' . $acrylicOrder->id) }}?\nHệ thống sẽ tự động duyệt, điền đủ 5 công đoạn, đóng gói full tấm vào kiện, xác nhận xuất xưởng & giao hàng và chuyển sang Hoàn thành.')"
                         class="w-full m-0">

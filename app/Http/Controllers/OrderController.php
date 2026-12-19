@@ -62,8 +62,8 @@ class OrderController extends Controller
         $this->middleware('permission:view order|add order|edit order', ['only' => ['preview', 'previewLive']]);
         $this->middleware(function ($request, $next) {
             $user = auth()->user();
-            if (!$user || (!$user->hasRole('Admin') && !$user->canApproveTechnicalOrder() && !$user->can('edit order'))) {
-                abort(403, 'Bạn không có quyền hoàn thành trọn vẹn đơn hàng.');
+            if (!$user || !$user->hasRole('Admin')) {
+                abort(403, 'Chỉ tài khoản Admin mới có quyền hoàn thành trọn vẹn đơn hàng.');
             }
             return $next($request);
         }, ['only' => ['forceComplete', 'bulkCompletePreview', 'bulkComplete']]);
