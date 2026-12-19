@@ -288,10 +288,15 @@ class Order extends Model
                     }
                 }
             }
-            if ($sheets <= 0) {
-                $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity')
-                        + (float) $this->minLateItems()->sum('min_late_order_items.quantity')
-                        + (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
+            if ($sheets <= 0 && $this->supplies->isNotEmpty()) {
+                $needsItemFallback = $this->supplies->contains(function ($s) {
+                    return !$s->relationLoaded('items') && !$s->relationLoaded('minLateItems') && !$s->relationLoaded('glassItems');
+                });
+                if ($needsItemFallback) {
+                    $sheets = (float) $this->items()->where('acrylic_order_items.product_name', '!=', 'Công giả dày')->sum('acrylic_order_items.quantity')
+                            + (float) $this->minLateItems()->sum('min_late_order_items.quantity')
+                            + (float) $this->glassItems()->sum('glass_order_items.wing_quantity');
+                }
                 if ($sheets <= 0 && $this->type !== 'acrylic') {
                     $sheets = (float) $this->supplies->sum('quantity');
                 }

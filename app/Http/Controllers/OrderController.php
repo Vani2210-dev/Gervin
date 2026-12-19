@@ -101,29 +101,85 @@ class OrderController extends Controller
         $dateMode = $request->input('date_mode', $dateFilterData['preset']);
         $dateVal = $request->input('date_val', '');
 
-        // Compute totals before pagination (Đơn nhập kho không cần tính tiền nong)
-        $totalsQuery = clone $query;
-        $totalOrdersCount = $totalsQuery->count();
-        $totalAmountSum = $isViewingNhapKho ? 0 : (float) $totalsQuery->sum('total_amount');
-        
-        $matchingOrders = (clone $totalsQuery)->get();
-        $matchingOrderIds = $matchingOrders->pluck('id');
-        $totalPaidSum = $isViewingNhapKho ? 0 : DB::table('customer_payments')
-            ->whereIn('order_id', $matchingOrderIds)
-            ->sum('amount');
-        $totalDebtSum = max(0, $totalAmountSum - $totalPaidSum);
+        // Compute totals directly via lightweight SQL (avoids hydrating 1000+ Orders & triggering N+1 paymentDetails queries)
+        $baseTotalsQuery = Order::query();
+        $this->applyOrderIndexFilters($baseTotalsQuery, $request, $isViewingNhapKho, $user);
+        $this->applyDateFilter($baseTotalsQuery, $request, 'order_date');
 
-        $totalSheetsSum = (float) $matchingOrders->sum(function ($order) {
-            return (float) $order->total_sheets;
-        });
+        $totalOrdersCount = (int) (clone $baseTotalsQuery)->count();
+        $totalAmountSum = $isViewingNhapKho ? 0.0 : (float) (clone $baseTotalsQuery)->sum('total_amount');
 
-        $totalMetersSum = (float) $matchingOrders->sum(function ($order) {
-            return (float) $order->total_meters;
-        });
+        $nonReworkOrderIds = (clone $baseTotalsQuery)
+            ->where(function ($q) {
+                $q->whereNull('relation_type')->orWhere('relation_type', '!=', 'rework');
+            })
+            ->pluck('id')
+            ->all();
 
-        $totalAreaSum = (float) $matchingOrders->sum(function ($order) {
-            return (float) $order->total_area;
-        });
+        $totalSheetsSum = 0.0;
+        $totalAreaSum = 0.0;
+        $totalMetersSum = 0.0;
+        $totalPaidSum = 0.0;
+        $totalDebtSum = $totalAmountSum;
+
+        if (!empty($nonReworkOrderIds)) {
+            foreach (array_chunk($nonReworkOrderIds, 1000) as $idChunk) {
+                $acAgg = DB::table('acrylic_order_items as i')
+                    ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                    ->whereIn('s.order_id', $idChunk)
+                    ->where(function ($q) {
+                        $q->whereNull('i.product_name')->orWhere('i.product_name', '!=', 'Công giả dày');
+                    })
+                    ->selectRaw("
+                        COALESCE(SUM(i.quantity), 0) as sheets,
+                        COALESCE(SUM(
+                            CASE
+                                WHEN COALESCE(i.wing_area, 0) > 0 THEN i.wing_area
+                                WHEN COALESCE(i.molding_length, 0) <= 0 AND COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 55
+                                    THEN (i.height * i.width * GREATEST(1, COALESCE(i.quantity, 1))) / 1000000
+                                ELSE 0
+                            END
+                        ), 0) as area
+                    ")
+                    ->first();
+                $totalSheetsSum += (float) ($acAgg->sheets ?? 0);
+                $totalAreaSum += (float) ($acAgg->area ?? 0);
+
+                $glAgg = DB::table('glass_order_items as i')
+                    ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                    ->whereIn('s.order_id', $idChunk)
+                    ->selectRaw("
+                        COALESCE(SUM(i.wing_quantity), 0) as sheets,
+                        COALESCE(SUM(
+                            CASE
+                                WHEN COALESCE(i.area_m2, 0) > 0 THEN i.area_m2
+                                WHEN COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 0
+                                    THEN (i.height * i.width * GREATEST(1, COALESCE(i.wing_quantity, 1))) / 1000000
+                                ELSE 0
+                            END
+                        ), 0) as area
+                    ")
+                    ->first();
+                $totalSheetsSum += (float) ($glAgg->sheets ?? 0);
+                $totalAreaSum += (float) ($glAgg->area ?? 0);
+
+                $mlRows = DB::table('min_late_order_items as i')
+                    ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                    ->whereIn('s.order_id', $idChunk)
+                    ->get(['i.quantity', 'i.size']);
+                foreach ($mlRows as $mlr) {
+                    $qty = (float) ($mlr->quantity ?? 0);
+                    $totalSheetsSum += $qty;
+                    $size = is_string($mlr->size ?? null) ? (json_decode($mlr->size, true) ?? []) : [];
+                    $h = (float) ($size['height'] ?? $size['dai'] ?? 0);
+                    $w = (float) ($size['width'] ?? $size['rong'] ?? 0);
+                    if ($h > 0 && $w > 0) {
+                        $totalAreaSum += ($h * $w * max(1, $qty)) / 1000000;
+                    }
+                }
+            }
+            $totalAreaSum = round($totalAreaSum, 2);
+        }
 
         $deadlineThreshold = (int) \Illuminate\Support\Facades\Cache::get('deadline_warning_days', 0);
         
@@ -159,11 +215,11 @@ class OrderController extends Controller
 
         if ($user && !$user->canViewAllMarketGroups()) {
             $userMarketGroupIds = $user->effectiveOrderMarketGroupIds();
-            $customers = \App\Models\Customer::whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get();
-            $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get();
+            $customers = \App\Models\Customer::whereInMarketGroups($userMarketGroupIds)->orderBy('name')->get(['id', 'name', 'customer_code']);
+            $marketGroups = \App\Models\MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get(['id', 'name', 'code']);
         } else {
-            $customers = \App\Models\Customer::orderBy('name')->get();
-            $marketGroups = \App\Models\MarketGroup::orderBy('name')->get();
+            $customers = \App\Models\Customer::orderBy('name')->get(['id', 'name', 'customer_code']);
+            $marketGroups = \App\Models\MarketGroup::orderBy('name')->get(['id', 'name', 'code']);
         }
 
         $draftOrdersCount = Order::where('status', 'draft')
