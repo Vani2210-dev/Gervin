@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Services\AcrylicOrderService;
 use App\Services\MinLateOrderService;
 use App\Services\GlassOrderService;
+use App\Services\OrderCompletionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -59,6 +60,13 @@ class OrderController extends Controller
             abort(403, 'Bạn không có quyền thực hiện thao tác duyệt này.');
         }, ['only' => ['updateStatus']]);
         $this->middleware('permission:view order|add order|edit order', ['only' => ['preview', 'previewLive']]);
+        $this->middleware(function ($request, $next) {
+            $user = auth()->user();
+            if (!$user || (!$user->hasRole('Admin') && !$user->canApproveTechnicalOrder() && !$user->can('edit order'))) {
+                abort(403, 'Bạn không có quyền hoàn thành trọn vẹn đơn hàng.');
+            }
+            return $next($request);
+        }, ['only' => ['forceComplete', 'bulkCompletePreview', 'bulkComplete']]);
     }
 
     public function index(Request $request)
@@ -3511,5 +3519,69 @@ class OrderController extends Controller
             ->all();
 
         return view('orders.print_labels', compact('order', 'labels', 'supplyFilters'));
+    }
+
+    /**
+     * Hoàn thành trọn vẹn 1 đơn hàng (đủ công đoạn, đóng gói 100% tấm, xuất xưởng & giao hàng).
+     */
+    public function forceComplete(Order $order, OrderCompletionService $completionService)
+    {
+        $user = auth()->user();
+        if ($user && !$user->canViewAllMarketGroups()) {
+            if (!$order->customer || !$order->customer->isAccessibleForOrderBy($user)) {
+                abort(403, 'Bạn không có quyền thao tác với đơn hàng này.');
+            }
+        }
+
+        if (in_array($order->status, ['draft', 'cancelled'], true)) {
+            return redirect()->back()->with('error', 'Không thể hoàn thành đơn nháp hoặc đơn đã hủy.');
+        }
+
+        $stats = $completionService->forceCompleteOrder($order, $user?->id, $user?->name);
+        $codeLabel = $order->order_code ?: ('#' . $order->id);
+
+        return redirect()->back()->with(
+            'success',
+            "Đã hoàn thành trọn vẹn đơn {$codeLabel} (cập nhật {$stats['updated_codes']} mã tấm, tạo mới {$stats['created_packages']} kiện, hoàn tất đóng gói & giao hàng)."
+        );
+    }
+
+    /**
+     * Xem trước số lượng đơn sẽ hoàn thành từ ngày cutoff trở xuống.
+     */
+    public function bulkCompletePreview(Request $request, OrderCompletionService $completionService)
+    {
+        $validated = $request->validate([
+            'cutoff_date' => 'required|date',
+        ]);
+
+        $count = $completionService->countUntilDate($validated['cutoff_date'], auth()->user());
+
+        return response()->json([
+            'success' => true,
+            'count'   => $count,
+        ]);
+    }
+
+    /**
+     * Hoàn thành trọn vẹn hàng loạt các đơn từ ngày cutoff trở xuống.
+     */
+    public function bulkComplete(Request $request, OrderCompletionService $completionService)
+    {
+        $validated = $request->validate([
+            'cutoff_date' => 'required|date',
+        ]);
+
+        $cutoffLabel = \Carbon\Carbon::parse($validated['cutoff_date'])->format('d/m/Y');
+        $stats = $completionService->bulkCompleteUntilDate($validated['cutoff_date'], auth()->user());
+
+        if (($stats['orders_completed'] ?? 0) === 0) {
+            return redirect()->back()->with('error', "Không có đơn hàng nào chưa hoàn thành từ ngày {$cutoffLabel} trở xuống.");
+        }
+
+        return redirect()->back()->with(
+            'success',
+            "Đã hoàn thành trọn vẹn {$stats['orders_completed']} đơn từ ngày {$cutoffLabel} trở xuống (cập nhật {$stats['updated_codes']} mã tấm, tạo {$stats['created_packages']} kiện mới, hoàn tất {$stats['completed_packages']} kiện & xác nhận giao hàng)."
+        );
     }
 }

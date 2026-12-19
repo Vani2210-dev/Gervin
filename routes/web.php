@@ -444,12 +444,15 @@ Route::middleware(['auth'])->group(function () {
     Route::get('orders/export', [OrderController::class, 'exportExcel'])->name('orders.export');
     Route::get('orders/check-code', [OrderController::class, 'checkCode'])->name('orders.check-code');
     Route::match(['POST', 'PUT'], 'orders/preview-live', [OrderController::class, 'previewLive'])->name('orders.preview-live');
+    Route::get('orders/bulk-complete/preview', [OrderController::class, 'bulkCompletePreview'])->name('orders.bulk-complete.preview');
+    Route::post('orders/bulk-complete', [OrderController::class, 'bulkComplete'])->name('orders.bulk-complete');
     Route::resource('orders', OrderController::class)->names('orders');
     Route::post('orders/bulk-destroy', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-destroy');
     Route::post('orders/bulk-export-data', [OrderController::class, 'bulkExportData'])->name('orders.bulk-export-data');
     Route::get('orders/create/{type}', [OrderController::class, 'createByType'])->name('orders.create.type');
     Route::post('orders/discard-draft', [OrderController::class, 'discardDraft'])->name('orders.discard-draft');
     Route::post('orders/{order}/update-status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
+    Route::post('orders/{order}/force-complete', [OrderController::class, 'forceComplete'])->name('orders.force-complete');
     Route::post('orders/{order}/update-type', [OrderController::class, 'updateType'])->name('orders.update-type');
     Route::get('orders/{order}/production-stats', [OrderController::class, 'productionStats'])->name('orders.production-stats');
     Route::get('orders/image/{filename}', [OrderController::class, 'serveImage'])->name('orders.image');

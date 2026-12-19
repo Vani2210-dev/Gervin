@@ -182,6 +182,9 @@
                         @endif
                     </div>
 
+                    @php
+                        $canCompleteOrders = auth()->user() && (auth()->user()->hasRole('Admin') || auth()->user()->canApproveTechnicalOrder() || auth()->user()->can('edit order'));
+                    @endphp
                     <div class="flex items-center gap-2">
                         {{-- Nút cài đặt cảnh báo deadline --}}
                         <button type="button" onclick="openDeadlineSettings()" class="btn bg-light-600 text-xs btn-sm p-2 rounded-lg flex items-center gap-1 text-neutral-700 hover:bg-neutral-200 transition shadow-2xs" title="Cài đặt cảnh báo deadline">
@@ -195,6 +198,14 @@
                             <span>Xuất Excel</span>
                         </a>
                         <x-table-column-toggle table-id="ordersTable" />
+                        @if($canCompleteOrders)
+                        <button type="button" onclick="openBulkCompleteModal()"
+                            class="btn bg-teal-600 hover:bg-teal-700 text-white text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm font-semibold transition"
+                            title="Hoàn thành trọn vẹn tất cả đơn chưa xong từ một ngày trở xuống">
+                            <iconify-icon icon="lucide:check-check" class="text-base"></iconify-icon>
+                            <span>Hoàn thành theo ngày</span>
+                        </button>
+                        @endif
                         @can('add order')
                         <a href="{{ route('orders.create') }}"
                             class="btn btn-primary text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm font-semibold transition">
@@ -1673,6 +1684,19 @@
                 @endif
             @endif
 
+            {{-- Hoàn thành trọn vẹn đơn hàng --}}
+            @if(!empty($canCompleteOrders) && !in_array($order->status, ['draft', 'cancelled', 'completed']))
+            <li class="border-t border-neutral-100 my-1 pt-1">
+                <form method="POST" action="{{ route('orders.force-complete', $order) }}" onsubmit="return confirm('Xác nhận hoàn thành trọn vẹn đơn {{ $order->order_code ?: ('#' . $order->id) }}?\nHệ thống sẽ tự động:\n- Duyệt đơn & điền đủ 5 công đoạn (Ép, CNC, Dán cạnh, Làm đẹp, QC)\n- Đóng gói full tấm vào kiện\n- Xác nhận xuất xưởng & giao hàng\n- Chuyển trạng thái sang Hoàn thành (không đổi công nợ)')">
+                    @csrf
+                    <button type="submit" class="w-full flex items-center gap-2 px-4 py-2 hover:bg-teal-50 text-teal-700 text-left transition-colors font-semibold cursor-pointer">
+                        <iconify-icon icon="lucide:check-check" class="text-teal-600 text-lg"></iconify-icon>
+                        <span>Hoàn thành trọn vẹn đơn</span>
+                    </button>
+                </form>
+            </li>
+            @endif
+
             {{-- Yêu cầu sửa đơn (Chỉ Kế toán) --}}
             @php
                 $canRequestEditAccountant = auth()->user()?->canApproveAccountantOrder() && !in_array($order->status, ['completed', 'cancelled']);
@@ -2129,4 +2153,106 @@
         }
     });
 </script>
+
+@if(!empty($canCompleteOrders))
+{{-- Modal Hoàn thành trọn vẹn đơn hàng từ ngày chọn trở xuống --}}
+<div id="bulkCompleteOrdersModal" class="fixed inset-0 bg-black/60 items-center justify-center p-4" style="display: none; z-index: 9999999;">
+    <div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50">
+            <div class="flex items-center gap-2">
+                <iconify-icon icon="lucide:check-check" class="text-xl text-teal-600"></iconify-icon>
+                <h5 class="font-bold text-base text-neutral-800 m-0">Hoàn thành đơn từ ngày trở xuống</h5>
+            </div>
+            <button type="button" onclick="closeBulkCompleteModal()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">&times;</button>
+        </div>
+        <form method="POST" action="{{ route('orders.bulk-complete') }}" onsubmit="return confirmBulkCompleteSubmit()" class="p-5 space-y-4">
+            @csrf
+            <div class="text-xs text-neutral-600 bg-teal-50/70 border border-teal-200 rounded-xl p-3 space-y-1">
+                <div class="font-bold text-teal-900">Mỗi đơn hợp lệ (trừ Nháp &amp; Đã hủy) sẽ tự động hoàn tất đủ hết:</div>
+                <ul class="list-disc list-inside space-y-0.5 text-teal-800 mb-0">
+                    <li>Tự duyệt Kế toán + Kỹ thuật (nếu còn thiếu)</li>
+                    <li>Điền đủ các công đoạn còn thiếu (Ép, CNC, Dán cạnh, Làm đẹp, QC)</li>
+                    <li>Tự tạo kiện đóng gói full 100% tấm &amp; hoàn tất kiện</li>
+                    <li>Tự xác nhận Xuất xưởng &amp; Giao hàng → chuyển <strong>Hoàn thành</strong> (giữ nguyên công nợ)</li>
+                </ul>
+            </div>
+
+            <div>
+                <label class="text-xs font-semibold text-neutral-700 block mb-1.5">Hoàn thành các đơn có ngày chốt từ ngày này trở xuống *</label>
+                <input type="date" name="cutoff_date" id="bulkCompleteCutoffDate"
+                    value="{{ now()->subDay()->toDateString() }}"
+                    onchange="previewBulkCompleteCount()"
+                    required
+                    class="form-control rounded-xl text-sm">
+            </div>
+
+            <div id="bulkCompletePreviewBox" class="p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs text-neutral-700 flex items-center justify-between">
+                <span>Số đơn chưa hoàn thành sẽ xử lý:</span>
+                <strong id="bulkCompletePreviewCount" class="text-base text-teal-700">Đang kiểm tra...</strong>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+                <button type="button" onclick="closeBulkCompleteModal()" class="btn btn-neutral px-4 py-2 text-xs rounded-xl">Hủy</button>
+                <button type="submit" id="bulkCompleteSubmitBtn" class="btn bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 text-xs rounded-xl font-semibold">
+                    Xác nhận hoàn thành trọn vẹn
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    let _bulkCompleteLastCount = 0;
+
+    function openBulkCompleteModal() {
+        const modal = document.getElementById('bulkCompleteOrdersModal');
+        if (modal) modal.style.display = 'flex';
+        previewBulkCompleteCount();
+    }
+
+    function closeBulkCompleteModal() {
+        const modal = document.getElementById('bulkCompleteOrdersModal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    async function previewBulkCompleteCount() {
+        const dateEl = document.getElementById('bulkCompleteCutoffDate');
+        const countEl = document.getElementById('bulkCompletePreviewCount');
+        if (!dateEl || !countEl || !dateEl.value) return;
+
+        countEl.textContent = 'Đang kiểm tra...';
+        try {
+            const url = `{{ route('orders.bulk-complete.preview') }}?cutoff_date=${encodeURIComponent(dateEl.value)}`;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                _bulkCompleteLastCount = Number(data.count || 0);
+                countEl.textContent = `${_bulkCompleteLastCount.toLocaleString('vi-VN')} đơn`;
+            } else {
+                countEl.textContent = 'Không kiểm tra được';
+            }
+        } catch (e) {
+            countEl.textContent = 'Lỗi kết nối';
+        }
+    }
+
+    function confirmBulkCompleteSubmit() {
+        const dateVal = document.getElementById('bulkCompleteCutoffDate')?.value || '';
+        if (!dateVal) return false;
+        if (_bulkCompleteLastCount === 0) {
+            alert('Không có đơn hàng nào chưa hoàn thành từ ngày ' + dateVal + ' trở xuống.');
+            return false;
+        }
+        const ok = confirm(`Xác nhận hoàn thành trọn vẹn ${_bulkCompleteLastCount} đơn từ ngày ${dateVal} trở xuống?`);
+        if (ok) {
+            const btn = document.getElementById('bulkCompleteSubmitBtn');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Đang xử lý...';
+            }
+        }
+        return ok;
+    }
+</script>
+@endif
 @endpush
