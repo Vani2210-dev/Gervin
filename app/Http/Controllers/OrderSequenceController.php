@@ -159,11 +159,23 @@ class OrderSequenceController extends Controller
         $itemIdsByType = ['acrylic' => [], 'min_late' => [], 'glass' => []];
         $itemToSupply = ['acrylic' => [], 'min_late' => [], 'glass' => []];
 
+        $isLaborRow = static function (?string $name, ?string $notes = null): bool {
+            $n = mb_strtolower(trim((string) $name));
+            $nt = mb_strtolower(trim((string) $notes));
+            return $n === 'công giả dày'
+                || str_starts_with($n, 'công ')
+                || $n === 'công'
+                || $nt === 'công giả dày';
+        };
+
         foreach (array_chunk(array_unique($supplyIdsByType['acrylic']), 1000) as $chunk) {
             $rows = DB::table('acrylic_order_items')
                 ->whereIn('order_supply_id', $chunk)
-                ->get(['id', 'order_supply_id', 'quantity', 'vertical_grain_cnc']);
+                ->get(['id', 'order_supply_id', 'product_name', 'notes', 'quantity', 'vertical_grain_cnc']);
             foreach ($rows as $r) {
+                if ($isLaborRow($r->product_name ?? null, $r->notes ?? null)) {
+                    continue;
+                }
                 $sid = (int) $r->order_supply_id;
                 $qty = (int) ($r->quantity ?? 0);
                 if (!isset($supplyStats['acrylic'][$sid])) {
@@ -182,8 +194,11 @@ class OrderSequenceController extends Controller
         foreach (array_chunk(array_unique($supplyIdsByType['min_late']), 1000) as $chunk) {
             $rows = DB::table('min_late_order_items')
                 ->whereIn('order_supply_id', $chunk)
-                ->get(['id', 'order_supply_id', 'quantity', 'cnc']);
+                ->get(['id', 'order_supply_id', 'name', 'notes', 'quantity', 'cnc']);
             foreach ($rows as $r) {
+                if ($isLaborRow($r->name ?? null, $r->notes ?? null)) {
+                    continue;
+                }
                 $sid = (int) $r->order_supply_id;
                 $qty = (int) ($r->quantity ?? 0);
                 if (!isset($supplyStats['min_late'][$sid])) {
@@ -293,8 +308,17 @@ class OrderSequenceController extends Controller
 
                     if ($completedTime !== null) {
                         $supplyCodeProgress[$sType][$sid]['completed_total']++;
-                        if (is_string($completedTime) && ($ts = strtotime($completedTime)) !== false) {
-                            $cDate = date('Y-m-d', $ts);
+                        $cDate = null;
+                        if (is_string($completedTime)) {
+                            if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $completedTime, $dm)) {
+                                $cDate = $dm[1];
+                            } elseif (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})/', $completedTime, $dm)) {
+                                $cDate = $dm[3] . '-' . $dm[2] . '-' . $dm[1];
+                            } elseif (($ts = strtotime($completedTime)) !== false) {
+                                $cDate = date('Y-m-d', $ts);
+                            }
+                        }
+                        if ($cDate !== null) {
                             $supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] = ($supplyCodeProgress[$sType][$sid]['completed_dates'][$cDate] ?? 0) + 1;
                         }
                     } elseif ($hasStarted) {
@@ -381,20 +405,18 @@ class OrderSequenceController extends Controller
                 $inProductionCount = $prog['in_prod'] ?? 0;
                 $day1Count = 0;
                 $day2Count = 0;
-                if (!empty($prog['completed_dates'])) {
+                if ($isSingleDayMode) {
+                    if (!empty($prog['completed_dates'])) {
+                        $day2Count = (int) ($prog['completed_dates'][$day2Date] ?? 0);
+                    }
+                    // Toàn bộ tấm đã xong trước ngày đang xem (bao gồm N-1, N-2, ...) dồn vào cột Đã xong trước N để không bị mất số liệu
+                    $day1Count = max(0, $completedTotalCount - $day2Count);
+                } elseif (!empty($prog['completed_dates'])) {
                     foreach ($prog['completed_dates'] as $cDate => $cnt) {
-                        if ($isSingleDayMode) {
-                            if ($cDate === $day2Date) {
-                                $day2Count += $cnt;
-                            } elseif ($cDate === $day1Date) {
-                                $day1Count += $cnt;
-                            }
-                        } else {
-                            if ($cDate === $day2Date || $cDate === $dateStr) {
-                                $day2Count += $cnt;
-                            } elseif ($cDate === $day1Date || $cDate === $orderDateDayBefore) {
-                                $day1Count += $cnt;
-                            }
+                        if ($cDate === $day2Date || $cDate === $dateStr) {
+                            $day2Count += $cnt;
+                        } elseif ($cDate === $day1Date || $cDate === $orderDateDayBefore) {
+                            $day1Count += $cnt;
                         }
                     }
                 }

@@ -209,9 +209,9 @@
                         <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã màu / Vật tư</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Tổng tấm</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Kính / CNC</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50/60 whitespace-nowrap">Đã xong N-1</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50/60 whitespace-nowrap" title="Số tấm đã hoàn thành trước ngày đang xem">Đã xong trước N</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50/60 whitespace-nowrap">Đang sản xuất</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50/60 whitespace-nowrap">Đã xong N</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50/60 whitespace-nowrap" title="Số tấm đã hoàn thành trong ngày đang xem">Đã xong N</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50/60 whitespace-nowrap">Còn lại</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Thời gian chốt</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Ngày hẹn</th>
