@@ -23,73 +23,9 @@ class VehicleController extends Controller
      */
     public function index(Request $request)
     {
-        $activeTab = $request->input('tab', 'expenses');
-        if (!in_array($activeTab, ['expenses', 'vehicles'], true)) {
-            $activeTab = 'expenses';
-        }
-
         $dateFilter = $this->getDateFilterParams($request);
-        $hasDateFilter = !empty($dateFilter['start_date']) || !empty($dateFilter['end_date']);
         $dateLabel = $dateFilter['label'];
 
-        $query = Vehicle::query()->with(['fuelLogs' => function ($q) use ($dateFilter, $hasDateFilter) {
-            if ($hasDateFilter) {
-                if ($dateFilter['start_date']) $q->where('date', '>=', $dateFilter['start_date']);
-                if ($dateFilter['end_date'])   $q->where('date', '<=', $dateFilter['end_date']);
-            }
-        }]);
-
-        if ($request->filled('keyword')) {
-            $kw = $request->keyword;
-            $query->where(function ($q) use ($kw) {
-                $q->where('plate_number', 'like', "%{$kw}%")
-                  ->orWhere('name', 'like', "%{$kw}%")
-                  ->orWhere('driver_name', 'like', "%{$kw}%")
-                  ->orWhere('driver_phone', 'like', "%{$kw}%");
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('fuel_type')) {
-            $query->where('fuel_type', $request->fuel_type);
-        }
-
-        $vehicles = $query->latest('id')->get();
-
-        // Tính các chỉ số cho từng xe
-        foreach ($vehicles as $vehicle) {
-            $fuelOnly = $vehicle->fuelLogs->where('type', 'fuel');
-            $vehicle->total_liters = $fuelOnly->sum('liters');
-            $vehicle->total_fuel_cost = $fuelOnly->sum('total_price');
-
-            // Tính km kể từ lần thay dầu gần nhất
-            $oilChangeLogs = $vehicle->fuelLogs->where('type', 'oil_change')->sortByDesc('date');
-            $lastOilLog = $oilChangeLogs->first();
-            $lastOilKm = $lastOilLog ? $lastOilLog->odometer_km : ($vehicle->last_oil_change_km ?? $vehicle->initial_km ?? 0);
-            
-            $vehicle->current_km_since_oil = max(0, $vehicle->current_km - $lastOilKm);
-            $vehicle->oil_interval = $vehicle->oil_change_interval_km ?: 5000;
-            $vehicle->oil_remaining = max(0, $vehicle->oil_interval - $vehicle->current_km_since_oil);
-            $vehicle->oil_percent = min(100, round(($vehicle->current_km_since_oil / $vehicle->oil_interval) * 100));
-
-            // Hiệu suất trung bình km/lít
-            $logsWithTrip = $fuelOnly->whereNotNull('trip_km')->where('trip_km', '>', 0);
-            $sumTrip = $logsWithTrip->sum('trip_km');
-            $sumLiters = $logsWithTrip->sum('liters');
-            $vehicle->avg_km_per_liter = $sumLiters > 0 ? round($sumTrip / $sumLiters, 2) : 0;
-        }
-
-        // Thống kê tổng hợp toàn đội xe
-        $totalVehicles = $vehicles->count();
-        $activeVehicles = $vehicles->where('status', 'active')->count();
-        $needOilChangeCount = $vehicles->filter(fn($v) => $v->current_km_since_oil >= ($v->oil_interval - 500))->count();
-        $totalAllCost = $vehicles->sum('total_fuel_cost');
-        $totalAllLiters = $vehicles->sum('total_liters');
-
-        // Dữ liệu Tab Chi phí (Tách biệt hoàn toàn công nợ khách hàng)
         $expenseService = app(VehicleExpenseService::class);
         $expenseService->ensureTableExists();
 
@@ -109,14 +45,7 @@ class VehicleController extends Controller
         $expenseCategories = VehicleExpense::CATEGORIES;
 
         return view('vehicles.index', compact(
-            'activeTab',
             'dateLabel',
-            'vehicles',
-            'totalVehicles',
-            'activeVehicles',
-            'needOilChangeCount',
-            'totalAllCost',
-            'totalAllLiters',
             'expenses',
             'expPerPage',
             'expenseTotalAmount',
@@ -422,11 +351,11 @@ class VehicleController extends Controller
         }
 
         if ($count <= 0) {
-            return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+            return redirect()->route('vehicles.index')
                 ->with('error', 'Vui lòng nhập Nội dung hoặc Số tiền hợp lệ.');
         }
 
-        return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+        return redirect()->route('vehicles.index')
             ->with('success', "Đã thêm thành công {$count} khoản chi phí!");
     }
 
@@ -455,7 +384,7 @@ class VehicleController extends Controller
             'notes'         => $request->filled('notes') ? trim((string) $request->notes) : null,
         ]);
 
-        return redirect()->route('vehicles.index', array_merge(['tab' => 'expenses'], $request->only(['exp_search', 'exp_category', 'date_preset', 'start_date', 'end_date', 'date_val'])))
+        return redirect()->route('vehicles.index', $request->only(['exp_search', 'exp_category', 'date_preset', 'start_date', 'end_date', 'date_val', 'per_page']))
             ->with('success', 'Đã cập nhật khoản chi phí thành công!');
     }
 
@@ -463,7 +392,7 @@ class VehicleController extends Controller
     {
         $expense->delete();
 
-        return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+        return redirect()->route('vehicles.index')
             ->with('success', 'Đã xóa khoản chi phí thành công!');
     }
 
@@ -488,9 +417,9 @@ class VehicleController extends Controller
         try {
             $res = $expenseService->importExcel($request->file('file'), auth()->id());
             $msgType = ($res['inserted'] ?? 0) > 0 ? 'success' : 'error';
-            return redirect()->route('vehicles.index', ['tab' => 'expenses'])->with($msgType, $res['message']);
+            return redirect()->route('vehicles.index')->with($msgType, $res['message']);
         } catch (\Throwable $e) {
-            return redirect()->route('vehicles.index', ['tab' => 'expenses'])
+            return redirect()->route('vehicles.index')
                 ->with('error', 'Không thể đọc file Excel: ' . $e->getMessage());
         }
     }

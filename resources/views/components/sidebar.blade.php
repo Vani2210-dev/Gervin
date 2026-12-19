@@ -181,8 +181,8 @@
 
             <li>
                 <a href="{{ route('vehicles.index') }}">
-                    <iconify-icon icon="solar:bus-bold-duotone" class="menu-icon"></iconify-icon>
-                    <span>Quản lý Xe & Đổ Dầu</span>
+                    <iconify-icon icon="solar:wallet-money-bold-duotone" class="menu-icon"></iconify-icon>
+                    <span>Sổ chi phí (Tiền xe)</span>
                 </a>
             </li>
 
