@@ -2165,7 +2165,7 @@
             </div>
             <button type="button" onclick="closeBulkCompleteModal()" class="text-neutral-400 hover:text-neutral-700 text-2xl leading-none">&times;</button>
         </div>
-        <form method="POST" action="{{ route('orders.bulk-complete') }}" onsubmit="return confirmBulkCompleteSubmit()" class="p-5 space-y-4">
+        <form method="POST" action="{{ route('orders.bulk-complete') }}" onsubmit="return startBulkCompleteBatches(event)" class="p-5 space-y-4">
             @csrf
             <div class="text-xs text-neutral-600 bg-teal-50/70 border border-teal-200 rounded-xl p-3 space-y-1">
                 <div class="font-bold text-teal-900">Mỗi đơn hợp lệ (trừ Nháp &amp; Đã hủy) sẽ tự động hoàn tất đủ hết:</div>
@@ -2191,8 +2191,19 @@
                 <strong id="bulkCompletePreviewCount" class="text-base text-teal-700">Đang kiểm tra...</strong>
             </div>
 
+            {{-- Thanh tiến độ xử lý từng lô 50 đơn (tránh timeout khi >1000 đơn) --}}
+            <div id="bulkCompleteProgressWrap" class="hidden space-y-2 p-3 rounded-xl bg-teal-50 border border-teal-200">
+                <div class="flex items-center justify-between text-xs font-semibold text-teal-900">
+                    <span id="bulkCompleteProgressText">Đang xử lý...</span>
+                    <span id="bulkCompleteProgressPercent">0%</span>
+                </div>
+                <div class="w-full bg-teal-100 rounded-full h-2.5 overflow-hidden">
+                    <div id="bulkCompleteProgressBar" class="bg-teal-600 h-2.5 transition-all duration-200" style="width: 0%;"></div>
+                </div>
+            </div>
+
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
-                <button type="button" onclick="closeBulkCompleteModal()" class="btn btn-neutral px-4 py-2 text-xs rounded-xl">Hủy</button>
+                <button type="button" id="bulkCompleteCancelBtn" onclick="closeBulkCompleteModal()" class="btn btn-neutral px-4 py-2 text-xs rounded-xl">Hủy</button>
                 <button type="submit" id="bulkCompleteSubmitBtn" class="btn bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 text-xs rounded-xl font-semibold">
                     Xác nhận hoàn thành trọn vẹn
                 </button>
@@ -2203,6 +2214,7 @@
 
 <script>
     let _bulkCompleteLastCount = 0;
+    let _bulkCompleteRunning = false;
 
     function openBulkCompleteModal() {
         const modal = document.getElementById('bulkCompleteOrdersModal');
@@ -2211,6 +2223,7 @@
     }
 
     function closeBulkCompleteModal() {
+        if (_bulkCompleteRunning) return;
         const modal = document.getElementById('bulkCompleteOrdersModal');
         if (modal) modal.style.display = 'none';
     }
@@ -2236,22 +2249,80 @@
         }
     }
 
-    function confirmBulkCompleteSubmit() {
-        const dateVal = document.getElementById('bulkCompleteCutoffDate')?.value || '';
+    async function startBulkCompleteBatches(e) {
+        e.preventDefault();
+        if (_bulkCompleteRunning) return false;
+
+        const dateEl = document.getElementById('bulkCompleteCutoffDate');
+        const dateVal = dateEl?.value || '';
         if (!dateVal) return false;
         if (_bulkCompleteLastCount === 0) {
             alert('Không có đơn hàng nào chưa hoàn thành từ ngày ' + dateVal + ' trở xuống.');
             return false;
         }
-        const ok = confirm(`Xác nhận hoàn thành trọn vẹn ${_bulkCompleteLastCount} đơn từ ngày ${dateVal} trở xuống?`);
-        if (ok) {
-            const btn = document.getElementById('bulkCompleteSubmitBtn');
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = 'Đang xử lý...';
-            }
+        if (!confirm(`Xác nhận hoàn thành trọn vẹn ${_bulkCompleteLastCount.toLocaleString('vi-VN')} đơn từ ngày ${dateVal} trở xuống?`)) {
+            return false;
         }
-        return ok;
+
+        _bulkCompleteRunning = true;
+        const btn = document.getElementById('bulkCompleteSubmitBtn');
+        const cancelBtn = document.getElementById('bulkCompleteCancelBtn');
+        const progWrap = document.getElementById('bulkCompleteProgressWrap');
+        const progText = document.getElementById('bulkCompleteProgressText');
+        const progPct = document.getElementById('bulkCompleteProgressPercent');
+        const progBar = document.getElementById('bulkCompleteProgressBar');
+
+        if (btn) { btn.disabled = true; btn.textContent = 'Đang xử lý...'; }
+        if (cancelBtn) cancelBtn.disabled = true;
+        if (dateEl) dateEl.readOnly = true;
+        if (progWrap) progWrap.classList.remove('hidden');
+
+        const totalInitial = Math.max(1, _bulkCompleteLastCount);
+        let doneTotal = 0;
+        let pkgsCreated = 0;
+
+        try {
+            while (true) {
+                const res = await fetch(`{{ route('orders.bulk-complete') }}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ cutoff_date: dateVal, limit: 50 }),
+                });
+
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Lỗi khi xử lý lô đơn hàng.');
+                }
+
+                const batchProcessed = Number(data.processed || 0);
+                const remaining = Number(data.remaining || 0);
+                doneTotal += batchProcessed;
+                pkgsCreated += Number(data.stats?.created_packages || 0);
+
+                const pct = remaining === 0 ? 100 : Math.min(99, Math.round((doneTotal / totalInitial) * 100));
+                if (progBar) progBar.style.width = pct + '%';
+                if (progPct) progPct.textContent = pct + '%';
+                if (progText) progText.textContent = `Đã hoàn thành ${doneTotal.toLocaleString('vi-VN')} đơn (còn ${remaining.toLocaleString('vi-VN')})...`;
+
+                if (batchProcessed === 0 || remaining === 0) {
+                    break;
+                }
+            }
+
+            alert(`Đã hoàn thành trọn vẹn ${doneTotal.toLocaleString('vi-VN')} đơn (tạo mới ${pkgsCreated.toLocaleString('vi-VN')} kiện)!`);
+            window.location.reload();
+        } catch (err) {
+            alert((err.message || 'Lỗi khi xử lý.') + ` Đã xử lý được ${doneTotal} đơn trước khi dừng, anh có thể bấm chạy tiếp phần còn lại.`);
+            window.location.reload();
+        } finally {
+            _bulkCompleteRunning = false;
+        }
+        return false;
     }
 </script>
 @endif

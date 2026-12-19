@@ -3570,7 +3570,20 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'cutoff_date' => 'required|date',
+            'limit'       => 'nullable|integer|min:1|max:200',
         ]);
+
+        if ($request->expectsJson() || $request->isJson() || $request->filled('limit')) {
+            $limit = (int) ($validated['limit'] ?? 50);
+            $stats = $completionService->bulkCompleteBatchUntilDate($validated['cutoff_date'], $limit, auth()->user());
+
+            return response()->json([
+                'success'   => true,
+                'processed' => $stats['orders_completed'],
+                'remaining' => $stats['remaining'],
+                'stats'     => $stats,
+            ]);
+        }
 
         $cutoffLabel = \Carbon\Carbon::parse($validated['cutoff_date'])->format('d/m/Y');
         $stats = $completionService->bulkCompleteUntilDate($validated['cutoff_date'], auth()->user());
