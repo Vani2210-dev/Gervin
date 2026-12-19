@@ -453,20 +453,37 @@ class OrderSequenceController extends Controller
             }
         }
 
-        // Sắp xếp các đơn trong từng ngày theo deadline tăng dần
+        // Sắp xếp đơn cũ nhất lên đầu (theo thời gian chốt đơn / ngày tạo tăng dần, cùng đơn giữ thứ tự vật tư)
+        $getOrderTs = static function ($order): int {
+            $dt = $order->order_date ?? $order->created_at;
+            if ($dt instanceof \Carbon\CarbonInterface) {
+                return $dt->timestamp;
+            }
+            if (!empty($dt) && ($parsed = strtotime((string) $dt)) !== false) {
+                return $parsed;
+            }
+            return PHP_INT_MAX;
+        };
+
         foreach ($groupedData as $dateStr => $group) {
-            $groupedData[$dateStr]['supplies'] = $group['supplies']->sortBy(function ($item) {
-                $dl = $item['order']->deadline ?? null;
-                if ($dl instanceof \Carbon\CarbonInterface) {
-                    return $dl->timestamp;
+            $groupedData[$dateStr]['supplies'] = $group['supplies']->sort(function ($a, $b) use ($getOrderTs) {
+                $oa = $a['order'];
+                $ob = $b['order'];
+                $tsA = $getOrderTs($oa);
+                $tsB = $getOrderTs($ob);
+                if ($tsA !== $tsB) {
+                    return $tsA <=> $tsB;
                 }
-                return PHP_INT_MAX;
+                if ((int) $oa->id !== (int) $ob->id) {
+                    return (int) $oa->id <=> (int) $ob->id;
+                }
+                return (int) $a['supply']->id <=> (int) $b['supply']->id;
             })->values();
         }
 
         return collect($groupedData)->filter(function ($day) {
             return $day['supplies']->isNotEmpty();
-        });
+        })->sortKeys();
     }
 
     /**
