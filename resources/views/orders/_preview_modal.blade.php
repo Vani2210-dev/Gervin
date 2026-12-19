@@ -49,7 +49,7 @@
         $totalItems = $pdTotalQty;
     }
 
-    $totalSheets = $acrylicOrder->supplies->sum(function ($s) use ($acrylicOrder) {
+    $totalSheets = $isReworkOrder ? 0 : $acrylicOrder->supplies->sum(function ($s) use ($acrylicOrder) {
         $sType = $s->resolveSupplyType($acrylicOrder->type);
         if ($sType === 'acrylic') {
             return $s->items->filter(fn($i) => ($i->product_name ?? '') !== 'Công giả dày')->sum('quantity');
@@ -57,7 +57,7 @@
         return $s->quantity ?? 0;
     });
 
-    if ($totalSheets == 0 && $pdTotalQty > 0) {
+    if (!$isReworkOrder && $totalSheets == 0 && $pdTotalQty > 0) {
         $sheetCount = $previewPaymentDetails->filter(function($p) {
             $unit = trim(mb_strtolower(is_object($p) ? ($p->unit ?? '') : ($p['unit'] ?? '')));
             return $unit === 'tấm' || empty($unit);

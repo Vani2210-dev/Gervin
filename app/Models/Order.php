@@ -262,6 +262,10 @@ class Order extends Model
 
     public function getTotalSheetsAttribute()
     {
+        if ($this->relation_type === 'rework') {
+            return 0;
+        }
+
         if (isset($this->attributes['total_sheets'])) {
             return (float) $this->attributes['total_sheets'];
         }
