@@ -47,7 +47,7 @@
             <h5 class="text-sm font-bold text-neutral-800 mb-0">Thống kê chỉ số vận hành</h5>
             <p class="text-xs text-neutral-500 mb-0">Lọc dữ liệu doanh thu, tiến độ và năng suất theo mốc thời gian</p>
         </div>
-        <x-date-filter :action="route('dashboard')" />
+        <x-date-filter :action="url()->current()" />
     </div>
 
     {{-- KHỐI KPI CHỦ ĐẠO (4 THẺ LỚN) --}}

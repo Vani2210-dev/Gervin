@@ -10,86 +10,117 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->hasRole('Admin');
+        $canViewAll = !$user || $user->canViewAllMarketGroups();
+        $userMarketGroupIds = $canViewAll ? [] : ($user ? $user->effectiveOrderMarketGroupIds() : []);
+
         $dateFilter = $this->getDateFilterParams($request);
         $hasCustomFilter = !empty($dateFilter['start_date']) || !empty($dateFilter['end_date']);
         $filterStart = $dateFilter['start_date'];
         $filterEnd = $dateFilter['end_date'];
 
-        $orderQuery = \App\Models\Order::where('status', '!=', 'draft');
+        $orderQuery = \App\Models\Order::whereNotIn('status', ['draft', 'cancelled']);
         $customerQuery = \App\Models\Customer::query();
 
-        if (!$isAdmin && $user) {
-            $orderQuery->whereHas('customer.users', function ($q) use ($user) {
-                $q->where('users.id', $user->id);
+        if (!$canViewAll && $user) {
+            $orderQuery->whereHas('customer', function ($q) use ($user, $userMarketGroupIds) {
+                $q->where(function ($sub) use ($user, $userMarketGroupIds) {
+                    $sub->whereInMarketGroups($userMarketGroupIds)
+                        ->orWhereHas('users', fn ($u) => $u->where('users.id', $user->id));
+                });
             });
 
-            $customerQuery->whereHas('users', function ($q) use ($user) {
-                $q->where('users.id', $user->id);
+            $customerQuery->where(function ($sub) use ($user, $userMarketGroupIds) {
+                $sub->whereInMarketGroups($userMarketGroupIds)
+                    ->orWhereHas('users', fn ($u) => $u->where('users.id', $user->id));
             });
-
         }
 
         $now = \Carbon\Carbon::now();
         $today = \Carbon\Carbon::today();
-        $startOfMonth = $now->copy()->startOfMonth();
-        $endOfMonth = $now->copy()->endOfMonth();
+        $todayStr = $today->toDateString();
+        $startOfMonth = $now->copy()->startOfMonth()->startOfDay();
+        $endOfMonth = $now->copy()->endOfMonth()->endOfDay();
 
         // Target doanh thu tháng hiện tại
         $targetRecord = \App\Models\RevenueTarget::where('year', $now->year)->where('month', $now->month)->first();
         $revenueTarget = $targetRecord ? (float) $targetRecord->target_amount : 500000000;
 
-        // Doanh thu tháng hoặc theo kỳ lọc
-        $revenuePeriodQuery = (clone $orderQuery)->where('status', 'completed');
+        // Query đơn tính doanh số (loại Nhập kho & Bảo hành giống báo cáo doanh thu)
+        $revenueBaseQuery = (clone $orderQuery)
+            ->whereNotNhapKho()
+            ->where(function ($q) {
+                $q->whereNull('relation_type')
+                  ->orWhere('relation_type', '!=', 'warranty');
+            });
+
+        $applyEffectiveDate = static function ($q, ?string $start, ?string $end): void {
+            if ($start && $end) {
+                $q->whereRaw('COALESCE(order_date, created_at) BETWEEN ? AND ?', [$start . ' 00:00:00', $end . ' 23:59:59']);
+            } elseif ($start) {
+                $q->whereRaw('COALESCE(order_date, created_at) >= ?', [$start . ' 00:00:00']);
+            } elseif ($end) {
+                $q->whereRaw('COALESCE(order_date, created_at) <= ?', [$end . ' 23:59:59']);
+            }
+        };
+
+        // Doanh thu kỳ đang xem (mặc định tháng hiện tại nếu không lọc)
+        $revenuePeriodQuery = clone $revenueBaseQuery;
         if ($hasCustomFilter) {
-            if ($filterStart) $revenuePeriodQuery->where('order_date', '>=', $filterStart . ' 00:00:00');
-            if ($filterEnd)   $revenuePeriodQuery->where('order_date', '<=', $filterEnd . ' 23:59:59');
+            $applyEffectiveDate($revenuePeriodQuery, $filterStart, $filterEnd);
         } else {
-            $revenuePeriodQuery->whereBetween('order_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
+            $applyEffectiveDate($revenuePeriodQuery, $startOfMonth->toDateString(), $endOfMonth->toDateString());
         }
-        $revenueMonth = $revenuePeriodQuery->sum('total_amount');
-        if ($revenueMonth <= 0) {
-            $fallbackQuery = (clone $orderQuery)->where('status', 'completed');
-            if ($hasCustomFilter) {
-                if ($filterStart) $fallbackQuery->where('created_at', '>=', $filterStart . ' 00:00:00');
-                if ($filterEnd)   $fallbackQuery->where('created_at', '<=', $filterEnd . ' 23:59:59');
-            } else {
-                $fallbackQuery->whereBetween('created_at', [$startOfMonth, $endOfMonth]);
-            }
-            $revenueMonth = $fallbackQuery->sum('total_amount');
-            if ($revenueMonth <= 0 && !$hasCustomFilter) {
-                $revenueMonth = (clone $orderQuery)->where('status', 'completed')->sum('total_amount');
-            }
+        $revenueMonth = (float) $revenuePeriodQuery->sum('total_amount');
+
+        $revenueTodayQuery = clone $revenueBaseQuery;
+        $applyEffectiveDate($revenueTodayQuery, $todayStr, $todayStr);
+        $revenueToday = (float) $revenueTodayQuery->sum('total_amount');
+
+        // Áp dụng lọc thời gian cho các thống kê theo kỳ nếu có chọn bộ lọc
+        $periodOrderQuery = clone $orderQuery;
+        if ($hasCustomFilter) {
+            $applyEffectiveDate($periodOrderQuery, $filterStart, $filterEnd);
         }
 
-        $revenueToday = (clone $orderQuery)->where('status', 'completed')
-            ->whereDate('created_at', $today)
+        $totalWipValue = (float) (clone $orderQuery)->whereIn('status', ['pending', 'transferred', 'in_production'])
             ->sum('total_amount');
 
-        $totalWipValue = (clone $orderQuery)->whereIn('status', ['pending', 'transferred', 'in_production'])
-            ->sum('total_amount');
-
-        $totalCustomerDebt = (clone $customerQuery)->sum('debt');
+        $totalCustomerDebt = (float) (clone $customerQuery)->sum('debt');
         $customersWithDebtCount = (clone $customerQuery)->where('debt', '>', 0)->count();
+
+        $ordersTodayQuery = clone $orderQuery;
+        $applyEffectiveDate($ordersTodayQuery, $todayStr, $todayStr);
+
+        $ordersMonthQuery = clone $orderQuery;
+        $applyEffectiveDate($ordersMonthQuery, $startOfMonth->toDateString(), $endOfMonth->toDateString());
 
         $stats = [
             // Đơn hàng
-            'total_orders' => (clone $orderQuery)->count(),
-            'orders_today' => (clone $orderQuery)->whereDate('created_at', $today)->count(),
-            'orders_this_month' => (clone $orderQuery)->whereBetween('created_at', [$startOfMonth, $endOfMonth])->count(),
-            'pending_orders' => (clone $orderQuery)->where('status', 'pending')->count(),
-            'transferred_orders' => (clone $orderQuery)->where('status', 'transferred')->count(),
-            'in_production_orders' => (clone $orderQuery)->where('status', 'in_production')->count(),
-            'completed_orders' => (clone $orderQuery)->where('status', 'completed')->count(),
-            'cancelled_orders' => (clone $orderQuery)->where('status', 'cancelled')->count(),
-            
+            'total_orders' => (clone $periodOrderQuery)->count(),
+            'orders_today' => $ordersTodayQuery->count(),
+            'orders_this_month' => $ordersMonthQuery->count(),
+            'pending_orders' => (clone $periodOrderQuery)->where('status', 'pending')->count(),
+            'transferred_orders' => (clone $periodOrderQuery)->where('status', 'transferred')->count(),
+            'in_production_orders' => (clone $periodOrderQuery)->where('status', 'in_production')->count(),
+            'completed_orders' => (clone $periodOrderQuery)->where('status', 'completed')->count(),
+            'cancelled_orders' => \App\Models\Order::where('status', 'cancelled')
+                ->when(!$canViewAll && $user, function ($q) use ($user, $userMarketGroupIds) {
+                    $q->whereHas('customer', function ($cq) use ($user, $userMarketGroupIds) {
+                        $cq->where(function ($sub) use ($user, $userMarketGroupIds) {
+                            $sub->whereInMarketGroups($userMarketGroupIds)
+                                ->orWhereHas('users', fn ($u) => $u->where('users.id', $user->id));
+                        });
+                    });
+                })
+                ->count(),
+
             // Loại đơn & doanh thu từng loại
-            'acrylic_orders' => (clone $orderQuery)->where('type', 'acrylic')->count(),
-            'acrylic_revenue' => (clone $orderQuery)->where('type', 'acrylic')->sum('total_amount'),
-            'glass_orders' => (clone $orderQuery)->where('type', 'glass')->count(),
-            'glass_revenue' => (clone $orderQuery)->where('type', 'glass')->sum('total_amount'),
-            'min_late_orders' => (clone $orderQuery)->whereIn('type', ['min_late', 'lic'])->count(),
-            'min_late_revenue' => (clone $orderQuery)->whereIn('type', ['min_late', 'lic'])->sum('total_amount'),
+            'acrylic_orders' => (clone $periodOrderQuery)->where('type', 'acrylic')->count(),
+            'acrylic_revenue' => (float) (clone $periodOrderQuery)->where('type', 'acrylic')->sum('total_amount'),
+            'glass_orders' => (clone $periodOrderQuery)->where('type', 'glass')->count(),
+            'glass_revenue' => (float) (clone $periodOrderQuery)->where('type', 'glass')->sum('total_amount'),
+            'min_late_orders' => (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'lic', 'flywood', 'plywood'])->count(),
+            'min_late_revenue' => (float) (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'lic', 'flywood', 'plywood'])->sum('total_amount'),
 
             // Tài chính & Doanh thu
             'revenue_month' => $revenueMonth,
@@ -131,10 +162,10 @@ class DashboardController extends Controller
         // Top khách hàng doanh số / đơn hàng
         $topCustomers = (clone $customerQuery)
             ->withCount(['orders' => function ($q) {
-                $q->where('status', '!=', 'draft');
+                $q->whereNotIn('status', ['draft', 'cancelled']);
             }])
             ->withSum(['orders' => function ($q) {
-                $q->where('status', '!=', 'draft');
+                $q->whereNotIn('status', ['draft', 'cancelled']);
             }], 'total_amount')
             ->orderByDesc('orders_sum_total_amount')
             ->limit(5)
@@ -151,8 +182,13 @@ class DashboardController extends Controller
             $dateStr = $d->toDateString();
 
             $chartDays[] = $dayStr;
-            $chartOrderCounts[] = (clone $orderQuery)->whereDate('created_at', $dateStr)->count();
-            $chartRevenues[] = (float) (clone $orderQuery)->where('status', 'completed')->whereDate('created_at', $dateStr)->sum('total_amount');
+            $dayOrderQ = clone $orderQuery;
+            $applyEffectiveDate($dayOrderQ, $dateStr, $dateStr);
+            $chartOrderCounts[] = $dayOrderQ->count();
+
+            $dayRevQ = clone $revenueBaseQuery;
+            $applyEffectiveDate($dayRevQ, $dateStr, $dateStr);
+            $chartRevenues[] = (float) $dayRevQ->sum('total_amount');
         }
 
         // Đơn hàng gần đây

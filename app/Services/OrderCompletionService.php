@@ -27,9 +27,10 @@ class OrderCompletionService
             ->whereRaw('COALESCE(order_date, created_at) <= ?', [$endBoundary]);
 
         if ($user && ! $user->canViewAllMarketGroups()) {
-            $query->whereHas('customer', function ($q) use ($user) {
-                $q->where(function ($sub) use ($user) {
-                    $sub->whereInMarketGroups($user->getAccessibleMarketGroupIds())
+            $mgIds = $user->effectiveOrderMarketGroupIds();
+            $query->whereHas('customer', function ($q) use ($user, $mgIds) {
+                $q->where(function ($sub) use ($user, $mgIds) {
+                    $sub->whereInMarketGroups($mgIds)
                         ->orWhereHas('users', fn ($u) => $u->where('users.id', $user->id));
                 });
             });

@@ -177,7 +177,7 @@ Route::prefix('cryptocurrency')->group(function () {
 });
 
 // Dashboard
-Route::prefix('dashboard')->group(function () {
+Route::middleware(['auth'])->prefix('dashboard')->group(function () {
     Route::controller(DashboardController::class)->group(function () {
         Route::get('/index', 'index')->name('index');
         Route::get('/index-2', 'index2')->name('index2');
