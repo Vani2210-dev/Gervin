@@ -100,6 +100,48 @@
         $cleanNotes = trim((string) $notes);
         return $cleanNotes !== '' && mb_stripos($cleanNotes, $needle, 0, 'UTF-8') !== false;
     };
+
+    // Hiển thị Mã SP kèm hậu tố số tấm (.1, .2, hoặc .(3-4) khi số lượng >= 2)
+    $formatPreviewProductCode = static function ($item): string {
+        $codes = $item->relationLoaded('codes') ? $item->codes : $item->codes()->get();
+        if (!$codes || $codes->isEmpty()) {
+            return '—';
+        }
+
+        $productIds = $codes
+            ->sortBy(fn ($code) => $code->id ?? 0)
+            ->pluck('product_id')
+            ->filter(fn ($v) => $v !== null && trim((string) $v) !== '')
+            ->values();
+
+        if ($productIds->isEmpty()) {
+            return '—';
+        }
+
+        if ($productIds->count() === 1) {
+            return (string) $productIds->first();
+        }
+
+        $firstPid = (string) $productIds->first();
+        $lastPid = (string) $productIds->last();
+        $firstDot = strrpos($firstPid, '.');
+        $lastDot = strrpos($lastPid, '.');
+
+        if ($firstDot !== false && $lastDot !== false) {
+            $firstPrefix = substr($firstPid, 0, $firstDot);
+            $lastPrefix = substr($lastPid, 0, $lastDot);
+            $firstSeq = substr($firstPid, $firstDot + 1);
+            $lastSeq = substr($lastPid, $lastDot + 1);
+
+            if ($firstPrefix === $lastPrefix && $firstSeq !== '' && $lastSeq !== '') {
+                return $firstSeq === $lastSeq
+                    ? ($firstPrefix . '.' . $firstSeq)
+                    : ($firstPrefix . '.(' . $firstSeq . '-' . $lastSeq . ')');
+            }
+        }
+
+        return $firstPid === $lastPid ? $firstPid : ($firstPid . ' - ' . $lastPid);
+    };
 @endphp
 
 <!-- Preview Order Modal -->
@@ -332,7 +374,7 @@
                                                     @endphp
                                                     <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $formatPreviewProductCode($item) }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->product_name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         @if($isReworkOrder)
@@ -431,7 +473,7 @@
                                                     @endphp
                                                     <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $formatPreviewProductCode($item) }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         @if($isReworkOrder)
@@ -524,7 +566,7 @@
                                                     @endphp
                                                     <tr class="{{ $isLabor ? 'preview-labor-row' : '' }}" style="border-bottom: 1px solid #cbd5e1;{{ $isLabor ? ' background-color: #fee2e2;' : '' }}">
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; white-space: nowrap;">{{ $iIdx + 1 }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $item->product_code ?? '—' }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $formatPreviewProductCode($item) }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap;">{{ $item->product_name }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->thickness ?: '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $item->wing_opening_direction ?: '—' }}</td>
