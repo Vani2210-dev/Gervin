@@ -64,7 +64,17 @@ class MinLatePriceController extends Controller
             ->orderBy('id', 'asc');
         $combos = $combosQuery->get();
 
-        $allMinLatePrices = MinLatePrice::orderBy('product_name', 'asc')->get(['id', 'code', 'product_name', 'unit', 'price', 'default_formula']);
+        $allMinLatePrices = MinLatePrice::orderBy('product_name', 'asc')->get([
+            'id',
+            'category_name',
+            'stt',
+            'code',
+            'product_name',
+            'unit',
+            'price',
+            'default_formula',
+            'notes',
+        ]);
 
         return view('minlate_prices.index', compact('minlatePrices', 'categories', 'perPage', 'search', 'filterCategory', 'activeTab', 'combos', 'comboOrderType', 'allMinLatePrices'));
     }

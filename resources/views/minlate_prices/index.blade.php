@@ -83,6 +83,63 @@
         background-color: #f5f3ff !important;
         color: #4f46e5 !important;
     }
+    /* Smart Select (TomSelect) for Create Price Template inside modal */
+    .ts-wrapper.tom-select-price-template {
+        width: 100% !important;
+    }
+    .ts-wrapper.tom-select-price-template .ts-control {
+        font-size: 12px !important;
+        min-height: 38px !important;
+        padding: 4px 10px !important;
+        border-radius: 8px !important;
+        border: 1px solid #c7d2fe !important;
+        background-color: #ffffff !important;
+        display: flex !important;
+        align-items: center !important;
+        box-shadow: none !important;
+    }
+    .ts-wrapper.tom-select-price-template.focus .ts-control {
+        border-color: #4f46e5 !important;
+        outline: 2px solid rgba(79, 70, 229, 0.2) !important;
+    }
+    .ts-wrapper.tom-select-price-template .ts-control input {
+        font-size: 12px !important;
+    }
+    .ts-wrapper.tom-select-price-template .ts-control .item {
+        font-size: 12px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        max-width: calc(100% - 24px) !important;
+    }
+    body > .ts-dropdown.tom-select-price-template-dropdown {
+        font-size: 12px !important;
+        z-index: 10000060 !important;
+        max-width: min(620px, calc(100vw - 32px)) !important;
+        border-radius: 10px !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.2), 0 8px 12px -6px rgba(0, 0, 0, 0.12) !important;
+    }
+    body > .ts-dropdown.tom-select-price-template-dropdown .ts-dropdown-content {
+        max-height: 320px !important;
+    }
+    body > .ts-dropdown.tom-select-price-template-dropdown .optgroup-header {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        background-color: #f1f5f9 !important;
+        color: #334155 !important;
+        padding: 5px 10px !important;
+        letter-spacing: 0.05em !important;
+    }
+    body > .ts-dropdown.tom-select-price-template-dropdown .option {
+        padding: 6px 10px !important;
+        border-bottom: 1px solid #f8fafc !important;
+    }
+    body > .ts-dropdown.tom-select-price-template-dropdown .option.active {
+        background-color: #eff6ff !important;
+        color: #1d4ed8 !important;
+    }
     /* Drag & Drop Reordering for Combo Items */
     .combo-drag-handle {
         cursor: grab;
@@ -205,7 +262,7 @@
                             @csrf
                             <input type="file" id="excelImportFileInput" name="file" accept=".xlsx,.xls" onchange="submitImportForm()">
                         </form>
-                        <button type="button" onclick="openModal('create-price-modal')"
+                        <button type="button" onclick="openCreatePriceModal()"
                             class="btn btn-primary text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm font-semibold">
                             <iconify-icon icon="ic:baseline-plus" class="text-base"></iconify-icon>
                             Thêm dòng dịch vụ
@@ -590,50 +647,79 @@
         <h5 class="font-bold text-base text-neutral-800">Thêm dòng bảng giá dịch vụ Min-late mới</h5>
         <button type="button" onclick="closeModal('create-price-modal')" class="text-secondary-light hover:text-neutral-700 text-xl leading-none">&times;</button>
     </div>
-    <form action="{{ route('minlate_prices.store') }}" method="POST">
+    <form id="create-price-form" action="{{ route('minlate_prices.store') }}" method="POST">
         @csrf
         <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div class="p-3 bg-primary-50/60 border border-primary-200 rounded-xl">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <label for="create_price_template_select" class="form-label font-bold text-xs text-primary-800 mb-0 flex items-center gap-1.5">
+                        <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon>
+                        Chọn dòng mẫu có sẵn (tùy chọn)
+                    </label>
+                    <button type="button" onclick="resetCreatePriceModalForm()"
+                        class="text-[11px] font-semibold text-neutral-500 hover:text-primary-700 underline transition-colors">
+                        Xóa trắng form
+                    </button>
+                </div>
+                <select id="create_price_template_select" class="w-full" style="display: none;">
+                    <option value="">-- Gõ tìm mã, nhóm hoặc tên dịch vụ mẫu để điền nhanh... --</option>
+                    @php
+                        $groupedTemplatePrices = $allMinLatePrices->groupBy(fn ($p) => $p->category_name ?: 'Dịch vụ khác');
+                    @endphp
+                    @foreach($groupedTemplatePrices as $catLabel => $catItems)
+                        <optgroup label="{{ $catLabel }}">
+                            @foreach($catItems as $tplItem)
+                                <option value="{{ $tplItem->id }}">
+                                    {{ $tplItem->code ? '[' . $tplItem->code . '] ' : '' }}{{ $tplItem->product_name }} {{ $tplItem->category_name }}
+                                </option>
+                            @endforeach
+                        </optgroup>
+                    @endforeach
+                </select>
+                <span class="text-[11px] text-neutral-500 block mt-1">Chọn 1 dịch vụ có sẵn để sao chép toàn bộ thông tin làm mẫu, sau đó sửa lại các ô cần thiết rồi lưu thành dòng mới.</span>
+            </div>
+
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhóm dịch vụ (Category)</label>
-                <input type="text" name="category_name" class="form-control rounded-lg" placeholder="Ví dụ: ÉP MẶT, DÁN CẠNH..." value="{{ old('category_name') }}">
+                <input type="text" id="create_category_name" name="category_name" class="form-control rounded-lg" placeholder="Ví dụ: ÉP MẶT, DÁN CẠNH..." value="{{ old('category_name') }}">
             </div>
             
             <div class="grid grid-cols-2 gap-4">
                 <div class="form-group">
                     <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Mã dịch vụ</label>
-                    <input type="text" name="code" class="form-control rounded-lg" placeholder="Ví dụ: ML01, DC01..." value="{{ old('code') }}">
+                    <input type="text" id="create_code" name="code" class="form-control rounded-lg" placeholder="Ví dụ: ML01, DC01..." value="{{ old('code') }}">
                 </div>
                 <div class="form-group">
                     <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Số thứ tự (STT)</label>
-                    <input type="text" name="stt" class="form-control rounded-lg" placeholder="Ví dụ: 1, 2..." value="{{ old('stt') }}">
+                    <input type="text" id="create_stt" name="stt" class="form-control rounded-lg" placeholder="Ví dụ: 1, 2..." value="{{ old('stt') }}">
                 </div>
             </div>
 
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tên sản phẩm / Quy cách dịch vụ <span class="text-danger-500">*</span></label>
-                <textarea name="product_name" rows="3" class="form-control rounded-lg" placeholder="Nhập tên sản phẩm hoặc quy cách gia công dịch vụ..." required>{{ old('product_name') }}</textarea>
+                <textarea id="create_product_name" name="product_name" rows="3" class="form-control rounded-lg" placeholder="Nhập tên sản phẩm hoặc quy cách gia công dịch vụ..." required>{{ old('product_name') }}</textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
                 <div class="form-group">
                     <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đơn vị tính</label>
-                    <input type="text" name="unit" class="form-control rounded-lg text-center" placeholder="Ví dụ: m, cái, tấm..." value="{{ old('unit', 'm') }}">
+                    <input type="text" id="create_unit" name="unit" class="form-control rounded-lg text-center" placeholder="Ví dụ: m, cái, tấm..." value="{{ old('unit', 'm') }}">
                 </div>
                 <div class="form-group">
                     <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đơn giá (VNĐ) <span class="text-danger-500">*</span></label>
-                    <input type="number" name="price" class="form-control rounded-lg text-end font-semibold text-emerald-700" placeholder="0" min="0" required value="{{ old('price') }}">
+                    <input type="number" id="create_price" name="price" class="form-control rounded-lg text-end font-semibold text-emerald-700" placeholder="0" min="0" required value="{{ old('price') }}">
                 </div>
             </div>
 
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Công thức mẫu (Ví dụ: =(E-H-I)*1.05, =F*1.05, =D)</label>
-                <input type="text" name="default_formula" class="form-control rounded-lg font-mono text-xs" placeholder="Ví dụ: =(E-H-I)*1.05, =F*1.05..." value="{{ old('default_formula') }}">
+                <input type="text" id="create_default_formula" name="default_formula" class="form-control rounded-lg font-mono text-xs" placeholder="Ví dụ: =(E-H-I)*1.05, =F*1.05..." value="{{ old('default_formula') }}">
                 <span class="text-[11px] text-neutral-500 block mt-1">Khi chọn dịch vụ này trong bảng chi tiết đơn hàng, công thức sẽ được tự động điền vào ô số lượng.</span>
             </div>
 
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Ghi chú</label>
-                <textarea name="notes" rows="2" class="form-control rounded-lg" placeholder="Nhập ghi chú...">{{ old('notes') }}</textarea>
+                <textarea id="create_notes" name="notes" rows="2" class="form-control rounded-lg" placeholder="Nhập ghi chú...">{{ old('notes') }}</textarea>
             </div>
         </div>
         <div class="px-6 py-4 border-t border-neutral-200 flex gap-3">
@@ -852,6 +938,106 @@
                 flashComboInput(formulaInput);
             }
         });
+    }
+
+    function resetCreatePriceModalForm() {
+        const sel = document.getElementById('create_price_template_select');
+        if (sel && sel.tomselect) {
+            sel.tomselect.clear(true);
+        } else if (sel) {
+            sel.value = '';
+        }
+
+        const defaults = {
+            create_category_name: '',
+            create_code: '',
+            create_stt: '',
+            create_product_name: '',
+            create_unit: 'm',
+            create_price: '',
+            create_default_formula: '',
+            create_notes: '',
+        };
+        Object.entries(defaults).forEach(([id, val]) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val;
+        });
+    }
+
+    function initCreatePriceTemplateTomSelect() {
+        const selectEl = document.getElementById('create_price_template_select');
+        if (!selectEl || selectEl.tomselect || typeof TomSelect === 'undefined') return;
+
+        const ts = new TomSelect(selectEl, {
+            wrapperClass: 'ts-wrapper tom-select-price-template',
+            dropdownClass: 'ts-dropdown tom-select-price-template-dropdown',
+            create: false,
+            placeholder: '🔍 Gõ tìm mã, nhóm hoặc tên dịch vụ mẫu...',
+            allowEmptyOption: true,
+            maxOptions: null,
+            dropdownParent: 'body',
+            searchField: ['text'],
+            render: {
+                item: function(data, escape) {
+                    const item = window.allMinLatePricesMap ? window.allMinLatePricesMap[data.value] : null;
+                    if (!item) return `<div class="truncate text-xs text-neutral-500">${escape(data.text || data.value)}</div>`;
+                    const code = item.code ? `[${item.code}] ` : '';
+                    return `<div class="truncate text-xs font-bold text-neutral-800" title="${escape(code + item.product_name)}">
+                        ${code ? `<span class="text-primary-700 font-bold">${escape(code)}</span>` : ''}<span>${escape(item.product_name)}</span>
+                    </div>`;
+                },
+                option: function(data, escape) {
+                    const item = window.allMinLatePricesMap ? window.allMinLatePricesMap[data.value] : null;
+                    if (!item) return `<div class="text-xs py-1 text-neutral-400">${escape(data.text || data.value)}</div>`;
+                    const priceFmt = item.price ? Number(item.price).toLocaleString('vi-VN') + 'đ' : '0đ';
+                    const unitFmt = item.unit ? '/' + item.unit : '';
+                    const formulaFmt = item.default_formula ? `<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">f: ${escape(item.default_formula)}</span>` : '';
+                    return `<div class="py-1.5 px-2 rounded transition-colors cursor-pointer">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="font-bold text-xs text-neutral-800 min-w-0 flex-1">
+                                ${item.code ? `<span class="text-primary-700 font-mono bg-primary-50 border border-primary-200 px-1.5 py-0.5 rounded text-[11px] mr-1.5 font-bold">[${escape(item.code)}]</span>` : ''}
+                                <span class="font-medium text-neutral-800">${escape(item.product_name)}</span>
+                            </div>
+                            <div class="text-emerald-700 font-bold text-xs whitespace-nowrap shrink-0 flex items-center gap-2">
+                                <span>${priceFmt}${unitFmt}</span>
+                                ${formulaFmt}
+                            </div>
+                        </div>
+                        ${item.category_name ? `<div class="text-[10px] text-neutral-400 mt-0.5">${escape(item.category_name)}</div>` : ''}
+                    </div>`;
+                }
+            }
+        });
+
+        ts.on('change', function(val) {
+            if (!val) return;
+            const item = window.allMinLatePricesMap ? window.allMinLatePricesMap[val] : null;
+            if (!item) return;
+
+            const fields = {
+                create_category_name: item.category_name || '',
+                create_code: item.code || '',
+                create_stt: item.stt || '',
+                create_product_name: item.product_name || '',
+                create_unit: item.unit || '',
+                create_price: (item.price !== null && item.price !== undefined) ? item.price : 0,
+                create_default_formula: item.default_formula || '',
+                create_notes: item.notes || '',
+            };
+            Object.entries(fields).forEach(([id, value]) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.value = value;
+                    flashComboInput(el);
+                }
+            });
+        });
+    }
+
+    function openCreatePriceModal() {
+        initCreatePriceTemplateTomSelect();
+        resetCreatePriceModalForm();
+        openModal('create-price-modal');
     }
 
     function triggerImportExcel() {
@@ -1075,6 +1261,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        initCreatePriceTemplateTomSelect();
         if (typeof TomSelect !== 'undefined') {
             document.querySelectorAll('.combo-quick-price-select').forEach(el => {
                 initComboPriceTomSelect(el);
