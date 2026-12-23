@@ -1,7 +1,12 @@
 @extends('layout.layout')
 @php
     $title    = 'Sắp xếp đơn hàng & Tiến độ';
-    $subTitle = 'Theo dõi tiến độ sản xuất chi tiết theo ngày và công đoạn';
+    $subTitle = 'Theo dõi tiến độ sản xuất và thứ tự ưu tiên đơn Acrylic';
+    $canEditPriority = auth()->user()?->can('view sequence')
+        || auth()->user()?->can('edit order')
+        || auth()->user()?->hasRole('Admin');
+    $seqColSpan = $canEditPriority ? 14 : 13;
+    $seqTailColSpan = $canEditPriority ? 4 : 3;
 
     // Tính toán số liệu thống kê tổng thể
     $grandTotalPlates = 0;
@@ -11,6 +16,8 @@
     $grandTotalDay2 = 0;
     $grandTotalRemaining = 0;
     $totalSuppliesCount = 0;
+    $seenActiveOrderIds = [];
+    $seenPrioritizedOrderIds = [];
 
     foreach ($groupedSupplies as $dateGroup) {
         foreach ($dateGroup['supplies'] as $item) {
@@ -21,9 +28,19 @@
             $grandTotalDay2 += $item['day2Count'];
             $grandTotalRemaining += $item['remainingCount'];
             $totalSuppliesCount++;
+
+            if (empty($item['is_order_done'])) {
+                $oid = $item['order']->id;
+                $seenActiveOrderIds[$oid] = true;
+                if (($item['order_priority'] ?? 0) > 0) {
+                    $seenPrioritizedOrderIds[$oid] = true;
+                }
+            }
         }
     }
 
+    $activeOrdersCount = count($seenActiveOrderIds);
+    $prioritizedOrdersCount = count($seenPrioritizedOrderIds);
     $grandTotalCompleted = $grandTotalDay1 + $grandTotalDay2;
     $completionRate = $grandTotalPlates > 0 ? round(($grandTotalCompleted / $grandTotalPlates) * 100, 1) : 0;
 @endphp
@@ -54,10 +71,37 @@
             max-width: 220px;
         }
     }
+    .seq-row-prioritized {
+        background-color: #fffbeb !important;
+    }
+    .seq-row-prioritized td:first-child {
+        box-shadow: inset 4px 0 0 #f59e0b;
+    }
+    .seq-row-completed {
+        background-color: #f8fafc !important;
+        opacity: 0.72;
+    }
+    .seq-row-completed:hover {
+        opacity: 0.92;
+    }
 </style>
 
 {{-- KHỐI KPI TỔNG QUAN TIẾN ĐỘ (MINI STATS) --}}
-<div class="mb-4" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+<div class="mb-4" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px;">
+    
+    {{-- 0. Đơn ưu tiên --}}
+    <div class="card border border-neutral-200 rounded-xl px-4 py-2 bg-white shadow-none flex items-center justify-between">
+        <div>
+            <span class="text-xs text-neutral-500 font-medium block">Đơn đang ưu tiên</span>
+            <div class="flex items-baseline gap-2 mt-0">
+                <span class="text-xl font-bold text-amber-600">{{ number_format($prioritizedOrdersCount) }}</span>
+                <span class="text-xs text-neutral-400">/ {{ number_format($activeOrdersCount) }} đơn</span>
+            </div>
+        </div>
+        <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <iconify-icon icon="lucide:arrow-up-circle" class="text-lg"></iconify-icon>
+        </div>
+    </div>
     
     {{-- 1. Tổng tấm --}}
     <div class="card border border-neutral-200 rounded-xl px-4 py-2 bg-white shadow-none flex items-center justify-between">
@@ -203,7 +247,7 @@
             <table class="table bordered-table sm-table mb-0 w-full min-w-full no-mobile-cards" id="sequenceTable" data-no-mobile-cards>
                 <thead>
                     <tr class="bg-neutral-50/90 text-neutral-700 border-b border-neutral-200 whitespace-nowrap">
-                        <th class="w-12 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">STT</th>
+                        <th class="w-20 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Thứ tự</th>
                         <th class="seq-col-customer text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Khách hàng</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã đơn</th>
                         <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã màu / Vật tư</th>
@@ -216,6 +260,9 @@
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Thời gian chốt</th>
                         <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Ngày hẹn</th>
                         <th class="text-center py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Hạn giao (Deadline)</th>
+                        @if($canEditPriority)
+                            <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Ưu tiên</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100">
@@ -229,11 +276,13 @@
                             $totalInProd = 0;
                             $totalDay2 = 0;
                             $totalRemaining = 0;
+                            $hasActiveInGroup = $supplies->contains(fn ($it) => empty($it['is_order_done']));
+                            $renderedCompletedDivider = false;
                         @endphp
 
                         {{-- Tiêu đề Banner theo Ngày --}}
                         <tr style="background: linear-gradient(90deg, #f1f5f9 0%, #f8fafc 100%);" class="whitespace-nowrap">
-                            <td colspan="13" class="py-2 px-4 border-y border-neutral-200 text-left">
+                            <td colspan="{{ $seqColSpan }}" class="py-2 px-4 border-y border-neutral-200 text-left">
                                 <div class="flex items-center justify-between flex-wrap gap-2">
                                     <div class="flex items-center gap-2">
                                         <div class="w-6 h-6 rounded-md bg-primary-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
@@ -266,13 +315,38 @@
                                 $totalDay2 += $item['day2Count'];
                                 $totalRemaining += $item['remainingCount'];
 
-                                $isOrderDone = ($item['remainingCount'] == 0 && $item['totalCount'] > 0);
+                                $isOrderDone = (bool) ($item['is_order_done'] ?? ($item['remainingCount'] == 0 && $item['totalCount'] > 0));
+                                $priority = (int) ($item['order_priority'] ?? 0);
+                                $planPosition = $item['plan_position'] ?? null;
                                 $isOverdue = ($order->deadline instanceof \Carbon\CarbonInterface) && $order->deadline->isPast() && !$isOrderDone;
                             @endphp
-                            <tr class="hover:bg-neutral-50/70 transition-colors {{ $isOrderDone ? 'bg-success-50/10' : '' }} whitespace-nowrap">
-                                {{-- STT --}}
-                                <td class="text-center py-2 px-2 text-xs font-semibold text-neutral-400 whitespace-nowrap">
-                                    {{ $itemIndex + 1 }}
+
+                            @if($isOrderDone && $hasActiveInGroup && !$renderedCompletedDivider)
+                                @php $renderedCompletedDivider = true; @endphp
+                                <tr class="bg-emerald-50/70 border-y border-emerald-200 whitespace-nowrap">
+                                    <td colspan="{{ $seqColSpan }}" class="py-1.5 px-4 text-xs font-bold text-emerald-700 uppercase tracking-wide text-left">
+                                        Đơn đã hoàn thành (tự động rơi xuống cuối bảng)
+                                    </td>
+                                </tr>
+                            @endif
+
+                            <tr class="transition-colors whitespace-nowrap {{ $isOrderDone ? 'seq-row-completed' : ($priority > 0 ? 'seq-row-prioritized' : 'hover:bg-neutral-50/70') }}">
+                                {{-- Thứ tự / Ưu tiên --}}
+                                <td class="text-center py-2 px-2 text-xs whitespace-nowrap">
+                                    @if($isOrderDone)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
+                                            Đã xong
+                                        </span>
+                                    @else
+                                        <div class="inline-flex flex-col items-center gap-0.5">
+                                            <span class="inline-flex items-center justify-center min-w-[32px] px-1.5 py-0.5 rounded font-mono text-xs font-bold {{ $priority > 0 ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-800' }}">
+                                                #{{ $planPosition ?? ($itemIndex + 1) }}
+                                            </span>
+                                            @if($priority > 0)
+                                                <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Ưu tiên</span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
 
                                 {{-- Khách hàng --}}
@@ -398,6 +472,38 @@
                                         <span class="text-neutral-400">—</span>
                                     @endif
                                 </td>
+
+                                @if($canEditPriority)
+                                    <td class="text-center py-2 px-3 whitespace-nowrap">
+                                        @if($isOrderDone)
+                                            <span class="text-[11px] text-neutral-400 italic">Đã hoàn thành</span>
+                                        @else
+                                            <div class="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                                                @if(($planPosition ?? 999) > 1)
+                                                    <button type="button"
+                                                        onclick="prioritizeTop({{ $order->id }}, this)"
+                                                        class="btn btn-xs bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded-lg font-semibold inline-flex items-center gap-1 text-[11px] whitespace-nowrap shadow-sm"
+                                                        title="Đưa đơn này lên vị trí #1 trên đầu bảng">
+                                                        <iconify-icon icon="lucide:arrow-up-to-line" class="text-xs"></iconify-icon>
+                                                        <span>Lên đầu</span>
+                                                    </button>
+                                                @else
+                                                    <span class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold whitespace-nowrap">
+                                                        Đầu bảng
+                                                    </span>
+                                                @endif
+
+                                                <button type="button"
+                                                    onclick="openEditPriorityModal({{ $order->id }}, '{{ addslashes($order->order_code ?: '#' . $order->id) }}', {{ (int) ($planPosition ?? 1) }}, {{ $priority > 0 ? 'true' : 'false' }})"
+                                                    class="btn btn-xs bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 px-2 py-1 rounded-lg font-semibold inline-flex items-center gap-1 text-[11px] whitespace-nowrap shadow-sm"
+                                                    title="Sửa thứ tự ưu tiên">
+                                                    <iconify-icon icon="lucide:sliders-horizontal" class="text-xs"></iconify-icon>
+                                                    <span>Sửa</span>
+                                                </button>
+                                            </div>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @endforeach
 
@@ -424,14 +530,14 @@
                             <td class="text-center py-2 px-3 font-bold text-rose-800 bg-rose-100/40">
                                 {{ number_format($totalRemaining) }}
                             </td>
-                            <td colspan="3" class="text-right py-2 px-4 text-xs font-semibold text-neutral-500">
+                            <td colspan="{{ $seqTailColSpan }}" class="text-right py-2 px-4 text-xs font-semibold text-neutral-500">
                                 Tiến độ ngày: {{ $totalPlates > 0 ? round((($totalDay1 + $totalDay2) / $totalPlates) * 100, 1) : 0 }}%
                             </td>
                         </tr>
 
                     @empty
                         <tr>
-                            <td colspan="13" class="text-center py-12 text-neutral-400">
+                            <td colspan="{{ $seqColSpan }}" class="text-center py-12 text-neutral-400">
                                 <div class="w-16 h-16 mx-auto mb-4 bg-neutral-100 rounded-full flex items-center justify-center text-neutral-400 text-3xl">
                                     <iconify-icon icon="solar:box-minimalistic-bold-duotone"></iconify-icon>
                                 </div>
@@ -471,7 +577,7 @@
                         <td class="text-center py-3 px-3 font-bold text-sm {{ $grandTotalRemaining > 0 ? 'text-rose-400' : 'text-emerald-400' }} bg-white/5">
                             {{ number_format($grandTotalRemaining) }}
                         </td>
-                        <td colspan="3" class="text-right py-3 px-4 text-neutral-300 font-semibold">
+                        <td colspan="{{ $seqTailColSpan }}" class="text-right py-3 px-4 text-neutral-300 font-semibold">
                             Tỷ lệ hoàn thành tổng thể: <strong class="text-emerald-400 font-bold text-sm">{{ $completionRate }}%</strong>
                         </td>
                     </tr>
@@ -482,4 +588,140 @@
     </div>
 </div>
 
+{{-- MODAL SỬA ƯU TIÊN --}}
+@if($canEditPriority)
+<div id="editPriorityModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div class="px-5 py-4 border-b border-neutral-200 flex items-center justify-between">
+            <h5 class="text-base font-bold text-neutral-900 mb-0 flex items-center gap-2">
+                <iconify-icon icon="lucide:sliders-horizontal" class="text-amber-500 text-lg"></iconify-icon>
+                <span>Sửa ưu tiên đơn <span id="priorityModalOrderCode" class="text-primary-600 font-mono"></span></span>
+            </h5>
+            <button type="button" onclick="closeEditPriorityModal()" class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">
+                <iconify-icon icon="lucide:x"></iconify-icon>
+            </button>
+        </div>
+
+        <div class="p-5 flex flex-col gap-4">
+            <div>
+                <label for="priorityPositionInput" class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                    Đặt vào vị trí thứ (1 = trên đầu bảng)
+                </label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="priorityPositionInput" min="1" max="{{ max(1, $activeOrdersCount) }}"
+                        class="form-control rounded-xl border-neutral-300 text-sm font-bold w-28 text-center" value="1">
+                    <span class="text-xs text-neutral-500">/ {{ max(1, $activeOrdersCount) }} đơn chưa hoàn thành</span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-neutral-100">
+                <button type="button" onclick="submitPriorityAction('top')"
+                    class="btn flex-1 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <iconify-icon icon="lucide:arrow-up-to-line" class="text-sm"></iconify-icon>
+                    <span>Đưa lên đầu (#1)</span>
+                </button>
+                <button type="button" onclick="submitPriorityAction('position')"
+                    class="btn flex-1 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                    <span>Lưu vị trí</span>
+                </button>
+            </div>
+
+            <button type="button" id="btnClearPriority" onclick="submitPriorityAction('clear')"
+                class="btn w-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 px-4 py-2 rounded-xl text-xs font-semibold hidden">
+                Bỏ ưu tiên (sắp xếp lại theo hạn giao)
+            </button>
+        </div>
+    </div>
+</div>
+@endif
+
+@push('scripts')
+<script>
+    let selectedPriorityOrderId = null;
+    const priorityUrlTemplate = @json(route('orders.sequence.prioritize', ['order' => '__ORDER_ID__']));
+    const csrfToken = @json(csrf_token());
+
+    async function sendPrioritizeRequest(orderId, payload, triggerBtn) {
+        const originalHtml = triggerBtn ? triggerBtn.innerHTML : null;
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.classList.add('opacity-60', 'cursor-not-allowed');
+        }
+
+        try {
+            const url = priorityUrlTemplate.replace('__ORDER_ID__', String(orderId));
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+                alert(data.message || 'Không thể cập nhật ưu tiên.');
+                return;
+            }
+
+            window.location.reload();
+        } catch (err) {
+            alert('Lỗi kết nối máy chủ.');
+        } finally {
+            if (triggerBtn) {
+                triggerBtn.disabled = false;
+                triggerBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+                if (originalHtml !== null) {
+                    triggerBtn.innerHTML = originalHtml;
+                }
+            }
+        }
+    }
+
+    function prioritizeTop(orderId, btn) {
+        sendPrioritizeRequest(orderId, { action: 'top' }, btn);
+    }
+
+    function openEditPriorityModal(orderId, orderCode, currentPosition, hasPriority) {
+        selectedPriorityOrderId = orderId;
+        document.getElementById('priorityModalOrderCode').innerText = orderCode;
+        document.getElementById('priorityPositionInput').value = currentPosition || 1;
+
+        const clearBtn = document.getElementById('btnClearPriority');
+        if (clearBtn) {
+            if (hasPriority) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('editPriorityModal').classList.remove('hidden');
+    }
+
+    function closeEditPriorityModal() {
+        document.getElementById('editPriorityModal').classList.add('hidden');
+        selectedPriorityOrderId = null;
+    }
+
+    function submitPriorityAction(action) {
+        if (!selectedPriorityOrderId) return;
+
+        const payload = { action };
+        if (action === 'position') {
+            const pos = parseInt(document.getElementById('priorityPositionInput').value, 10);
+            if (!pos || pos < 1) {
+                alert('Vui lòng nhập vị trí hợp lệ (>= 1).');
+                return;
+            }
+            payload.position = pos;
+        }
+
+        sendPrioritizeRequest(selectedPriorityOrderId, payload, null);
+    }
+</script>
+@endpush
 @endsection

@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Traits\HasDateFilter;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -20,6 +23,13 @@ class OrderSequenceController extends Controller
     {
         $this->middleware('auth');
         $this->middleware('permission:view sequence', ['only' => ['index', 'export']]);
+        $this->middleware(function ($request, $next) {
+            $user = auth()->user();
+            if (! $user || (! $user->can('view sequence') && ! $user->can('edit order') && ! $user->hasRole('Admin'))) {
+                abort(403, 'Bạn không có quyền chỉnh sửa ưu tiên đơn hàng.');
+            }
+            return $next($request);
+        })->only(['prioritize']);
     }
 
     /**
@@ -41,9 +51,16 @@ class OrderSequenceController extends Controller
             $withRelations[] = 'customer.users:id';
         }
 
+        $hasPriorityColumn = Schema::hasColumn('orders', 'production_priority');
+
         // Lấy các đơn hàng hợp lệ (chỉ lấy đơn acrylic, loại trừ đơn nháp, đơn hủy và đơn nhập kho)
+        $selectColumns = ['id', 'order_code', 'type', 'order_date', 'delivery_days', 'deadline', 'customer_id', 'customer_name', 'status', 'created_at', 'updated_at'];
+        if ($hasPriorityColumn) {
+            $selectColumns[] = 'production_priority';
+        }
+
         $query = Order::with($withRelations)
-            ->select(['id', 'order_code', 'type', 'order_date', 'delivery_days', 'deadline', 'customer_id', 'customer_name', 'status', 'created_at'])
+            ->select($selectColumns)
             ->where('type', 'acrylic')
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereNotNhapKho()
@@ -445,13 +462,24 @@ class OrderSequenceController extends Controller
                 ];
             }
 
+            $isOrderCompletedStatus = ($order->status === 'completed');
+            $isOrderDone = $isOrderCompletedStatus || ($orderTotalPlates > 0 && $orderTotalRemaining === 0);
+            $orderPriority = $hasPriorityColumn ? (int) ($order->production_priority ?? 0) : 0;
+
+            foreach ($orderSupplyRows as &$sRow) {
+                $sRow['is_order_done'] = $isOrderDone;
+                $sRow['order_priority'] = $orderPriority;
+                $sRow['plan_position'] = null;
+            }
+            unset($sRow);
+
             // Lọc theo trạng thái hoàn thành đơn hàng
             if ($completionStatus === 'completed') {
-                if ($orderTotalRemaining > 0 || $orderTotalPlates === 0) {
+                if (!$isOrderDone) {
                     continue;
                 }
             } elseif ($completionStatus === 'uncompleted') {
-                if ($orderTotalRemaining === 0 && $orderTotalPlates > 0) {
+                if ($isOrderDone) {
                     continue;
                 }
             }
@@ -476,37 +504,331 @@ class OrderSequenceController extends Controller
             }
         }
 
-        // Sắp xếp đơn cũ nhất lên đầu (theo thời gian chốt đơn / ngày tạo tăng dần, cùng đơn giữ thứ tự vật tư)
-        $getOrderTs = static function ($order): int {
-            $dt = $order->order_date ?? $order->created_at;
+        $getTs = static function ($dt): ?int {
             if ($dt instanceof \Carbon\CarbonInterface) {
                 return $dt->timestamp;
             }
-            if (!empty($dt) && ($parsed = strtotime((string) $dt)) !== false) {
-                return $parsed;
+            if (!empty($dt) && $dt !== '0000-00-00' && $dt !== '0000-00-00 00:00:00') {
+                $parsed = strtotime((string) $dt);
+                return $parsed !== false ? $parsed : null;
             }
-            return PHP_INT_MAX;
+            return null;
         };
 
+        // Sắp xếp giống kế hoạch sản xuất: chưa xong trên (ưu tiên cao -> hạn giao sớm -> đơn cũ -> ID nhỏ -> supply ID nhỏ), đã xong rơi xuống dưới
         foreach ($groupedData as $dateStr => $group) {
-            $groupedData[$dateStr]['supplies'] = $group['supplies']->sort(function ($a, $b) use ($getOrderTs) {
+            $sortedSupplies = $group['supplies']->sort(function ($a, $b) use ($getTs) {
+                $aDone = (bool) ($a['is_order_done'] ?? false);
+                $bDone = (bool) ($b['is_order_done'] ?? false);
+                if ($aDone !== $bDone) {
+                    return $aDone ? 1 : -1;
+                }
+
                 $oa = $a['order'];
                 $ob = $b['order'];
-                $tsA = $getOrderTs($oa);
-                $tsB = $getOrderTs($ob);
-                if ($tsA !== $tsB) {
-                    return $tsA <=> $tsB;
+
+                if ($aDone) {
+                    $updA = $getTs($oa->updated_at) ?? 0;
+                    $updB = $getTs($ob->updated_at) ?? 0;
+                    if ($updA !== $updB) {
+                        return $updB <=> $updA;
+                    }
+                    if ((int) $oa->id !== (int) $ob->id) {
+                        return (int) $ob->id <=> (int) $oa->id;
+                    }
+                    return (int) $a['supply']->id <=> (int) $b['supply']->id;
                 }
+
+                $prioA = (int) ($a['order_priority'] ?? 0);
+                $prioB = (int) ($b['order_priority'] ?? 0);
+                if ($prioA !== $prioB) {
+                    return $prioB <=> $prioA;
+                }
+
+                $deadA = $getTs($oa->deadline) ?? PHP_INT_MAX;
+                $deadB = $getTs($ob->deadline) ?? PHP_INT_MAX;
+                if ($deadA !== $deadB) {
+                    return $deadA <=> $deadB;
+                }
+
+                $dateA = $getTs($oa->order_date ?? $oa->created_at) ?? PHP_INT_MAX;
+                $dateB = $getTs($ob->order_date ?? $ob->created_at) ?? PHP_INT_MAX;
+                if ($dateA !== $dateB) {
+                    return $dateA <=> $dateB;
+                }
+
                 if ((int) $oa->id !== (int) $ob->id) {
                     return (int) $oa->id <=> (int) $ob->id;
                 }
                 return (int) $a['supply']->id <=> (int) $b['supply']->id;
+            })->values();
+
+            $activePosition = 0;
+            $seenActiveOrderPos = [];
+            $groupedData[$dateStr]['supplies'] = $sortedSupplies->map(function ($row) use (&$activePosition, &$seenActiveOrderPos) {
+                if (empty($row['is_order_done'])) {
+                    $oid = (int) $row['order']->id;
+                    if (!isset($seenActiveOrderPos[$oid])) {
+                        $activePosition++;
+                        $seenActiveOrderPos[$oid] = $activePosition;
+                    }
+                    $row['plan_position'] = $seenActiveOrderPos[$oid];
+                } else {
+                    $row['plan_position'] = null;
+                }
+                return $row;
             })->values();
         }
 
         return collect($groupedData)->filter(function ($day) {
             return $day['supplies']->isNotEmpty();
         })->sortKeys();
+    }
+
+    /**
+     * Cập nhật thứ tự ưu tiên sản xuất đơn hàng ngay trên /orders/sequence.
+     */
+    public function prioritize(Request $request, Order $order)
+    {
+        if (! Schema::hasColumn('orders', 'production_priority')) {
+            $message = 'Hệ thống chưa cập nhật cột production_priority (cần chạy php artisan migrate).';
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+            return back()->with('error', $message);
+        }
+
+        $validated = $request->validate([
+            'action'   => 'nullable|in:top,position,clear',
+            'position' => 'nullable|integer|min:1',
+        ]);
+
+        $action = $validated['action'] ?? 'top';
+        $isCompleted = $this->isAcrylicOrderCompleted($order);
+
+        if ($action !== 'clear' && $isCompleted) {
+            $message = 'Đơn hàng đã hoàn thành, không thể đưa lên ưu tiên.';
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+            return back()->with('error', $message);
+        }
+
+        if ($action === 'clear') {
+            $order->update(['production_priority' => 0]);
+            $message = "Đã bỏ ưu tiên cho đơn {$order->order_code}, đơn quay về sắp xếp theo hạn giao.";
+        } elseif ($action === 'position' && ! empty($validated['position'])) {
+            $targetPosition = (int) $validated['position'];
+
+            DB::transaction(function () use ($order, $targetPosition) {
+                $sortedActive = $this->getActiveAcrylicOrdersQueue();
+
+                $reordered = $sortedActive->reject(fn ($row) => (int) $row->id === (int) $order->id)->values();
+
+                $targetIdx = max(0, min($targetPosition - 1, $reordered->count()));
+                $before = $reordered->slice(0, $targetIdx)->values();
+                $after = $reordered->slice($targetIdx)->values();
+                $finalList = $before->concat([(object) [
+                    'id'                  => (int) $order->id,
+                    'production_priority' => (int) ($order->production_priority ?? 0),
+                ]])->concat($after)->values();
+
+                $lastPrioritizedIdx = $targetIdx;
+                foreach ($finalList as $idx => $item) {
+                    if ($idx > $lastPrioritizedIdx && ((int) ($item->production_priority ?? 0)) > 0) {
+                        $lastPrioritizedIdx = $idx;
+                    }
+                }
+
+                $total = $finalList->count();
+                foreach ($finalList as $idx => $item) {
+                    $newPriority = $idx <= $lastPrioritizedIdx ? (($total - $idx) * 10) : 0;
+                    Order::where('id', $item->id)->update(['production_priority' => $newPriority]);
+                }
+            });
+
+            $message = "Đã cập nhật đơn {$order->order_code} vào vị trí ưu tiên #{$targetPosition}.";
+        } else {
+            $maxPriority = (int) Order::whereNotIn('status', ['draft', 'cancelled', 'completed'])->max('production_priority');
+            $order->update(['production_priority' => $maxPriority + 10]);
+            $message = "Đã đưa đơn {$order->order_code} lên đầu kế hoạch sản xuất.";
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Kiểm tra một đơn hàng đã hoàn thành hết tấm hoặc có trạng thái completed hay chưa.
+     */
+    private function isAcrylicOrderCompleted(Order $order): bool
+    {
+        if ($order->status === 'completed') {
+            return true;
+        }
+
+        $totalQty = (int) DB::table('acrylic_order_items as i')
+            ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+            ->where('s.order_id', $order->id)
+            ->sum('i.quantity');
+
+        if ($totalQty <= 0) {
+            return false;
+        }
+
+        $completedCount = 0;
+        $codeRows = DB::table('acrylic_order_item_codes as c')
+            ->join('acrylic_order_items as i', 'c.acrylic_order_item_id', '=', 'i.id')
+            ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+            ->where('s.order_id', $order->id)
+            ->whereNotNull('c.status')
+            ->where('c.status', '!=', '[]')
+            ->pluck('c.status');
+
+        foreach ($codeRows as $rawStatus) {
+            $logs = is_string($rawStatus) ? json_decode($rawStatus, true) : $rawStatus;
+            if (!is_array($logs)) {
+                continue;
+            }
+            $done = false;
+            foreach ($logs as $log) {
+                if (!is_array($log)) {
+                    continue;
+                }
+                $action = trim(mb_strtolower((string) ($log['action'] ?? '')));
+                if ($this->isFinishingCompletedAction($action)) {
+                    $done = true;
+                } elseif ($action === 'quay lại làm đẹp' || $action === 'quay lại qc' || str_contains($action, 'lỗi')) {
+                    $done = false;
+                }
+            }
+            if ($done) {
+                $completedCount++;
+            }
+        }
+
+        return $completedCount >= $totalQty;
+    }
+
+    private function isFinishingCompletedAction(string $action): bool
+    {
+        return $action === 'hoàn thành làm đẹp'
+            || $action === 'hoàn thành qc'
+            || str_contains($action, 'hoàn thành làm đẹp')
+            || str_contains($action, 'đã xong làm đẹp')
+            || str_contains($action, 'xác nhận làm đẹp')
+            || str_contains($action, 'đóng gói')
+            || str_contains($action, 'giao hàng')
+            || str_contains($action, 'đã nhận')
+            || str_contains($action, 'hoàn thành giao');
+    }
+
+    /**
+     * Danh sách các đơn Acrylic chưa hoàn thành được sắp xếp đúng theo thứ tự ưu tiên toàn cục.
+     */
+    private function getActiveAcrylicOrdersQueue(): Collection
+    {
+        $orders = Order::query()
+            ->select(['id', 'order_code', 'order_date', 'deadline', 'created_at', 'production_priority'])
+            ->where('type', 'acrylic')
+            ->whereNotIn('status', ['draft', 'cancelled', 'completed'])
+            ->whereNotNhapKho()
+            ->whereHas('supplies')
+            ->get();
+
+        if ($orders->isEmpty()) {
+            return collect();
+        }
+
+        $orderIds = $orders->pluck('id')->all();
+        $totals = [];
+        foreach (array_chunk($orderIds, 500) as $chunk) {
+            $rows = DB::table('acrylic_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $chunk)
+                ->groupBy('s.order_id')
+                ->selectRaw('s.order_id, SUM(COALESCE(i.quantity, 0)) as total_qty')
+                ->get();
+            foreach ($rows as $r) {
+                $totals[(int) $r->order_id] = (int) ($totals[(int) $r->order_id] ?? 0) + (int) $r->total_qty;
+            }
+        }
+
+        $completedMap = [];
+        foreach (array_chunk($orderIds, 500) as $chunk) {
+            $codeRows = DB::table('acrylic_order_item_codes as c')
+                ->join('acrylic_order_items as i', 'c.acrylic_order_item_id', '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $chunk)
+                ->whereNotNull('c.status')
+                ->where('c.status', '!=', '[]')
+                ->select(['s.order_id', 'c.status'])
+                ->get();
+
+            foreach ($codeRows as $cr) {
+                $logs = json_decode((string) $cr->status, true);
+                if (!is_array($logs)) {
+                    continue;
+                }
+                $done = false;
+                foreach ($logs as $log) {
+                    if (!is_array($log)) {
+                        continue;
+                    }
+                    $action = trim(mb_strtolower((string) ($log['action'] ?? '')));
+                    if ($this->isFinishingCompletedAction($action)) {
+                        $done = true;
+                    } elseif ($action === 'quay lại làm đẹp' || $action === 'quay lại qc' || str_contains($action, 'lỗi')) {
+                        $done = false;
+                    }
+                }
+                if ($done) {
+                    $oid = (int) $cr->order_id;
+                    $completedMap[$oid] = ($completedMap[$oid] ?? 0) + 1;
+                }
+            }
+        }
+
+        $active = $orders->filter(function ($o) use ($totals, $completedMap) {
+            $total = $totals[(int) $o->id] ?? 0;
+            $done = $completedMap[(int) $o->id] ?? 0;
+            return !($total > 0 && $done >= $total);
+        });
+
+        $getTs = static function ($dt): ?int {
+            if ($dt instanceof \Carbon\CarbonInterface) {
+                return $dt->timestamp;
+            }
+            if (!empty($dt) && ($parsed = strtotime((string) $dt)) !== false) {
+                return $parsed;
+            }
+            return null;
+        };
+
+        return $active->sort(function ($a, $b) use ($getTs) {
+            $prioA = (int) ($a->production_priority ?? 0);
+            $prioB = (int) ($b->production_priority ?? 0);
+            if ($prioA !== $prioB) {
+                return $prioB <=> $prioA;
+            }
+            $deadA = $getTs($a->deadline) ?? PHP_INT_MAX;
+            $deadB = $getTs($b->deadline) ?? PHP_INT_MAX;
+            if ($deadA !== $deadB) {
+                return $deadA <=> $deadB;
+            }
+            $dateA = $getTs($a->order_date ?? $a->created_at) ?? PHP_INT_MAX;
+            $dateB = $getTs($b->order_date ?? $b->created_at) ?? PHP_INT_MAX;
+            if ($dateA !== $dateB) {
+                return $dateA <=> $dateB;
+            }
+            return (int) $a->id <=> (int) $b->id;
+        })->values();
     }
 
     /**

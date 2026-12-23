@@ -252,6 +252,19 @@
                             Xuất Excel
                         </a>
                         <x-table-column-toggle table-id="minlatePricesTable" />
+                        @can('edit supply')
+                        <form action="{{ route('minlate_prices.combos.sync_prices') }}" method="POST" class="inline-block"
+                              onsubmit="return confirm('Áp dụng đơn giá mới nhất từ Bảng giá dịch vụ sang tất cả Tổ hợp dịch vụ (Combo)?\n\nHệ thống sẽ cập nhật cột Đơn giá cho các dòng khớp mã hoặc tên dịch vụ; công thức và đơn giá chỉ giữ nguyên.');">
+                            @csrf
+                            <input type="hidden" name="target_tab" value="combos">
+                            <button type="submit"
+                                class="btn bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-300 text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-2xs font-semibold"
+                                title="Cập nhật đơn giá mới từ bảng giá này sang toàn bộ Combo">
+                                <iconify-icon icon="lucide:refresh-cw" class="text-base"></iconify-icon>
+                                <span>Áp dụng giá sang Combo</span>
+                            </button>
+                        </form>
+                        @endcan
                         @can('add supply')
                         <button type="button" onclick="triggerImportExcel()"
                             class="btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border border-emerald-200 text-xs btn-sm px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-2xs font-semibold">
@@ -419,7 +432,22 @@
                     @endforeach
                 </div>
 
-                <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    @can('edit supply')
+                    <form action="{{ route('minlate_prices.combos.sync_prices') }}" method="POST" class="inline-block"
+                          onsubmit="return confirm('Đồng bộ đơn giá mới nhất từ Bảng giá dịch vụ (tab 1) vào tất cả Tổ hợp dịch vụ (Combo)?\n\nHệ thống chỉ cập nhật cột Đơn giá cho các dòng khớp mã hoặc tên dịch vụ; công thức và đơn giá chỉ giữ nguyên.');">
+                        @csrf
+                        <input type="hidden" name="target_tab" value="combos">
+                        @if(!empty($comboOrderType))
+                            <input type="hidden" name="combo_type" value="{{ $comboOrderType }}">
+                        @endif
+                        <button type="submit"
+                                class="btn bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-300 text-xs btn-sm px-3.5 py-2 rounded-lg flex items-center gap-1.5 font-bold shadow-2xs">
+                            <iconify-icon icon="lucide:refresh-cw" class="text-base"></iconify-icon>
+                            <span>Đồng bộ giá từ Bảng giá</span>
+                        </button>
+                    </form>
+                    @endcan
                     @can('add supply')
                     <button type="button" onclick="openModal('create-combo-modal')"
                             class="btn btn-primary text-xs btn-sm px-3.5 py-2 rounded-lg flex items-center gap-1.5 font-bold shadow-sm">

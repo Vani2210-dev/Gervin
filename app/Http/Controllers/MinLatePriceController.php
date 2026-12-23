@@ -19,7 +19,7 @@ class MinLatePriceController extends Controller
     {
         $this->middleware('permission:view supply',   ['only' => ['index', 'export', 'getCombosApi']]);
         $this->middleware('permission:add supply',    ['only' => ['store', 'import', 'storeCombo']]);
-        $this->middleware('permission:edit supply',   ['only' => ['update', 'updateCombo']]);
+        $this->middleware('permission:edit supply',   ['only' => ['update', 'updateCombo', 'syncComboPrices']]);
         $this->middleware('permission:delete supply', ['only' => ['destroy', 'destroyCombo']]);
     }
 
@@ -656,6 +656,125 @@ class MinLatePriceController extends Controller
             ->get();
 
         return response()->json($combos);
+    }
+
+    /**
+     * Đồng bộ đơn giá từ Bảng giá dịch vụ Min-late sang tất cả Tổ hợp dịch vụ (Combo)
+     */
+    public function syncComboPrices(Request $request)
+    {
+        $prices = MinLatePrice::orderByDesc('id')->get([
+            'id',
+            'code',
+            'product_name',
+            'unit',
+            'price',
+        ]);
+
+        $byCode = [];
+        $byName = [];
+        $normalizeName = static fn (?string $val): string => mb_strtolower(
+            trim((string) preg_replace('/\s+/', ' ', (string) $val))
+        );
+
+        foreach ($prices as $mlp) {
+            $codeKey = strtoupper(trim((string) ($mlp->code ?? '')));
+            if ($codeKey !== '' && !isset($byCode[$codeKey])) {
+                $byCode[$codeKey] = $mlp;
+            }
+
+            $nameKey = $normalizeName($mlp->product_name);
+            if ($nameKey !== '') {
+                $byName[$nameKey][] = $mlp;
+            }
+        }
+
+        $matchedCount = 0;
+        $updatedItemsCount = 0;
+        $updatedCombosCount = 0;
+
+        DB::transaction(function () use ($byCode, $byName, $normalizeName, &$matchedCount, &$updatedItemsCount, &$updatedCombosCount) {
+            $combos = OrderServiceCombo::all();
+
+            foreach ($combos as $combo) {
+                $items = is_array($combo->items) ? $combo->items : [];
+                if (empty($items)) {
+                    continue;
+                }
+
+                $comboChanged = false;
+
+                foreach ($items as $idx => $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+
+                    $codeKey = strtoupper(trim((string) ($item['code'] ?? '')));
+                    $nameKey = $normalizeName($item['name'] ?? '');
+                    $unitKey = $normalizeName($item['unit'] ?? '');
+
+                    $matched = null;
+                    if ($codeKey !== '' && isset($byCode[$codeKey])) {
+                        $matched = $byCode[$codeKey];
+                    } elseif ($nameKey !== '' && isset($byName[$nameKey])) {
+                        $candidates = $byName[$nameKey];
+                        if (count($candidates) === 1) {
+                            $matched = $candidates[0];
+                        } elseif ($unitKey !== '') {
+                            foreach ($candidates as $cand) {
+                                if ($normalizeName($cand->unit ?? '') === $unitKey) {
+                                    $matched = $cand;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!$matched) {
+                            $distinctPrices = collect($candidates)->map(fn ($c) => round((float) $c->price, 2))->unique();
+                            if ($distinctPrices->count() === 1) {
+                                $matched = $candidates[0];
+                            }
+                        }
+                    }
+
+                    if (!$matched) {
+                        continue;
+                    }
+
+                    $matchedCount++;
+                    $newPrice = round((float) $matched->price, 2);
+                    $oldPrice = round((float) ($item['price'] ?? 0), 2);
+
+                    if ($oldPrice !== $newPrice) {
+                        $items[$idx]['price'] = (float) $matched->price;
+                        $comboChanged = true;
+                        $updatedItemsCount++;
+                    }
+
+                    if ($codeKey === '' && !empty($matched->code)) {
+                        $items[$idx]['code'] = trim((string) $matched->code);
+                        $comboChanged = true;
+                    }
+                }
+
+                if ($comboChanged) {
+                    $combo->items = array_values($items);
+                    $combo->save();
+                    $updatedCombosCount++;
+                }
+            }
+        });
+
+        $msg = $updatedItemsCount > 0
+            ? "Đã áp dụng bảng giá sang Combo: cập nhật {$updatedItemsCount} dòng dịch vụ trong {$updatedCombosCount} tổ hợp (trên tổng {$matchedCount} dòng khớp bảng giá)."
+            : "Đã kiểm tra {$matchedCount} dòng dịch vụ khớp bảng giá trong các Combo, đơn giá hiện tại đã đồng bộ sẵn.";
+
+        $targetTab = $request->input('target_tab') === 'prices' ? 'prices' : 'combos';
+        $params = ['tab' => $targetTab];
+        if ($request->filled('combo_type')) {
+            $params['combo_type'] = $request->input('combo_type');
+        }
+
+        return redirect()->route('minlate_prices.index', $params)->with('success', $msg);
     }
 
     /**

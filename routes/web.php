@@ -21,7 +21,6 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QrCodeGeneratorController;
 use App\Http\Controllers\OrderSequenceController;
-use App\Http\Controllers\ProductionPlanController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\SupplierController;
@@ -285,6 +284,7 @@ Route::middleware(['auth'])->group(function () {
     // Min-late Prices & Service Combos
     Route::get('minlate-prices/export', [MinLatePriceController::class, 'export'])->name('minlate_prices.export');
     Route::post('minlate-prices/import', [MinLatePriceController::class, 'import'])->name('minlate_prices.import');
+    Route::post('minlate-prices/combos/sync-prices', [MinLatePriceController::class, 'syncComboPrices'])->name('minlate_prices.combos.sync_prices');
     Route::post('minlate-prices/combos', [MinLatePriceController::class, 'storeCombo'])->name('minlate_prices.combos.store');
     Route::put('minlate-prices/combos/{combo}', [MinLatePriceController::class, 'updateCombo'])->name('minlate_prices.combos.update');
     Route::delete('minlate-prices/combos/{combo}', [MinLatePriceController::class, 'destroyCombo'])->name('minlate_prices.combos.destroy');
@@ -430,8 +430,11 @@ Route::middleware(['auth'])->group(function () {
     // Sắp xếp đơn hàng (phải đặt TRƯỚC Route::resource('orders') để không bị dính orders/{order})
     Route::get('orders/sequence', [OrderSequenceController::class, 'index'])->name('orders.sequence');
     Route::get('orders/sequence/export', [OrderSequenceController::class, 'export'])->name('orders.sequence.export');
-    Route::get('orders/production-plan', [ProductionPlanController::class, 'index'])->name('orders.production-plan');
-    Route::post('orders/production-plan/{order}/prioritize', [ProductionPlanController::class, 'prioritize'])->name('orders.production-plan.prioritize');
+    Route::post('orders/sequence/{order}/prioritize', [OrderSequenceController::class, 'prioritize'])->name('orders.sequence.prioritize');
+    Route::get('orders/production-plan', function () {
+        return redirect()->route('orders.sequence', request()->query());
+    })->name('orders.production-plan');
+    Route::post('orders/production-plan/{order}/prioritize', [OrderSequenceController::class, 'prioritize'])->name('orders.production-plan.prioritize');
 
     // Chuyển hướng tương thích cho URL cũ
     Route::get('manufactures/sequence', function () {

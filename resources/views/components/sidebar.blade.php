@@ -45,9 +45,9 @@
                 </a>
             </li>
 
-            {{-- Nhóm Báo cáo (gộp 3 mục ít dùng) --}}
+            {{-- Nhóm Báo cáo (gộp 2 mục ít dùng) --}}
             @if(auth()->check() && (auth()->user()->can('view revenue report') || auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin')))
-            <li class="dropdown {{ request()->routeIs('reports.revenue*', 'orders.sequence*', 'orders.production-plan*') ? 'dropdown-open active-page' : '' }}">
+            <li class="dropdown {{ request()->routeIs('reports.revenue*', 'orders.sequence*') ? 'dropdown-open active-page' : '' }}">
                 <a href="javascript:void(0)">
                     <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon"></iconify-icon>
                     <span>Báo cáo</span>
@@ -63,11 +63,6 @@
                         <a href="{{ route('orders.sequence') }}"><i class="ri-circle-fill circle-icon text-amber-500 w-auto"></i> Sắp xếp đơn hàng</a>
                     </li>
                     @endcan
-                    @if(auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
-                    <li class="{{ request()->routeIs('orders.production-plan*') ? 'active-page' : '' }}">
-                        <a href="{{ route('orders.production-plan') }}"><i class="ri-circle-fill circle-icon text-purple-600 w-auto"></i> Kế hoạch sản xuất</a>
-                    </li>
-                    @endif
                 </ul>
             </li>
             @endif
