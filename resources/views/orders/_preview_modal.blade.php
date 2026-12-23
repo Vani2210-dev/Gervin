@@ -1009,7 +1009,7 @@
                     </button>
                 @else
                     @can('edit order')
-                        @if(!in_array($acrylicOrder->status, ['in_production', 'cancelled']))
+                        @if(!in_array($acrylicOrder->status, ['in_production', 'completed', 'cancelled']) || auth()->user()?->hasRole('Admin'))
                             <a href="{{ route('orders.edit', $acrylicOrder) }}" class="btn btn-primary px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-2">
                                 <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon>
                                 <span>Chỉnh sửa đơn hàng</span>

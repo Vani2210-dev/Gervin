@@ -278,16 +278,18 @@
                         </button>
 
                         {{-- Nút Kế toán duyệt & Yêu cầu sửa / Thu hồi --}}
-                        @if(auth()->user()?->canApproveAccountantOrder() && !in_array($acrylicOrder->status, ['completed', 'cancelled']))
+                        @if(auth()->user()?->canApproveAccountantOrder() && $acrylicOrder->status !== 'cancelled')
                             @if(!$acrylicOrder->accountant_approved_by)
-                                <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Kế toán xác nhận duyệt đơn hàng {{ $acrylicOrder->order_code }}?')" class="m-0 inline-block">
-                                    @csrf
-                                    <input type="hidden" name="status" value="accountant_approve">
-                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
-                                        <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
-                                        <span>Kế toán duyệt</span>
-                                    </button>
-                                </form>
+                                @if($acrylicOrder->status !== 'completed')
+                                    <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Kế toán xác nhận duyệt đơn hàng {{ $acrylicOrder->order_code }}?')" class="m-0 inline-block">
+                                        @csrf
+                                        <input type="hidden" name="status" value="accountant_approve">
+                                        <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
+                                            <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                                            <span>Kế toán duyệt</span>
+                                        </button>
+                                    </form>
+                                @endif
                                 <button type="button" onclick="openRequestEditModal('{{ route('orders.update-status', $acrylicOrder) }}', '{{ $acrylicOrder->order_code }}', 'accountant')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 transition-all flex items-center gap-1 cursor-pointer">
                                     <iconify-icon icon="lucide:alert-circle" class="text-sm text-amber-600"></iconify-icon>
                                     <span>KT yêu cầu sửa</span>
@@ -956,10 +958,10 @@
                     @endif
                 @endif
                 @php
-                    $isNotInProduction = !in_array($acrylicOrder->status, ['completed', 'cancelled']);
-                    $canReqShowAccountant = auth()->user()?->canApproveAccountantOrder() && $isNotInProduction;
-                    $canReqShowTechnical = auth()->user()?->canApproveTechnicalOrder() && $isNotInProduction;
-                    $canReqShowSale = (auth()->user()?->can('edit order') || $acrylicOrder->created_by === auth()->id() || auth()->user()?->hasRole('Admin')) && $isNotInProduction && $acrylicOrder->isLockedForEdit();
+                    $canRequestEditOrder = $acrylicOrder->status !== 'cancelled';
+                    $canReqShowAccountant = auth()->user()?->canApproveAccountantOrder() && $canRequestEditOrder;
+                    $canReqShowTechnical = auth()->user()?->canApproveTechnicalOrder() && $canRequestEditOrder;
+                    $canReqShowSale = (auth()->user()?->can('edit order') || $acrylicOrder->created_by === auth()->id() || auth()->user()?->hasRole('Admin')) && $canRequestEditOrder && $acrylicOrder->isLockedForEdit();
                 @endphp
                 @if($canReqShowAccountant && $acrylicOrder->accountant_approved_by)
                     <button type="button" onclick="openRequestEditModal('{{ route('orders.update-status', $acrylicOrder) }}', '{{ $acrylicOrder->order_code }}', 'accountant')"
@@ -981,7 +983,7 @@
                             title="Yêu cầu sửa: {{ $acrylicOrder->edit_reason }}">
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Sửa đơn theo yêu cầu
                         </a>
-                    @elseif(!in_array($acrylicOrder->status, ['in_production', 'cancelled']))
+                    @elseif(!in_array($acrylicOrder->status, ['in_production', 'completed', 'cancelled']) || auth()->user()?->hasRole('Admin'))
                         <a href="{{ route('orders.edit', $acrylicOrder) }}"
                             class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-neutral-900 hover:bg-black text-white shadow-sm text-sm transition-colors cursor-pointer">
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Chỉnh sửa đơn hàng
@@ -989,7 +991,7 @@
                     @else
                         <button type="button" disabled
                             class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-neutral-300 text-neutral-500 shadow-sm text-sm cursor-not-allowed"
-                            title="{{ $acrylicOrder->status === 'in_production' ? 'Đơn hàng đang sản xuất, không thể chỉnh sửa' : 'Đơn hàng đã bị hủy, không thể chỉnh sửa' }}">
+                            title="{{ in_array($acrylicOrder->status, ['in_production', 'completed']) ? 'Đơn hàng đang sản xuất hoặc đã hoàn thành, chỉ Admin sửa trực tiếp hoặc Kế toán bấm Yêu cầu sửa' : 'Đơn hàng đã bị hủy, không thể chỉnh sửa' }}">
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Chỉnh sửa đơn hàng
                         </button>
                     @endif

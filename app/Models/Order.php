@@ -895,7 +895,13 @@ class Order extends Model
      */
     public function checkAndMarkCompleted(): bool
     {
-        if ($this->status === 'completed' || in_array($this->status, ['draft', 'cancelled'])) {
+        if (
+            $this->status === 'completed'
+            || in_array($this->status, ['draft', 'cancelled'])
+            || $this->isRequestedEdit()
+            || !$this->accountant_approved_by
+            || !$this->technical_approved_by
+        ) {
             return false;
         }
 
