@@ -41,9 +41,10 @@ class OrderSequenceController extends Controller
             $withRelations[] = 'customer.users:id';
         }
 
-        // Lấy các đơn hàng hợp lệ (loại trừ đơn nháp, đơn hủy và đơn nhập kho)
+        // Lấy các đơn hàng hợp lệ (chỉ lấy đơn acrylic, loại trừ đơn nháp, đơn hủy và đơn nhập kho)
         $query = Order::with($withRelations)
             ->select(['id', 'order_code', 'type', 'order_date', 'delivery_days', 'deadline', 'customer_id', 'customer_name', 'status', 'created_at'])
+            ->where('type', 'acrylic')
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereNotNhapKho()
             ->whereHas('supplies');
