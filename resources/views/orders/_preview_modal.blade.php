@@ -67,6 +67,26 @@
 
     $totalArea = $acrylicOrder->total_area;
 
+    $formatPreviewNum = static function ($value, string $unit = ''): string {
+        $num = round((float) $value, 2);
+        if ($num <= 0) {
+            return '—';
+        }
+        $formatted = rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
+        return $unit !== '' ? ($formatted . ' ' . $unit) : $formatted;
+    };
+    $hasMinLatePreview = false;
+    $minLateGrandTotals = [
+        'straight'       => 0.0,
+        'beveled'        => 0.0,
+        'vat_moi'        => 0.0,
+        'ban_rong_40_59' => 0.0,
+        'ban_rong_17_39' => 0.0,
+        'ban_rong_25_35' => 0.0,
+        'beveled_handle' => 0.0,
+        'cnc'            => 0.0,
+    ];
+
     $discountAmt = $acrylicOrder->discount_amount ?? 0;
     $vatAmt = $acrylicOrder->vat_amount ?? 0;
     $additionalDiscountAmt = $acrylicOrder->additional_discount_amount ?? 0;
@@ -435,7 +455,19 @@
 
                                     @elseif($previewSupplyType === 'min_late')
                                         {{-- Bảng Min Late / Flywood --}}
-                                        @php $sumQty = 0; @endphp
+                                        @php
+                                            $hasMinLatePreview = true;
+                                            $sumQty = 0;
+                                            $sumStraight = 0.0;
+                                            $sumBeveled = 0.0;
+                                            $sumVatMoi = 0.0;
+                                            $sumBanRong4059 = 0.0;
+                                            $sumBanRong1739 = 0.0;
+                                            $sumBanRong2535 = 0.0;
+                                            $sumBanRong = 0.0;
+                                            $sumBeveledHandle = 0.0;
+                                            $sumCnc = 0.0;
+                                        @endphp
                                         <table class="w-full preview-supply-table" style="border-collapse: collapse; width: 100%;">
                                             <thead>
                                                 <tr style="background-color: #f1f5f9;">
@@ -467,6 +499,35 @@
                                                     @php
                                                         $isLabor = $isGiaDayLabor($item->name ?? ($item->product_name ?? ''), $item->notes ?? '');
                                                         $sumQty += (float)($item->quantity ?? 0);
+                                                        $rowStraight = (float)($item->straight_paste_length ?? 0);
+                                                        $rowBeveled = (float)($item->beveled_length ?? 0);
+                                                        $rowVatMoi = (float)($item->vat_moi_length ?? 0);
+                                                        $rowBr4059 = (float)($item->ban_rong_40_59 ?? 0);
+                                                        $rowBr1739 = (float)($item->ban_rong_17_39 ?? 0);
+                                                        $rowBr2535 = (float)($item->ban_rong_25_35 ?? 0);
+                                                        $rowBanRong = $rowBr4059 + $rowBr1739 + $rowBr2535;
+                                                        $rowBeveledHandle = (float)($item->beveled_handle ?? 0);
+                                                        $rowCnc = (float)($item->cnc ?? 0);
+
+                                                        $sumStraight += $rowStraight;
+                                                        $sumBeveled += $rowBeveled;
+                                                        $sumVatMoi += $rowVatMoi;
+                                                        $sumBanRong4059 += $rowBr4059;
+                                                        $sumBanRong1739 += $rowBr1739;
+                                                        $sumBanRong2535 += $rowBr2535;
+                                                        $sumBanRong += $rowBanRong;
+                                                        $sumBeveledHandle += $rowBeveledHandle;
+                                                        $sumCnc += $rowCnc;
+
+                                                        $minLateGrandTotals['straight'] += $rowStraight;
+                                                        $minLateGrandTotals['beveled'] += $rowBeveled;
+                                                        $minLateGrandTotals['vat_moi'] += $rowVatMoi;
+                                                        $minLateGrandTotals['ban_rong_40_59'] += $rowBr4059;
+                                                        $minLateGrandTotals['ban_rong_17_39'] += $rowBr1739;
+                                                        $minLateGrandTotals['ban_rong_25_35'] += $rowBr2535;
+                                                        $minLateGrandTotals['beveled_handle'] += $rowBeveledHandle;
+                                                        $minLateGrandTotals['cnc'] += $rowCnc;
+
                                                         $sizes = is_array($item->size) ? $item->size : (json_decode($item->size, true) ?? []);
                                                         $edges = is_array($item->edge_gluing) ? $item->edge_gluing : (json_decode($item->edge_gluing, true) ?? []);
                                                         $edgeTxt = !empty($edges) ? implode(', ', array_filter($edges)) : '—';
@@ -502,7 +563,7 @@
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->straight_paste_length ?? 0) > 0) ? $item->straight_paste_length : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->beveled_length ?? 0) > 0) ? $item->beveled_length : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->vat_moi_length ?? 0) > 0) ? $item->vat_moi_length : '—' }}</td>
-                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->ban_rong_40_59 ?? 0) > 0) ? $item->ban_rong_40_59 : (((float)($item->ban_rong_17_39 ?? 0) > 0) ? $item->ban_rong_17_39 : (((float)($item->ban_rong_25_35 ?? 0) > 0) ? $item->ban_rong_25_35 : '—')) }}</td>
+                                                        <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ $rowBanRong > 0 ? round($rowBanRong, 2) : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; color: #0f172a; font-size: 13px; white-space: nowrap;">{{ ((float)($item->beveled_handle ?? 0) > 0) ? $item->beveled_handle : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; {{ ((float)($item->cnc ?? 0) > 0) ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #0f172a;' }} font-size: 13px; white-space: nowrap;">{{ ((float)($item->cnc ?? 0) > 0) ? $item->cnc : '—' }}</td>
                                                         <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; {{ $hasCnc ? 'color: #b45309; background-color: #fef9c3; font-weight: 700;' : 'color: #64748b;' }} font-size: 13px; white-space: nowrap;">{{ $item->notes ?: '—' }}</td>
@@ -524,7 +585,16 @@
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1;"></td>
                                                     <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $sumQty }}</td>
-                                                    <td colspan="10" style="border: 1px solid #cbd5e1;"></td>
+                                                    <td style="border: 1px solid #cbd5e1;"></td>
+                                                    <td style="border: 1px solid #cbd5e1;"></td>
+                                                    <td style="border: 1px solid #cbd5e1;"></td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumStraight, 'm') }}</td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumBeveled, 'm') }}</td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumVatMoi, 'm') }}</td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumBanRong, 'm') }}</td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #0f172a; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumBeveledHandle) }}</td>
+                                                    <td style="border: 1px solid #cbd5e1; padding: 8px 8px; text-align: center; color: #b45309; font-size: 13px; font-weight: 700; white-space: nowrap;">{{ $formatPreviewNum($sumCnc) }}</td>
+                                                    <td style="border: 1px solid #cbd5e1;"></td>
                                                 </tr>
                                             </tfoot>
                                         </table>
@@ -723,6 +793,36 @@
                             <div class="text-base font-bold text-neutral-800">{{ $acrylicOrder->isNhapKho() ? '0 đ' : number_format(round($subTotal, -3), 0, ',', '.') . ' đ' }}</div>
                         </div>
                     </div>
+                    @if($hasMinLatePreview)
+                        <div class="rounded-lg border border-neutral-200 overflow-hidden bg-white">
+                            <table class="w-full preview-supply-table" style="border-collapse: collapse; width: 100%; table-layout: fixed;">
+                                <thead>
+                                    <tr style="background-color: #f8fafc;">
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Dán thẳng <span class="text-primary-600">(E)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Dán vát <span class="text-primary-600">(F)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Vát mòi <span class="text-primary-600">(G)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Bản rộng 40-59mm <span class="text-primary-600">(H)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Bản rộng 17-39mm <span class="text-primary-600">(I)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Bản rộng 25-35mm <span class="text-primary-600">(J)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Vát tay nắm âm <span class="text-primary-600">(K)</span></th>
+                                        <th style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #475569; font-weight: 700; font-size: 11px;">Số tấm CNC <span class="text-primary-600">(L)</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['straight'] > 0 ? $formatPreviewNum($minLateGrandTotals['straight'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['beveled'] > 0 ? $formatPreviewNum($minLateGrandTotals['beveled'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['vat_moi'] > 0 ? $formatPreviewNum($minLateGrandTotals['vat_moi'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['ban_rong_40_59'] > 0 ? $formatPreviewNum($minLateGrandTotals['ban_rong_40_59'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['ban_rong_17_39'] > 0 ? $formatPreviewNum($minLateGrandTotals['ban_rong_17_39'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['ban_rong_25_35'] > 0 ? $formatPreviewNum($minLateGrandTotals['ban_rong_25_35'], 'm') : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #0f172a; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['beveled_handle'] > 0 ? $formatPreviewNum($minLateGrandTotals['beveled_handle']) : '0' }}</td>
+                                        <td style="border: 1px solid #cbd5e1; padding: 5px 4px; text-align: center; color: #b45309; font-weight: 700; font-size: 13px;">{{ $minLateGrandTotals['cnc'] > 0 ? $formatPreviewNum($minLateGrandTotals['cnc']) : '0' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
                     @if(!$acrylicOrder->isNhapKho())
                         <div class="preview-price-block space-y-1.5">
                         <div class="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-1.5">

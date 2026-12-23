@@ -216,6 +216,11 @@
                             <input type="hidden" name="tab" value="prices">
                             <input type="hidden" name="per_page" value="{{ $perPage }}">
                             <input type="hidden" name="filter_category" value="{{ $filterCategory }}">
+                            @foreach(['date_preset', 'start_date', 'end_date'] as $dfKey)
+                                @if(request()->has($dfKey))
+                                    <input type="hidden" name="{{ $dfKey }}" value="{{ request($dfKey) }}">
+                                @endif
+                            @endforeach
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
                                 <input type="text" name="search" class="form-control form-control-sm border-neutral-200 rounded-lg pl-9 pr-3 w-60 md:w-72" placeholder="Tìm tên dịch vụ, mã, ghi chú..." value="{{ $search }}">
@@ -227,6 +232,11 @@
                             <input type="hidden" name="tab" value="prices">
                             <input type="hidden" name="per_page" value="{{ $perPage }}">
                             <input type="hidden" name="search" value="{{ $search }}">
+                            @foreach(['date_preset', 'start_date', 'end_date'] as $dfKey)
+                                @if(request()->has($dfKey))
+                                    <input type="hidden" name="{{ $dfKey }}" value="{{ request($dfKey) }}">
+                                @endif
+                            @endforeach
                             <select name="filter_category" class="form-select form-select-sm border-neutral-200 rounded-lg max-w-xs"
                                 onchange="document.getElementById('categoryFilterForm').submit()">
                                 <option value="">-- Lọc theo nhóm dịch vụ --</option>
@@ -273,6 +283,7 @@
                         </button>
                         <form id="importExcelForm" action="{{ route('minlate_prices.import') }}" method="POST" enctype="multipart/form-data" style="display: none;">
                             @csrf
+                            <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
                             <input type="file" id="excelImportFileInput" name="file" accept=".xlsx,.xls" onchange="submitImportForm()">
                         </form>
                         <button type="button" onclick="openCreatePriceModal()"
@@ -298,6 +309,11 @@
                             <input type="hidden" name="tab" value="prices">
                             <input type="hidden" name="search" value="{{ $search }}">
                             <input type="hidden" name="filter_category" value="{{ $filterCategory }}">
+                            @foreach(['date_preset', 'start_date', 'end_date'] as $dfKey)
+                                @if(request()->has($dfKey))
+                                    <input type="hidden" name="{{ $dfKey }}" value="{{ request($dfKey) }}">
+                                @endif
+                            @endforeach
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
                                 @foreach([15, 25, 50, 100] as $option)
@@ -376,6 +392,7 @@
                                             <form method="POST" action="{{ route('minlate_prices.destroy', $item) }}"
                                                 onsubmit="return confirm('Xóa dòng bảng giá dịch vụ Min-late này?')">
                                                 @csrf @method('DELETE')
+                                                <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
                                                 <button type="submit"
                                                     class="bg-danger-100 hover:bg-danger-200 text-danger-600 font-medium w-8 h-8 flex justify-center items-center rounded-full transition-colors"
                                                     title="Xóa">
@@ -677,6 +694,7 @@
     </div>
     <form id="create-price-form" action="{{ route('minlate_prices.store') }}" method="POST">
         @csrf
+        <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
         <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div class="p-3 bg-primary-50/60 border border-primary-200 rounded-xl">
                 <div class="flex items-center justify-between gap-2 mb-1.5">
@@ -767,6 +785,7 @@
     </div>
     <form id="edit-price-form" action="" method="POST">
         @csrf @method('PUT')
+        <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
         <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhóm dịch vụ (Category)</label>

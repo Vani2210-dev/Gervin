@@ -103,7 +103,7 @@ class MinLatePriceController extends Controller
             'default_formula' => $request->default_formula ?: null,
         ]);
 
-        return redirect()->route('minlate_prices.index')->with('success', 'Thêm dòng bảng giá dịch vụ Min-late thành công.');
+        return $this->redirectPricesWithState($request)->with('success', 'Thêm dòng bảng giá dịch vụ Min-late thành công.');
     }
 
     public function update(Request $request, MinLatePrice $minlatePrice)
@@ -130,13 +130,32 @@ class MinLatePriceController extends Controller
             'default_formula' => $request->default_formula ?: null,
         ]);
 
-        return redirect()->route('minlate_prices.index')->with('success', 'Cập nhật dòng bảng giá dịch vụ Min-late thành công.');
+        return $this->redirectPricesWithState($request)->with('success', 'Cập nhật dòng bảng giá dịch vụ Min-late thành công.');
     }
 
-    public function destroy(MinLatePrice $minlatePrice)
+    public function destroy(Request $request, MinLatePrice $minlatePrice)
     {
         $minlatePrice->delete();
-        return redirect()->route('minlate_prices.index')->with('success', 'Xóa dòng bảng giá dịch vụ Min-late thành công.');
+        return $this->redirectPricesWithState($request)->with('success', 'Xóa dòng bảng giá dịch vụ Min-late thành công.');
+    }
+
+    private function redirectPricesWithState(Request $request)
+    {
+        $returnUrl = trim((string) $request->input('return_url', ''));
+        if ($returnUrl !== '') {
+            $parsed = parse_url($returnUrl);
+            $path = $parsed['path'] ?? '';
+            $host = $parsed['host'] ?? null;
+            if (
+                ($host === null || strcasecmp($host, (string) $request->getHost()) === 0)
+                && str_starts_with($path, '/minlate-prices')
+            ) {
+                $target = $path . (isset($parsed['query']) && $parsed['query'] !== '' ? '?' . $parsed['query'] : '');
+                return redirect()->to($target);
+            }
+        }
+
+        return redirect()->route('minlate_prices.index');
     }
 
     public function export()
