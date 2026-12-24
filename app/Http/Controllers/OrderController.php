@@ -961,19 +961,72 @@ class OrderController extends Controller
                     'items' => $items
                 ];
             }),
-            'payment_details' => isset($acrylicOrder->paymentDetails) ? $acrylicOrder->paymentDetails->map(function ($detail) {
-                return [
-                    'name' => $detail->name,
-                    'unit' => $detail->unit,
-                    'length' => $detail->length,
-                    'width' => $detail->width,
-                    'quantity' => $detail->quantity,
-                    'price' => $detail->price,
-                    'price_only' => $detail->price_only,
-                    'total' => $detail->total,
-                    'formula' => $detail->formula,
-                ];
-            }) : [],
+            'payment_details' => call_user_func(function () use ($acrylicOrder) {
+                if (!isset($acrylicOrder->paymentDetails)) {
+                    return [];
+                }
+                static $minLateFormulaMap = null;
+                static $comboFormulaMaps = [];
+                $defaultFormulaByName = null;
+
+                return $acrylicOrder->paymentDetails->map(function ($detail) use ($acrylicOrder, &$minLateFormulaMap, &$comboFormulaMaps, &$defaultFormulaByName) {
+                    $formula = $detail->formula;
+                    $fallbackFormula = null;
+
+                    $hasQtyFormula = is_array($formula)
+                        ? !empty($formula['quantity'])
+                        : (is_string($formula) && trim($formula) !== '');
+
+                    if (!$hasQtyFormula && !empty($detail->name)) {
+                        if ($defaultFormulaByName === null) {
+                            $defaultFormulaByName = [];
+                            $oType = (string) $acrylicOrder->type;
+                            if (!isset($comboFormulaMaps[$oType])) {
+                                $comboFormulaMaps[$oType] = [];
+                                $combos = \App\Models\OrderServiceCombo::where('order_type', $oType)->get(['items']);
+                                foreach ($combos as $combo) {
+                                    foreach (($combo->items ?? []) as $cItem) {
+                                        $cName = mb_strtolower(trim((string) ($cItem['name'] ?? '')));
+                                        $cFormula = trim((string) ($cItem['formula'] ?? ''));
+                                        if ($cName !== '' && $cFormula !== '' && !isset($comboFormulaMaps[$oType][$cName])) {
+                                            $comboFormulaMaps[$oType][$cName] = str_starts_with($cFormula, '=') ? $cFormula : ('=' . $cFormula);
+                                        }
+                                    }
+                                }
+                            }
+                            if ($minLateFormulaMap === null) {
+                                $minLateFormulaMap = [];
+                                $mlRows = \App\Models\MinLatePrice::whereNotNull('default_formula')
+                                    ->where('default_formula', '!=', '')
+                                    ->get(['product_name', 'default_formula']);
+                                foreach ($mlRows as $mlRow) {
+                                    $mlName = mb_strtolower(trim((string) $mlRow->product_name));
+                                    $mlFormula = trim((string) $mlRow->default_formula);
+                                    if ($mlName !== '' && $mlFormula !== '' && !isset($minLateFormulaMap[$mlName])) {
+                                        $minLateFormulaMap[$mlName] = str_starts_with($mlFormula, '=') ? $mlFormula : ('=' . $mlFormula);
+                                    }
+                                }
+                            }
+                            $defaultFormulaByName = $comboFormulaMaps[$oType] + $minLateFormulaMap;
+                        }
+                        $normName = mb_strtolower(trim((string) $detail->name));
+                        $fallbackFormula = $defaultFormulaByName[$normName] ?? null;
+                    }
+
+                    return [
+                        'name' => $detail->name,
+                        'unit' => $detail->unit,
+                        'length' => $detail->length,
+                        'width' => $detail->width,
+                        'quantity' => $detail->quantity,
+                        'price' => $detail->price,
+                        'price_only' => $detail->price_only,
+                        'total' => $detail->total,
+                        'formula' => $formula,
+                        'fallback_formula' => $fallbackFormula,
+                    ];
+                });
+            }),
             'dc_stock_matches' => call_user_func(function () use ($acrylicOrder) {
                 $dcStockMatches = [];
                 $seenStockIds = [];

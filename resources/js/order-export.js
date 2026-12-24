@@ -193,6 +193,66 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
         };
 
+        const extractDetailFormulaExpr = (rawFormula, field = 'quantity') => {
+            if (rawFormula === null || rawFormula === undefined) return null;
+            if (typeof rawFormula === 'string') {
+                const s = rawFormula.trim();
+                if (!s) return null;
+                if (s.startsWith('{') || s.startsWith('"')) {
+                    try {
+                        const parsed = JSON.parse(s);
+                        return extractDetailFormulaExpr(parsed, field);
+                    } catch (_) {
+                        // Fall through to treat as plain string formula
+                    }
+                }
+                return s;
+            }
+            if (typeof rawFormula === 'object' && !Array.isArray(rawFormula)) {
+                if (rawFormula[field] !== undefined && rawFormula[field] !== null) {
+                    return extractDetailFormulaExpr(rawFormula[field], field);
+                }
+            }
+            return null;
+        };
+
+        const buildPaymentDetailFormula = (detail, field, targetVal, refMap = {}, evalTotals = {}, tolerance = 0.05) => {
+            let rawExpr = extractDetailFormulaExpr(detail?.formula, field);
+            if (!rawExpr && field === 'quantity' && detail?.fallback_formula) {
+                rawExpr = extractDetailFormulaExpr(detail.fallback_formula, 'quantity');
+            }
+            if (!rawExpr) return null;
+            let expr = String(rawExpr).trim();
+            if (!expr.startsWith('=')) return null;
+            expr = expr.slice(1).trim().replace(/(\d+),(\d+)/g, '$1.$2');
+            if (!expr || !/^[A-Za-z0-9+\-*/().\s]+$/.test(expr)) return null;
+
+            let valid = true;
+            const numExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => {
+                const up = tok.toUpperCase();
+                if (Object.prototype.hasOwnProperty.call(refMap, up)) {
+                    return String(evalTotals[up] ?? 0);
+                }
+                valid = false;
+                return tok;
+            });
+            if (!valid) return null;
+
+            let evalVal;
+            try {
+                evalVal = Function(`"use strict"; return (${numExpr});`)();
+                if (!Number.isFinite(evalVal) || Math.abs(evalVal - targetVal) > tolerance) return null;
+            } catch (_) {
+                return null;
+            }
+
+            const cellExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => refMap[tok.toUpperCase()]);
+            return {
+                formula: cellExpr,
+                result: parseFloat(evalVal.toFixed(6)),
+            };
+        };
+
         const appendFinancialSummaryRows = ({
             maxCol,
             labelCol,
@@ -273,7 +333,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             const discountRow = worksheet.getRow(discountRowIdx);
             discountRow.height = 22;
             setMergedLabel(discountRow, `Chiết khấu (${discountPct}%):`);
-            if (discountPct > 0 && Math.abs(Math.round((subTotalRounded * discountPct / 100) / 1000) * 1000 - discountRounded) <= 1000) {
+            if (Number.isFinite(discountPct) && discountPct >= 0 && Math.abs(Math.round((subTotalRounded * discountPct / 100) / 1000) * 1000 - discountRounded) <= 1000) {
                 discountRow.getCell(valCol).value = {
                     formula: `-ROUND(${vCol}${subTotalRowIdx}*${discountPct}/100/1000,0)*1000`,
                     result: -discountRounded
@@ -292,7 +352,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             const vatRow = worksheet.getRow(vatRowIdx);
             vatRow.height = 22;
             setMergedLabel(vatRow, `VAT (${vatPct}%):`);
-            if (vatPct > 0 && Math.abs(Math.round(((subTotalRounded - discountRounded) * vatPct / 100) / 1000) * 1000 - vatRounded) <= 1000) {
+            if (Number.isFinite(vatPct) && vatPct >= 0 && Math.abs(Math.round(((subTotalRounded - discountRounded) * vatPct / 100) / 1000) * 1000 - vatRounded) <= 1000) {
                 vatRow.getCell(valCol).value = {
                     formula: `ROUND((${vCol}${subTotalRowIdx}+${vCol}${discountRowIdx})*${vatPct}/100/1000,0)*1000`,
                     result: vatRounded
@@ -721,7 +781,14 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             return {
                 totalCellRef: tPriceSum ? `L${totalRowIdx}` : null,
-                totalPrice
+                totalPrice,
+                totalRowIdx: sectionAllRows.length > 0 ? totalRowIdx : null,
+                totals: {
+                    D: tQtyVal,
+                    E: parseFloat(totalArea.toFixed(2)),
+                    F: parseFloat(totalMolding.toFixed(2)),
+                    H: totalPrice,
+                },
             };
         };
 
@@ -893,6 +960,12 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 currentRow++;
                 return {
                     totalCellRef: priceFormula ? `M${totalRowIdx}` : null,
+                    totalRowIdx,
+                    totals: {
+                        D: totalQty,
+                        E: parseFloat(totalArea.toFixed(2)),
+                        G: roundedTotalPrice,
+                    },
                     totalPrice: roundedTotalPrice,
                     totalQty,
                     totalArea,
@@ -904,6 +977,12 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             return {
                 totalCellRef: null,
+                totalRowIdx: null,
+                totals: {
+                    D: totalQty,
+                    E: parseFloat(totalArea.toFixed(2)),
+                    G: roundedTotalPrice,
+                },
                 itemPriceRefs: buildRangeRefs(13, sectionAllRows),
                 totalPrice: roundedTotalPrice,
                 totalQty,
@@ -1391,6 +1470,14 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 currentRow++;
 
+                const acPayRefMap = (acMainRes && acMainRes.totalRowIdx) ? {
+                    D: `F${acMainRes.totalRowIdx}`,
+                    E: `I${acMainRes.totalRowIdx}`,
+                    F: `J${acMainRes.totalRowIdx}`,
+                    H: `L${acMainRes.totalRowIdx}`,
+                } : {};
+                const acPayTotals = (acMainRes && acMainRes.totals) ? acMainRes.totals : {};
+
                 const payRows = [];
                 orderData.payment_details.forEach((detail, detailIdx) => {
                     const r = currentRow;
@@ -1401,15 +1488,22 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(3).value = detail.name;
                     row.getCell(8).value = detail.unit || 'tấm';
 
-                    const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const qtyRaw = parseFloat((parseFloat(detail.quantity) || 0).toFixed(6));
+                    const qtyDisplay = parseFloat(qtyRaw.toFixed(2));
                     const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    row.getCell(6).value = qtyVal;
-                    row.getCell(6).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(11).value = priceVal;
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, acPayRefMap, acPayTotals, 0.05);
+                    const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, acPayRefMap, acPayTotals, 1);
+                    const effQty = qtyFormula ? qtyFormula.result : qtyRaw;
+                    const effPrice = priceFormula ? priceFormula.result : priceVal;
+                    const useRawQty = Math.abs((qtyRaw * effPrice) - totalVal) < Math.abs((qtyDisplay * effPrice) - totalVal);
+
+                    row.getCell(6).value = qtyFormula || (useRawQty ? qtyRaw : qtyDisplay);
+                    row.getCell(6).numFmt = Number.isInteger(qtyDisplay) ? '#,##0' : '#,##0.00';
+                    row.getCell(11).value = priceFormula || priceVal;
                     row.getCell(11).numFmt = '#,##0';
-                    if (qtyVal > 0 && priceVal > 0 && Math.abs((qtyVal * priceVal) - totalVal) <= 50) {
+                    if (effQty > 0 && effPrice > 0 && Math.abs((effQty * effPrice) - totalVal) <= 50) {
                         row.getCell(12).value = { formula: `ROUND(F${r}*K${r},0)`, result: totalVal };
                     } else {
                         row.getCell(12).value = totalVal;
@@ -1436,7 +1530,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 subTotalRefsAcrylic.push(...buildRangeRefs(12, payRows));
             }
 
-            const subTotalAcrylic = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
+            const subTotalAcrylic = (parseFloat(orderData.total_amount) || 0) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
             const finalRefAcrylic = appendFinancialSummaryRows({
                 maxCol: 13,
                 labelCol: 11,
@@ -1706,7 +1800,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
             currentRow++;
 
-            const subTotal1 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
+            const subTotal1 = (parseFloat(orderData.total_amount) || 0) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
             const hasGlassPaymentDetails = orderData.payment_details && orderData.payment_details.length > 0;
             const printSeparateGlassSectionTotal = hasGlassPaymentDetails || isMixedOrderExport;
 
@@ -1759,6 +1853,13 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 currentRow++;
 
+                const glPayRefMap = (glMainRes && glMainRes.totalRowIdx) ? {
+                    D: `J${glMainRes.totalRowIdx}`,
+                    E: `K${glMainRes.totalRowIdx}`,
+                    G: `M${glMainRes.totalRowIdx}`,
+                } : {};
+                const glPayTotals = (glMainRes && glMainRes.totals) ? glMainRes.totals : {};
+
                 const glassPayRows = [];
                 orderData.payment_details.forEach((detail, detailIdx) => {
                     const r = currentRow;
@@ -1769,15 +1870,22 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(2).value = detail.name;
                     row.getCell(9).value = detail.unit || 'tấm';
 
-                    const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const qtyRaw = parseFloat((parseFloat(detail.quantity) || 0).toFixed(6));
+                    const qtyDisplay = parseFloat(qtyRaw.toFixed(2));
                     const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    row.getCell(10).value = qtyVal;
-                    row.getCell(10).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(12).value = priceVal;
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, glPayRefMap, glPayTotals, 0.05);
+                    const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, glPayRefMap, glPayTotals, 1);
+                    const effQty = qtyFormula ? qtyFormula.result : qtyRaw;
+                    const effPrice = priceFormula ? priceFormula.result : priceVal;
+                    const useRawQty = Math.abs((qtyRaw * effPrice) - totalVal) < Math.abs((qtyDisplay * effPrice) - totalVal);
+
+                    row.getCell(10).value = qtyFormula || (useRawQty ? qtyRaw : qtyDisplay);
+                    row.getCell(10).numFmt = Number.isInteger(qtyDisplay) ? '#,##0' : '#,##0.00';
+                    row.getCell(12).value = priceFormula || priceVal;
                     row.getCell(12).numFmt = '#,##0';
-                    if (qtyVal > 0 && priceVal > 0 && Math.abs((qtyVal * priceVal) - totalVal) <= 50) {
+                    if (effQty > 0 && effPrice > 0 && Math.abs((effQty * effPrice) - totalVal) <= 50) {
                         row.getCell(13).value = { formula: `ROUND(J${r}*L${r},0)`, result: totalVal };
                     } else {
                         row.getCell(13).value = totalVal;
@@ -2213,41 +2321,18 @@ async function exportToExcel(customData = null, returnBlob = false) {
             const mlMainRes = renderMinLateRowsAndTotals(minLateSuppliesList, 'TỔNG CỘNG:');
             const mlExtraRes = appendExtraMixedSupplySections('min_late');
 
-            const buildMinLatePayQtyFormula = (rawFormula, qtyVal) => {
-                if (!rawFormula || !mlMainRes || !mlMainRes.totalRowIdx) return null;
-                let expr = String(rawFormula).trim();
-                if (!expr.startsWith('=')) return null;
-                expr = expr.slice(1).trim().replace(/(\d+),(\d+)/g, '$1.$2');
-                if (!/^[A-Za-z0-9+\-*/().\s]+$/.test(expr)) return null;
-                const tr = mlMainRes.totalRowIdx;
-                const refMap = {
-                    D: `F${tr}`,
-                    E: `L${tr}`,
-                    F: `M${tr}`,
-                    G: `S${tr}`,
-                    H: `O${tr}`,
-                    I: `P${tr}`,
-                    J: `N${tr}`,
-                    K: `T${tr}`,
-                    L: `U${tr}`,
-                };
-                let valid = true;
-                const numExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => {
-                    const up = tok.toUpperCase();
-                    if (refMap[up]) return String(mlMainRes.totals[up] ?? 0);
-                    valid = false;
-                    return tok;
-                });
-                if (!valid) return null;
-                try {
-                    const evalVal = Function(`"use strict"; return (${numExpr});`)();
-                    if (!Number.isFinite(evalVal) || Math.abs(evalVal - qtyVal) > 0.05) return null;
-                } catch (_) {
-                    return null;
-                }
-                const cellExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => refMap[tok.toUpperCase()]);
-                return `ROUND(${cellExpr},2)`;
-            };
+            const mlPayRefMap = (mlMainRes && mlMainRes.totalRowIdx) ? {
+                D: `F${mlMainRes.totalRowIdx}`,
+                E: `L${mlMainRes.totalRowIdx}`,
+                F: `M${mlMainRes.totalRowIdx}`,
+                G: `S${mlMainRes.totalRowIdx}`,
+                H: `O${mlMainRes.totalRowIdx}`,
+                I: `P${mlMainRes.totalRowIdx}`,
+                J: `N${mlMainRes.totalRowIdx}`,
+                K: `T${mlMainRes.totalRowIdx}`,
+                L: `U${mlMainRes.totalRowIdx}`,
+            } : {};
+            const mlPayTotals = (mlMainRes && mlMainRes.totals) ? mlMainRes.totals : {};
 
             const subTotalRefsMinLate = [...mlExtraRes.extraRefs];
             let calcSubTotalMinLate = mlExtraRes.extraSum;
@@ -2304,19 +2389,26 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(3).value = detail.name;
                     row.getCell(8).value = detail.unit || 'tấm';
 
-                    const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const qtyRaw = parseFloat((parseFloat(detail.quantity) || 0).toFixed(6));
+                    const qtyDisplay = parseFloat(qtyRaw.toFixed(2));
                     const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
                     const priceOnlyVal = parseFloat((parseFloat(detail.price_only) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    const qtyFormula = buildMinLatePayQtyFormula(detail.formula, qtyVal);
-                    row.getCell(11).value = qtyFormula ? { formula: qtyFormula, result: qtyVal } : qtyVal;
-                    row.getCell(11).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(12).value = priceVal;
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, mlPayRefMap, mlPayTotals, 0.05);
+                    const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, mlPayRefMap, mlPayTotals, 1);
+                    const priceOnlyFormula = buildPaymentDetailFormula(detail, 'price_only', priceOnlyVal, mlPayRefMap, mlPayTotals, 1);
+                    const effQty = qtyFormula ? qtyFormula.result : qtyRaw;
+                    const effPriceSum = (priceFormula ? priceFormula.result : priceVal) + (priceOnlyFormula ? priceOnlyFormula.result : priceOnlyVal);
+                    const useRawQty = Math.abs((qtyRaw * effPriceSum) - totalVal) < Math.abs((qtyDisplay * effPriceSum) - totalVal);
+
+                    row.getCell(11).value = qtyFormula || (useRawQty ? qtyRaw : qtyDisplay);
+                    row.getCell(11).numFmt = Number.isInteger(qtyDisplay) ? '#,##0' : '#,##0.00';
+                    row.getCell(12).value = priceFormula || priceVal;
                     row.getCell(12).numFmt = '#,##0';
-                    row.getCell(13).value = priceOnlyVal;
+                    row.getCell(13).value = priceOnlyFormula || priceOnlyVal;
                     row.getCell(13).numFmt = '#,##0';
-                    if (qtyVal > 0 && (priceVal + priceOnlyVal) > 0 && Math.abs((qtyVal * (priceVal + priceOnlyVal)) - totalVal) <= 50) {
+                    if (effQty > 0 && effPriceSum > 0 && Math.abs((effQty * effPriceSum) - totalVal) <= 50) {
                         row.getCell(17).value = { formula: `ROUND(K${r}*(L${r}+M${r}),0)`, result: totalVal };
                     } else {
                         row.getCell(17).value = totalVal;
@@ -2345,7 +2437,7 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 subTotalRefsMinLate.push(...buildRangeRefs(17, mlPayRows));
             }
 
-            const subTotal2 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
+            const subTotal2 = (parseFloat(orderData.total_amount) || 0) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
             const finalRefMinLate = appendFinancialSummaryRows({
                 maxCol,
                 labelCol: 16,
