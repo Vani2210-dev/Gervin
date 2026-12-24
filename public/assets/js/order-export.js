@@ -149,14 +149,222 @@ async function exportToExcel(customData = null, returnBlob = false) {
             return setCellOnSheet(worksheet, row, col, value, bold, align, size, italic);
         };
 
-        const appendDebtSummary = (startRow, maxCol, labelCol, valCol, labelColEnd) => {
+        const colLetter = (colNum) => {
+            let s = '';
+            let n = colNum;
+            while (n > 0) {
+                const m = (n - 1) % 26;
+                s = String.fromCharCode(65 + m) + s;
+                n = Math.floor((n - 1) / 26);
+            }
+            return s;
+        };
+
+        const buildRangeRefs = (colNum, rowNums) => {
+            const uniqueRows = [...new Set(rowNums)].sort((a, b) => a - b);
+            if (uniqueRows.length === 0) return [];
+            const col = colLetter(colNum);
+            const parts = [];
+            let start = uniqueRows[0];
+            let prev = uniqueRows[0];
+            for (let i = 1; i < uniqueRows.length; i++) {
+                if (uniqueRows[i] === prev + 1) {
+                    prev = uniqueRows[i];
+                } else {
+                    parts.push(start === prev ? `${col}${start}` : `${col}${start}:${col}${prev}`);
+                    start = uniqueRows[i];
+                    prev = uniqueRows[i];
+                }
+            }
+            parts.push(start === prev ? `${col}${start}` : `${col}${start}:${col}${prev}`);
+            return parts;
+        };
+
+        const buildSumFormula = (colNum, rowNums) => {
+            const refs = buildRangeRefs(colNum, rowNums);
+            return refs.length > 0 ? `SUM(${refs.join(',')})` : null;
+        };
+
+        const setFormulaCell = (cell, formula, numericResult, fallbackVal = '—') => {
+            if (formula) {
+                cell.value = { formula, result: Number.isFinite(numericResult) ? numericResult : 0 };
+            } else {
+                cell.value = fallbackVal;
+            }
+        };
+
+        const appendFinancialSummaryRows = ({
+            maxCol,
+            labelCol,
+            labelColEnd = null,
+            valCol,
+            subTotalRefs = [],
+            expectedSubTotal = 0,
+            useSubTotalRefs = false,
+            subTotalExtraCells = null, // { qtyCol, qtyFormula, qtyVal, areaCol, areaFormula, areaVal }
+        }) => {
+            const vCol = colLetter(valCol);
+            const applyBorder = (row, isBottomDouble = false) => {
+                for (let c = 1; c <= maxCol; c++) {
+                    row.getCell(c).border = {
+                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
+                        bottom: isBottomDouble ? { style: 'double', color: { argb: 'FF1F2937' } } : { style: 'thin', color: { argb: 'FF9CA3AF' } }
+                    };
+                }
+            };
+            const setMergedLabel = (row, text, allowMerge = true) => {
+                const targetCol = (!allowMerge && labelColEnd) ? labelColEnd : labelCol;
+                if (allowMerge && labelColEnd) {
+                    worksheet.mergeCells(row.number, labelCol, row.number, labelColEnd);
+                }
+                const cell = row.getCell(targetCol);
+                cell.value = text;
+                cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            };
+
+            const subTotalRounded = Math.round(expectedSubTotal / 1000) * 1000;
+            const discountPct = parseFloat(orderData.discount_percent || 0);
+            const discountRounded = Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
+            const vatPct = parseFloat(orderData.vat_percent || 0);
+            const vatRounded = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
+            const addDiscountPct = parseFloat(orderData.additional_discount_percent || 0);
+            const addDiscountRounded = Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
+            const finalRounded = Math.round(parseFloat(orderData.total_amount || 0) / 1000) * 1000;
+
+            // 1. TỔNG TIỀN HÀNG
+            const subTotalRowIdx = currentRow;
+            const totalRow = worksheet.getRow(subTotalRowIdx);
+            totalRow.height = 22;
+            if (subTotalExtraCells) {
+                if (subTotalExtraCells.qtyCol) {
+                    setFormulaCell(totalRow.getCell(subTotalExtraCells.qtyCol), subTotalExtraCells.qtyFormula, subTotalExtraCells.qtyVal, subTotalExtraCells.qtyVal);
+                    totalRow.getCell(subTotalExtraCells.qtyCol).font = { name: 'Times New Roman', size: 11, bold: true };
+                    totalRow.getCell(subTotalExtraCells.qtyCol).alignment = { horizontal: 'center', vertical: 'middle' };
+                }
+                if (subTotalExtraCells.areaCol) {
+                    if (subTotalExtraCells.areaVal > 0) {
+                        setFormulaCell(totalRow.getCell(subTotalExtraCells.areaCol), subTotalExtraCells.areaFormula, parseFloat(subTotalExtraCells.areaVal.toFixed(2)), parseFloat(subTotalExtraCells.areaVal.toFixed(2)));
+                        totalRow.getCell(subTotalExtraCells.areaCol).numFmt = '0.00';
+                    } else {
+                        totalRow.getCell(subTotalExtraCells.areaCol).value = '—';
+                    }
+                    totalRow.getCell(subTotalExtraCells.areaCol).font = { name: 'Times New Roman', size: 11, bold: true };
+                    totalRow.getCell(subTotalExtraCells.areaCol).alignment = { horizontal: 'center', vertical: 'middle' };
+                }
+            }
+            setMergedLabel(totalRow, 'TỔNG TIỀN HÀNG:', !subTotalExtraCells);
+            if (useSubTotalRefs && subTotalRefs.length > 0) {
+                totalRow.getCell(valCol).value = {
+                    formula: `ROUND(SUM(${subTotalRefs.join(',')})/1000,0)*1000`,
+                    result: subTotalRounded
+                };
+            } else {
+                totalRow.getCell(valCol).value = subTotalRounded;
+            }
+            totalRow.getCell(valCol).font = { name: 'Times New Roman', size: 11, bold: true };
+            totalRow.getCell(valCol).numFmt = '#,##0';
+            totalRow.getCell(valCol).alignment = { horizontal: 'center', vertical: 'middle' };
+            applyBorder(totalRow);
+            currentRow++;
+
+            // 2. Chiết khấu
+            const discountRowIdx = currentRow;
+            const discountRow = worksheet.getRow(discountRowIdx);
+            discountRow.height = 22;
+            setMergedLabel(discountRow, `Chiết khấu (${discountPct}%):`);
+            if (discountPct > 0 && Math.abs(Math.round((subTotalRounded * discountPct / 100) / 1000) * 1000 - discountRounded) <= 1000) {
+                discountRow.getCell(valCol).value = {
+                    formula: `-ROUND(${vCol}${subTotalRowIdx}*${discountPct}/100/1000,0)*1000`,
+                    result: -discountRounded
+                };
+            } else {
+                discountRow.getCell(valCol).value = -discountRounded;
+            }
+            discountRow.getCell(valCol).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
+            discountRow.getCell(valCol).numFmt = '#,##0';
+            discountRow.getCell(valCol).alignment = { horizontal: 'center', vertical: 'middle' };
+            applyBorder(discountRow);
+            currentRow++;
+
+            // 3. VAT
+            const vatRowIdx = currentRow;
+            const vatRow = worksheet.getRow(vatRowIdx);
+            vatRow.height = 22;
+            setMergedLabel(vatRow, `VAT (${vatPct}%):`);
+            if (vatPct > 0 && Math.abs(Math.round(((subTotalRounded - discountRounded) * vatPct / 100) / 1000) * 1000 - vatRounded) <= 1000) {
+                vatRow.getCell(valCol).value = {
+                    formula: `ROUND((${vCol}${subTotalRowIdx}+${vCol}${discountRowIdx})*${vatPct}/100/1000,0)*1000`,
+                    result: vatRounded
+                };
+            } else {
+                vatRow.getCell(valCol).value = vatRounded;
+            }
+            vatRow.getCell(valCol).font = { name: 'Times New Roman', size: 11, bold: true };
+            vatRow.getCell(valCol).numFmt = '#,##0';
+            vatRow.getCell(valCol).alignment = { horizontal: 'center', vertical: 'middle' };
+            applyBorder(vatRow);
+            currentRow++;
+
+            // 4. Chiết khấu thêm (nếu có)
+            if (addDiscountPct > 0 || addDiscountRounded > 0) {
+                const addRowIdx = currentRow;
+                const addDiscountRow = worksheet.getRow(addRowIdx);
+                addDiscountRow.height = 22;
+                setMergedLabel(addDiscountRow, `Chiết khấu thêm (${addDiscountPct}%):`);
+                if (addDiscountPct > 0 && Math.abs(Math.round(((subTotalRounded - discountRounded + vatRounded) * addDiscountPct / 100) / 1000) * 1000 - addDiscountRounded) <= 1000) {
+                    addDiscountRow.getCell(valCol).value = {
+                        formula: `-ROUND((${vCol}${subTotalRowIdx}+${vCol}${discountRowIdx}+${vCol}${vatRowIdx})*${addDiscountPct}/100/1000,0)*1000`,
+                        result: -addDiscountRounded
+                    };
+                } else {
+                    addDiscountRow.getCell(valCol).value = -addDiscountRounded;
+                }
+                addDiscountRow.getCell(valCol).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
+                addDiscountRow.getCell(valCol).numFmt = '#,##0';
+                addDiscountRow.getCell(valCol).alignment = { horizontal: 'center', vertical: 'middle' };
+                applyBorder(addDiscountRow);
+                currentRow++;
+            }
+
+            // 5. TỔNG THANH TOÁN
+            const finalRowIdx = currentRow;
+            const finalTotalRow = worksheet.getRow(finalRowIdx);
+            finalTotalRow.height = 22;
+            setMergedLabel(finalTotalRow, 'TỔNG THANH TOÁN:');
+            const expectedFinal = subTotalRounded - discountRounded + vatRounded - addDiscountRounded;
+            if (Math.abs(expectedFinal - finalRounded) <= 1000) {
+                finalTotalRow.getCell(valCol).value = {
+                    formula: `SUM(${vCol}${subTotalRowIdx}:${vCol}${finalRowIdx - 1})`,
+                    result: finalRounded
+                };
+            } else {
+                finalTotalRow.getCell(valCol).value = finalRounded;
+            }
+            finalTotalRow.getCell(valCol).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
+            finalTotalRow.getCell(valCol).numFmt = '#,##0';
+            finalTotalRow.getCell(valCol).alignment = { horizontal: 'center', vertical: 'middle' };
+            applyBorder(finalTotalRow, !orderData.customer_debt_info);
+            currentRow++;
+
+            return `${vCol}${finalRowIdx}`;
+        };
+
+        const appendDebtSummary = (startRow, maxCol, labelCol, valCol, labelColEnd, finalTotalCellRef = null) => {
             if (!orderData.customer_debt_info) return startRow;
             let r = startRow;
             const debt = orderData.customer_debt_info;
+            const oldRounded = Math.round((parseFloat(debt.old_debt) || 0) / 1000) * 1000;
+            const paidRounded = Math.round((parseFloat(debt.this_order_paid) || 0) / 1000) * 1000;
+            const combinedRounded = Math.round((parseFloat(debt.total_combined_debt) || 0) / 1000) * 1000;
+            const vCol = colLetter(valCol);
+            const oldDebtRow = startRow;
+            const paidRow = startRow + 1;
+
             const rowsData = [
-                { text: "Công nợ:", val: debt.old_debt, color: null },
-                { text: "Đã TT:", val: debt.this_order_paid, color: 'FF16A34A' },
-                { text: "Tổng:", val: debt.total_combined_debt, color: 'FFDC2626' }
+                { text: "Công nợ:", val: oldRounded, color: null, isTotal: false },
+                { text: "Đã TT:", val: paidRounded, color: 'FF16A34A', isTotal: false },
+                { text: "Tổng:", val: combinedRounded, color: 'FFDC2626', isTotal: true }
             ];
             rowsData.forEach((item, index) => {
                 const row = worksheet.getRow(r);
@@ -170,7 +378,14 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 labelCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
 
                 const valCell = row.getCell(valCol);
-                valCell.value = Math.round(parseFloat(item.val) / 1000) * 1000;
+                if (item.isTotal && finalTotalCellRef && Math.abs((oldRounded + (Math.round((parseFloat(orderData.total_amount) || 0) / 1000) * 1000) - paidRounded) - combinedRounded) <= 1000) {
+                    valCell.value = {
+                        formula: `${vCol}${oldDebtRow}+${finalTotalCellRef}-${vCol}${paidRow}`,
+                        result: combinedRounded
+                    };
+                } else {
+                    valCell.value = item.val;
+                }
                 valCell.font = { name: 'Times New Roman', size: 11, bold: true };
                 if (item.color) valCell.font.color = { argb: item.color };
                 valCell.numFmt = '#,##0';
@@ -315,50 +530,26 @@ async function exportToExcel(customData = null, returnBlob = false) {
             currentRow++;
         };
 
-        const renderAcrylicRowsAndTotals = (targetSupplies) => {
+        const renderAcrylicRowsAndTotals = (targetSupplies, sectionTotalLabel = 'TỔNG CỘNG (LIC / ACRYLIC)') => {
+            const sectionAllRows = [];
+            const sectionNonLaborRows = [];
+            let totalQty = 0, totalArea = 0, totalMolding = 0, totalPrice = 0;
+
             targetSupplies.forEach((supply) => {
-                const supplyRow = worksheet.getRow(currentRow);
+                const supplyRowIdx = currentRow;
+                const supplyRow = worksheet.getRow(supplyRowIdx);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
                 supplyRow.getCell(3).value = supply.supply_name;
-                let sumQty = 0;
-                let sumArea = 0;
-                let sumMolding = 0;
-                let sumPrice = 0;
-                (supply.items || []).forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        sumQty += parseFloat(item.quantity) || 0;
-                        sumArea += parseFloat(item.wing_area) || 0;
-                    }
-                    sumMolding += parseFloat(item.molding_length) || 0;
-                    sumPrice += parseFloat(item.total_price) || 0;
-                });
-
-                const sQtyVal = parseFloat(sumQty.toFixed(2));
-                supplyRow.getCell(6).value = sQtyVal;
-                supplyRow.getCell(6).numFmt = Number.isInteger(sQtyVal) ? '#,##0' : '#,##0.00';
-                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(9).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
-                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(10).value = sumMolding > 0 ? parseFloat(sumMolding.toFixed(2)) : '—';
-                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(12).value = Math.round(sumPrice / 1000) * 1000;
-                supplyRow.getCell(12).numFmt = '#,##0';
-                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 13; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
                 currentRow++;
 
+                const supplyAllRows = [];
+                const supplyNonLaborRows = [];
+                let sumQty = 0, sumArea = 0, sumMolding = 0, sumPrice = 0;
+
                 (supply.items || []).forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const itemRow = worksheet.getRow(r);
                     itemRow.height = 20;
                     const isLabor = isLaborItem(item);
 
@@ -390,18 +581,36 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     const wAreaVal = parseFloat(item.wing_area) || 0;
-                    itemRow.getCell(9).value = wAreaVal > 0 ? parseFloat(wAreaVal.toFixed(2)) : '—';
+                    if (!isLabor && hVal > 0 && wVal > 0 && wAreaVal > 0 && Math.abs((hVal * wVal * iQtyVal / 1000000) - wAreaVal) < 0.02) {
+                        itemRow.getCell(9).value = { formula: `D${r}*E${r}*F${r}/1000000`, result: parseFloat(wAreaVal.toFixed(4)) };
+                        itemRow.getCell(9).numFmt = '0.00';
+                    } else {
+                        itemRow.getCell(9).value = wAreaVal > 0 ? parseFloat(wAreaVal.toFixed(2)) : '—';
+                    }
                     itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     const moldVal = parseFloat(item.molding_length) || 0;
-                    itemRow.getCell(10).value = moldVal > 0 ? parseFloat(moldVal.toFixed(2)) : '—';
+                    if (!isLabor && hVal > 0 && wVal > 0 && moldVal > 0 && Math.abs((Math.max(hVal, wVal) * iQtyVal / 1000) - moldVal) < 0.02) {
+                        itemRow.getCell(10).value = { formula: `MAX(D${r},E${r})*F${r}/1000`, result: parseFloat(moldVal.toFixed(4)) };
+                        itemRow.getCell(10).numFmt = '0.00';
+                    } else {
+                        itemRow.getCell(10).value = moldVal > 0 ? parseFloat(moldVal.toFixed(2)) : '—';
+                    }
                     itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(11).value = parseFloat(item.unit_price) || 0;
+                    const uPrice = parseFloat(item.unit_price) || 0;
+                    itemRow.getCell(11).value = uPrice;
                     itemRow.getCell(11).numFmt = '#,##0';
                     itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    itemRow.getCell(12).value = parseFloat(item.total_price) || 0;
+                    const tPrice = parseFloat(item.total_price) || 0;
+                    if (!isLabor && (wAreaVal > 0 || moldVal > 0) && uPrice > 0 && Math.abs(((wAreaVal + moldVal) * uPrice) - tPrice) <= 50) {
+                        itemRow.getCell(12).value = { formula: `ROUND(SUM(I${r},J${r})*K${r},0)`, result: tPrice };
+                    } else if ((isLabor || (wAreaVal === 0 && moldVal === 0)) && iQtyVal > 0 && uPrice > 0 && Math.abs((iQtyVal * uPrice) - tPrice) <= 50) {
+                        itemRow.getCell(12).value = { formula: `ROUND(F${r}*K${r},0)`, result: tPrice };
+                    } else {
+                        itemRow.getCell(12).value = tPrice;
+                    }
                     itemRow.getCell(12).numFmt = '#,##0';
                     itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -413,82 +622,132 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+
+                    supplyAllRows.push(r);
+                    sectionAllRows.push(r);
+                    if (!isLabor) {
+                        supplyNonLaborRows.push(r);
+                        sectionNonLaborRows.push(r);
+                        sumQty += parseFloat(item.quantity) || 0;
+                        sumArea += wAreaVal;
+                        totalQty += parseFloat(item.quantity) || 0;
+                        totalArea += wAreaVal;
+                    }
+                    sumMolding += moldVal;
+                    sumPrice += tPrice;
+                    totalMolding += moldVal;
+                    totalPrice += tPrice;
+
                     currentRow++;
                 });
-            });
 
-            let totalQty = 0, totalArea = 0, totalMolding = 0, totalPrice = 0;
-            targetSupplies.forEach(supply => {
-                (supply.items || []).forEach(item => {
-                    if (!isLaborItem(item)) {
-                        totalQty += parseFloat(item.quantity) || 0;
-                        totalArea += parseFloat(item.wing_area) || 0;
-                    }
-                    totalMolding += parseFloat(item.molding_length) || 0;
-                    totalPrice += parseFloat(item.total_price) || 0;
-                });
-            });
-            totalPrice = Math.round(totalPrice / 1000) * 1000;
+                const sQtyVal = parseFloat(sumQty.toFixed(2));
+                setFormulaCell(supplyRow.getCell(6), buildSumFormula(6, supplyNonLaborRows), sQtyVal, sQtyVal);
+                supplyRow.getCell(6).numFmt = Number.isInteger(sQtyVal) ? '#,##0' : '#,##0.00';
+                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
 
-            const suppliesTotalRow = worksheet.getRow(currentRow);
-            suppliesTotalRow.height = 22;
-            suppliesTotalRow.getCell(3).value = "TỔNG CỘNG (LIC / ACRYLIC)";
-            suppliesTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-            const tQtyVal = parseFloat(totalQty.toFixed(2));
-            suppliesTotalRow.getCell(6).value = tQtyVal;
-            suppliesTotalRow.getCell(6).numFmt = Number.isInteger(tQtyVal) ? '#,##0' : '#,##0.00';
-            suppliesTotalRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-            suppliesTotalRow.getCell(9).value = totalArea > 0 ? parseFloat(totalArea.toFixed(2)) : '—';
-            suppliesTotalRow.getCell(9).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-            suppliesTotalRow.getCell(10).value = totalMolding > 0 ? parseFloat(totalMolding.toFixed(2)) : '—';
-            suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            suppliesTotalRow.getCell(12).value = totalPrice;
-            suppliesTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(12).numFmt = '#,##0';
-            suppliesTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-            for (let c = 1; c <= 13; c++) {
-                suppliesTotalRow.getCell(c).border = thinBorder;
-            }
-            currentRow++;
-        };
+                if (sumArea > 0) {
+                    setFormulaCell(supplyRow.getCell(9), buildSumFormula(9, supplyNonLaborRows), parseFloat(sumArea.toFixed(2)), parseFloat(sumArea.toFixed(2)));
+                    supplyRow.getCell(9).numFmt = '0.00';
+                } else {
+                    supplyRow.getCell(9).value = '—';
+                }
+                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        const renderGlassRowsAndTotals = (targetSupplies, printSectionTotal = true) => {
-            targetSupplies.forEach((supply) => {
-                const supplyRow = worksheet.getRow(currentRow);
-                supplyRow.height = 22;
-                supplyRow.getCell(1).value = '';
-                supplyRow.getCell(2).value = supply.supply_name;
-                let sumQty = 0, sumArea = 0, sumPrice = 0;
-                (supply.items || []).forEach(item => {
-                    if (!isLaborItem(item)) {
-                        sumQty += parseInt(item.wing_quantity) || 0;
-                        sumArea += parseFloat(item.area_m2) || 0;
-                    }
-                    sumPrice += parseFloat(item.total_price) || 0;
-                });
-
-                supplyRow.getCell(10).value = sumQty;
+                if (sumMolding > 0) {
+                    setFormulaCell(supplyRow.getCell(10), buildSumFormula(10, supplyAllRows), parseFloat(sumMolding.toFixed(2)), parseFloat(sumMolding.toFixed(2)));
+                    supplyRow.getCell(10).numFmt = '0.00';
+                } else {
+                    supplyRow.getCell(10).value = '—';
+                }
                 supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(11).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
-                supplyRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(13).value = Math.round(sumPrice / 1000) * 1000;
-                supplyRow.getCell(13).numFmt = '#,##0';
-                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                for (let c = 1; c <= 14; c++) {
+                const sPriceSum = buildSumFormula(12, supplyAllRows);
+                const sPriceRounded = Math.round(sumPrice / 1000) * 1000;
+                setFormulaCell(supplyRow.getCell(12), sPriceSum ? `ROUND(${sPriceSum}/1000,0)*1000` : null, sPriceRounded, sPriceRounded);
+                supplyRow.getCell(12).numFmt = '#,##0';
+                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                for (let c = 1; c <= 13; c++) {
                     const cell = supplyRow.getCell(c);
                     cell.font = { name: 'Times New Roman', size: 11, bold: true };
                     cell.border = thinBorder;
                 }
+            });
+
+            totalPrice = Math.round(totalPrice / 1000) * 1000;
+
+            const totalRowIdx = currentRow;
+            const suppliesTotalRow = worksheet.getRow(totalRowIdx);
+            suppliesTotalRow.height = 22;
+            suppliesTotalRow.getCell(3).value = sectionTotalLabel;
+            suppliesTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+
+            const tQtyVal = parseFloat(totalQty.toFixed(2));
+            setFormulaCell(suppliesTotalRow.getCell(6), buildSumFormula(6, sectionNonLaborRows), tQtyVal, tQtyVal);
+            suppliesTotalRow.getCell(6).numFmt = Number.isInteger(tQtyVal) ? '#,##0' : '#,##0.00';
+            suppliesTotalRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+
+            if (totalArea > 0) {
+                setFormulaCell(suppliesTotalRow.getCell(9), buildSumFormula(9, sectionNonLaborRows), parseFloat(totalArea.toFixed(2)), parseFloat(totalArea.toFixed(2)));
+                suppliesTotalRow.getCell(9).numFmt = '0.00';
+            } else {
+                suppliesTotalRow.getCell(9).value = '—';
+            }
+            suppliesTotalRow.getCell(9).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+
+            if (totalMolding > 0) {
+                setFormulaCell(suppliesTotalRow.getCell(10), buildSumFormula(10, sectionAllRows), parseFloat(totalMolding.toFixed(2)), parseFloat(totalMolding.toFixed(2)));
+                suppliesTotalRow.getCell(10).numFmt = '0.00';
+            } else {
+                suppliesTotalRow.getCell(10).value = '—';
+            }
+            suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+
+            const tPriceSum = buildSumFormula(12, sectionAllRows);
+            setFormulaCell(suppliesTotalRow.getCell(12), tPriceSum ? `ROUND(${tPriceSum}/1000,0)*1000` : null, totalPrice, totalPrice);
+            suppliesTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
+            suppliesTotalRow.getCell(12).numFmt = '#,##0';
+            suppliesTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+
+            for (let c = 1; c <= 13; c++) {
+                suppliesTotalRow.getCell(c).border = thinBorder;
+            }
+            currentRow++;
+
+            return {
+                totalCellRef: tPriceSum ? `L${totalRowIdx}` : null,
+                totalPrice
+            };
+        };
+
+        const renderGlassRowsAndTotals = (targetSupplies, printSectionTotal = true, sectionTotalLabel = 'TỔNG CỘNG (KÍNH)') => {
+            const sectionAllRows = [];
+            const sectionNonLaborRows = [];
+            let totalQty = 0, totalArea = 0, totalPrice = 0;
+
+            targetSupplies.forEach((supply) => {
+                const supplyRowIdx = currentRow;
+                const supplyRow = worksheet.getRow(supplyRowIdx);
+                supplyRow.height = 22;
+                supplyRow.getCell(1).value = '';
+                supplyRow.getCell(2).value = supply.supply_name;
                 currentRow++;
 
+                const supplyAllRows = [];
+                const supplyNonLaborRows = [];
+                let sumQty = 0, sumArea = 0, sumPrice = 0;
+
                 (supply.items || []).forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const itemRow = worksheet.getRow(r);
                     itemRow.height = 20;
+                    const isLabor = isLaborItem(item);
+
                     itemRow.getCell(1).value = itemIdx + 1;
                     itemRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
                     itemRow.getCell(2).value = item.product_name || '';
@@ -501,25 +760,56 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
                     itemRow.getCell(6).value = item.glass_color || '—';
                     itemRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-                    let heightVal = parseFloat(item.height) || 0;
+
+                    const heightVal = parseFloat(item.height) || 0;
                     itemRow.getCell(7).value = parseFloat(heightVal.toFixed(2));
                     itemRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-                    let widthVal = parseFloat(item.width) || 0;
+
+                    const widthVal = parseFloat(item.width) || 0;
                     itemRow.getCell(8).value = parseFloat(widthVal.toFixed(2));
                     itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
+
                     itemRow.getCell(9).value = item.unit || 'cánh';
                     itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-                    itemRow.getCell(10).value = parseInt(item.wing_quantity) || 0;
+
+                    const wingQty = parseInt(item.wing_quantity) || 0;
+                    itemRow.getCell(10).value = wingQty;
                     itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-                    let areaVal = parseFloat(item.area_m2) || 0;
-                    itemRow.getCell(11).value = parseFloat(areaVal.toFixed(2));
+
+                    const areaVal = parseFloat(item.area_m2) || 0;
+                    if (!isLabor && heightVal > 0 && widthVal > 0 && wingQty > 0 && areaVal > 0) {
+                        const rawArea = (heightVal * widthVal * wingQty) / 1000000;
+                        const minArea = Math.max(0.35, (heightVal * widthVal) / 1000000) * wingQty;
+                        if (Math.abs(rawArea - areaVal) < 0.015) {
+                            itemRow.getCell(11).value = { formula: `G${r}*H${r}*J${r}/1000000`, result: parseFloat(areaVal.toFixed(4)) };
+                            itemRow.getCell(11).numFmt = '0.00';
+                        } else if (Math.abs(minArea - areaVal) < 0.015) {
+                            itemRow.getCell(11).value = { formula: `MAX(0.35,G${r}*H${r}/1000000)*J${r}`, result: parseFloat(areaVal.toFixed(4)) };
+                            itemRow.getCell(11).numFmt = '0.00';
+                        } else {
+                            itemRow.getCell(11).value = parseFloat(areaVal.toFixed(2));
+                        }
+                    } else {
+                        itemRow.getCell(11).value = parseFloat(areaVal.toFixed(2));
+                    }
                     itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-                    itemRow.getCell(12).value = parseFloat(item.unit_price) || 0;
+
+                    const uPrice = parseFloat(item.unit_price) || 0;
+                    itemRow.getCell(12).value = uPrice;
                     itemRow.getCell(12).numFmt = '#,##0';
                     itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-                    itemRow.getCell(13).value = parseFloat(item.total_price) || 0;
+
+                    const tPrice = parseFloat(item.total_price) || 0;
+                    if (!isLabor && areaVal > 0 && uPrice > 0 && Math.abs((areaVal * uPrice) - tPrice) <= 50) {
+                        itemRow.getCell(13).value = { formula: `ROUND(K${r}*L${r},0)`, result: tPrice };
+                    } else if ((isLabor || areaVal === 0) && wingQty > 0 && uPrice > 0 && Math.abs((wingQty * uPrice) - tPrice) <= 50) {
+                        itemRow.getCell(13).value = { formula: `ROUND(J${r}*L${r},0)`, result: tPrice };
+                    } else {
+                        itemRow.getCell(13).value = tPrice;
+                    }
                     itemRow.getCell(13).numFmt = '#,##0';
                     itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+
                     itemRow.getCell(14).value = getItemNoteText(item);
                     itemRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
                     for (let c = 1; c <= 14; c++) {
@@ -527,33 +817,73 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+
+                    supplyAllRows.push(r);
+                    sectionAllRows.push(r);
+                    if (!isLabor) {
+                        supplyNonLaborRows.push(r);
+                        sectionNonLaborRows.push(r);
+                        sumQty += wingQty;
+                        sumArea += areaVal;
+                        totalQty += wingQty;
+                        totalArea += areaVal;
+                    }
+                    sumPrice += tPrice;
+                    totalPrice += tPrice;
                     currentRow++;
                 });
+
+                setFormulaCell(supplyRow.getCell(10), buildSumFormula(10, supplyNonLaborRows), sumQty, sumQty);
+                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                if (sumArea > 0) {
+                    setFormulaCell(supplyRow.getCell(11), buildSumFormula(11, supplyNonLaborRows), parseFloat(sumArea.toFixed(2)), parseFloat(sumArea.toFixed(2)));
+                    supplyRow.getCell(11).numFmt = '0.00';
+                } else {
+                    supplyRow.getCell(11).value = '—';
+                }
+                supplyRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                const sPriceSum = buildSumFormula(13, supplyAllRows);
+                const sPriceRounded = Math.round(sumPrice / 1000) * 1000;
+                setFormulaCell(supplyRow.getCell(13), sPriceSum ? `ROUND(${sPriceSum}/1000,0)*1000` : null, sPriceRounded, sPriceRounded);
+                supplyRow.getCell(13).numFmt = '#,##0';
+                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                for (let c = 1; c <= 14; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
             });
 
+            const roundedTotalPrice = Math.round(totalPrice / 1000) * 1000;
+            const qtyFormula = buildSumFormula(10, sectionNonLaborRows);
+            const areaFormula = buildSumFormula(11, sectionNonLaborRows);
+            const priceFormula = buildSumFormula(13, sectionAllRows);
+
             if (printSectionTotal) {
-                let totalQty = 0, totalArea = 0, totalPrice = 0;
-                targetSupplies.forEach(supply => {
-                    (supply.items || []).forEach(item => {
-                        totalPrice += parseFloat(item.total_price) || 0;
-                        if (!isLaborItem(item)) {
-                            totalQty += parseInt(item.wing_quantity) || 0;
-                            totalArea += parseFloat(item.area_m2) || 0;
-                        }
-                    });
-                });
-                const suppliesTotalRow = worksheet.getRow(currentRow);
+                const totalRowIdx = currentRow;
+                const suppliesTotalRow = worksheet.getRow(totalRowIdx);
                 suppliesTotalRow.height = 22;
-                suppliesTotalRow.getCell(2).value = "TỔNG CỘNG (KÍNH)";
+                suppliesTotalRow.getCell(2).value = sectionTotalLabel;
                 suppliesTotalRow.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
                 suppliesTotalRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-                suppliesTotalRow.getCell(10).value = totalQty;
+
+                setFormulaCell(suppliesTotalRow.getCell(10), qtyFormula, totalQty, totalQty);
                 suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
                 suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-                suppliesTotalRow.getCell(11).value = totalArea > 0 ? parseFloat(totalArea.toFixed(2)) : '—';
+
+                if (totalArea > 0) {
+                    setFormulaCell(suppliesTotalRow.getCell(11), areaFormula, parseFloat(totalArea.toFixed(2)), parseFloat(totalArea.toFixed(2)));
+                    suppliesTotalRow.getCell(11).numFmt = '0.00';
+                } else {
+                    suppliesTotalRow.getCell(11).value = '—';
+                }
                 suppliesTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
                 suppliesTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-                suppliesTotalRow.getCell(13).value = Math.round(totalPrice / 1000) * 1000;
+
+                setFormulaCell(suppliesTotalRow.getCell(13), priceFormula ? `ROUND(${priceFormula}/1000,0)*1000` : null, roundedTotalPrice, roundedTotalPrice);
                 suppliesTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
                 suppliesTotalRow.getCell(13).numFmt = '#,##0';
                 suppliesTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -561,66 +891,60 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     suppliesTotalRow.getCell(c).border = thinBorder;
                 }
                 currentRow++;
+                return {
+                    totalCellRef: priceFormula ? `M${totalRowIdx}` : null,
+                    totalPrice: roundedTotalPrice,
+                    totalQty,
+                    totalArea,
+                    qtyFormula,
+                    areaFormula,
+                    priceFormula,
+                };
             }
+
+            return {
+                totalCellRef: null,
+                itemPriceRefs: buildRangeRefs(13, sectionAllRows),
+                totalPrice: roundedTotalPrice,
+                totalQty,
+                totalArea,
+                qtyFormula,
+                areaFormula,
+                priceFormula,
+            };
         };
 
-        const renderMinLateRowsAndTotals = (targetSupplies) => {
+        const renderMinLateRowsAndTotals = (targetSupplies, sectionTotalLabel = 'TỔNG CỘNG (GIA CÔNG):') => {
             const maxCol = 21;
+            const sectionAllRows = [];
+            const sectionNonLaborRows = [];
+            let sumQty = 0, sumStraight = 0, sumBeveled = 0, sumR2535 = 0, sumR4059 = 0, sumR1739 = 0, sumVatMoi = 0, sumBH = 0, sumCNC = 0;
+
             targetSupplies.forEach((supply) => {
-                const supplyRow = worksheet.getRow(currentRow);
+                const supplyRowIdx = currentRow;
+                const supplyRow = worksheet.getRow(supplyRowIdx);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
                 supplyRow.getCell(3).value = supply.supply_name;
-
-                let sumQty = 0, sumStraightPaste = 0, sumBeveledPaste = 0, sumRong2535 = 0,
-                    sumRong4059 = 0, sumRong1739 = 0, sumVatMoi = 0, sumBeveledHandle = 0, sumCNC = 0;
-
-                (supply.items || []).forEach(item => {
-                    if (!isLaborItem(item)) sumQty += parseInt(item.quantity) || 0;
-                    sumStraightPaste += parseFloat(item.straight_paste_length) || 0;
-                    sumBeveledPaste += parseFloat(item.beveled_length) || 0;
-                    sumRong2535 += parseFloat(item.ban_rong_25_35) || 0;
-                    sumRong4059 += parseFloat(item.ban_rong_40_59) || 0;
-                    sumRong1739 += parseFloat(item.ban_rong_17_39) || 0;
-                    sumVatMoi += parseFloat(item.vat_moi_length) || 0;
-                    sumBeveledHandle += parseFloat(item.beveled_handle) || 0;
-                    sumCNC += parseInt(item.cnc) || 0;
-                });
-
-                supplyRow.getCell(6).value = sumQty;
-                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(12).value = parseFloat(sumStraightPaste.toFixed(2));
-                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(13).value = parseFloat(sumBeveledPaste.toFixed(2));
-                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(14).value = parseFloat(sumRong2535.toFixed(2));
-                supplyRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(15).value = parseFloat(sumRong4059.toFixed(2));
-                supplyRow.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(16).value = parseFloat(sumRong1739.toFixed(2));
-                supplyRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(19).value = parseFloat(sumVatMoi.toFixed(2));
-                supplyRow.getCell(19).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(20).value = parseFloat(sumBeveledHandle.toFixed(2));
-                supplyRow.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
-                supplyRow.getCell(21).value = sumCNC;
-                supplyRow.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
-                for (let c = 1; c <= maxCol; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
                 currentRow++;
 
+                const supplyAllRows = [];
+                const supplyNonLaborRows = [];
+                let sQty = 0, sStraight = 0, sBeveled = 0, sR2535 = 0, sR4059 = 0, sR1739 = 0, sVatMoi = 0, sBH = 0, sCNC = 0;
+
                 (supply.items || []).forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const itemRow = worksheet.getRow(r);
                     itemRow.height = 20;
+                    const isLabor = isLaborItem(item);
+
                     itemRow.getCell(1).value = itemIdx + 1;
                     itemRow.getCell(2).value = item.product_code || '';
                     itemRow.getCell(3).value = item.name || item.product_name || '';
                     itemRow.getCell(4).value = parseFloat((parseFloat(item.height) || 0).toFixed(2));
                     itemRow.getCell(5).value = parseFloat((parseFloat(item.width) || 0).toFixed(2));
-                    itemRow.getCell(6).value = parseInt(item.quantity) || 1;
+                    const q = parseInt(item.quantity) || 1;
+                    itemRow.getCell(6).value = q;
                     const bevelVal = item.bevel ? item.bevel.toString().trim() : '';
                     itemRow.getCell(7).value = (bevelVal && bevelVal !== '0') ? (/^vát/i.test(bevelVal) ? bevelVal : 'Vát ' + bevelVal) : '—';
                     const gluing = item.edge_gluing || {};
@@ -628,30 +952,52 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(9).value = gluing.height_2 || '';
                     itemRow.getCell(10).value = gluing.width_1 || '';
                     itemRow.getCell(11).value = gluing.width_2 || '';
-                    itemRow.getCell(12).value = parseFloat((parseFloat(item.straight_paste_length) || 0).toFixed(2));
-                    itemRow.getCell(13).value = parseFloat((parseFloat(item.beveled_length) || 0).toFixed(2));
-                    itemRow.getCell(14).value = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
-                    itemRow.getCell(15).value = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
-                    itemRow.getCell(16).value = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
+
+                    const v12 = parseFloat((parseFloat(item.straight_paste_length) || 0).toFixed(2));
+                    const v13 = parseFloat((parseFloat(item.beveled_length) || 0).toFixed(2));
+                    const v14 = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
+                    const v15 = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
+                    const v16 = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
+                    const v19 = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
+                    const v20 = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
+                    const v21 = parseInt(item.cnc) || 0;
+
+                    itemRow.getCell(12).value = v12;
+                    itemRow.getCell(13).value = v13;
+                    itemRow.getCell(14).value = v14;
+                    itemRow.getCell(15).value = v15;
+                    itemRow.getCell(16).value = v16;
                     itemRow.getCell(17).value = getItemNoteText(item);
                     itemRow.getCell(18).value = item.direction || 0;
-                    itemRow.getCell(19).value = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
-                    itemRow.getCell(20).value = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
-                    itemRow.getCell(21).value = parseInt(item.cnc) || 0;
+                    itemRow.getCell(19).value = v19;
+                    itemRow.getCell(20).value = v20;
+                    itemRow.getCell(21).value = v21;
+
                     for (let c = 1; c <= maxCol; c++) {
                         const cell = itemRow.getCell(c);
                         cell.alignment = { horizontal: 'center', vertical: 'middle' };
                         cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
-                    currentRow++;
-                });
-            });
 
-            let sumQty = 0, sumStraight = 0, sumBeveled = 0, sumR2535 = 0, sumR4059 = 0, sumR1739 = 0, sumVatMoi = 0, sumBH = 0, sumCNC = 0;
-            targetSupplies.forEach(supply => {
-                (supply.items || []).forEach(item => {
-                    if (!isLaborItem(item)) sumQty += parseInt(item.quantity) || 0;
+                    supplyAllRows.push(r);
+                    sectionAllRows.push(r);
+                    if (!isLabor) {
+                        const rawQ = parseInt(item.quantity) || 0;
+                        supplyNonLaborRows.push(r);
+                        sectionNonLaborRows.push(r);
+                        sQty += rawQ;
+                        sumQty += rawQ;
+                    }
+                    sStraight += parseFloat(item.straight_paste_length) || 0;
+                    sBeveled += parseFloat(item.beveled_length) || 0;
+                    sR2535 += parseFloat(item.ban_rong_25_35) || 0;
+                    sR4059 += parseFloat(item.ban_rong_40_59) || 0;
+                    sR1739 += parseFloat(item.ban_rong_17_39) || 0;
+                    sVatMoi += parseFloat(item.vat_moi_length) || 0;
+                    sBH += parseFloat(item.beveled_handle) || 0;
+                    sCNC += v21;
+
                     sumStraight += parseFloat(item.straight_paste_length) || 0;
                     sumBeveled += parseFloat(item.beveled_length) || 0;
                     sumR2535 += parseFloat(item.ban_rong_25_35) || 0;
@@ -659,29 +1005,58 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     sumR1739 += parseFloat(item.ban_rong_17_39) || 0;
                     sumVatMoi += parseFloat(item.vat_moi_length) || 0;
                     sumBH += parseFloat(item.beveled_handle) || 0;
-                    sumCNC += parseInt(item.cnc) || 0;
+                    sumCNC += v21;
+
+                    currentRow++;
                 });
+
+                const sCols = [
+                    [6, supplyNonLaborRows, sQty],
+                    [12, supplyAllRows, parseFloat(sStraight.toFixed(2))],
+                    [13, supplyAllRows, parseFloat(sBeveled.toFixed(2))],
+                    [14, supplyAllRows, parseFloat(sR2535.toFixed(2))],
+                    [15, supplyAllRows, parseFloat(sR4059.toFixed(2))],
+                    [16, supplyAllRows, parseFloat(sR1739.toFixed(2))],
+                    [19, supplyAllRows, parseFloat(sVatMoi.toFixed(2))],
+                    [20, supplyAllRows, parseFloat(sBH.toFixed(2))],
+                    [21, supplyAllRows, sCNC],
+                ];
+                sCols.forEach(([colIdx, rowsArr, val]) => {
+                    setFormulaCell(supplyRow.getCell(colIdx), buildSumFormula(colIdx, rowsArr), val, val);
+                    supplyRow.getCell(colIdx).alignment = { horizontal: 'center', vertical: 'middle' };
+                });
+
+                for (let c = 1; c <= maxCol; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
             });
 
             const minLateTotalRow = worksheet.getRow(currentRow);
             minLateTotalRow.height = 22;
-            minLateTotalRow.getCell(3).value = "TỔNG CỘNG (GIA CÔNG):";
+            minLateTotalRow.getCell(3).value = sectionTotalLabel;
             minLateTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
             minLateTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-            minLateTotalRow.getCell(6).value = sumQty;
-            minLateTotalRow.getCell(12).value = parseFloat(sumStraight.toFixed(2));
-            minLateTotalRow.getCell(13).value = parseFloat(sumBeveled.toFixed(2));
-            minLateTotalRow.getCell(14).value = parseFloat(sumR2535.toFixed(2));
-            minLateTotalRow.getCell(15).value = parseFloat(sumR4059.toFixed(2));
-            minLateTotalRow.getCell(16).value = parseFloat(sumR1739.toFixed(2));
-            minLateTotalRow.getCell(19).value = parseFloat(sumVatMoi.toFixed(2));
-            minLateTotalRow.getCell(20).value = parseFloat(sumBH.toFixed(2));
-            minLateTotalRow.getCell(21).value = sumCNC;
+
+            const tCols = [
+                [6, sectionNonLaborRows, sumQty],
+                [12, sectionAllRows, parseFloat(sumStraight.toFixed(2))],
+                [13, sectionAllRows, parseFloat(sumBeveled.toFixed(2))],
+                [14, sectionAllRows, parseFloat(sumR2535.toFixed(2))],
+                [15, sectionAllRows, parseFloat(sumR4059.toFixed(2))],
+                [16, sectionAllRows, parseFloat(sumR1739.toFixed(2))],
+                [19, sectionAllRows, parseFloat(sumVatMoi.toFixed(2))],
+                [20, sectionAllRows, parseFloat(sumBH.toFixed(2))],
+                [21, sectionAllRows, sumCNC],
+            ];
+            tCols.forEach(([colIdx, rowsArr, val]) => {
+                setFormulaCell(minLateTotalRow.getCell(colIdx), buildSumFormula(colIdx, rowsArr), val, val);
+                minLateTotalRow.getCell(colIdx).font = { name: 'Times New Roman', size: 11, bold: true };
+                minLateTotalRow.getCell(colIdx).alignment = { horizontal: 'center', vertical: 'middle' };
+            });
+
             for (let c = 1; c <= maxCol; c++) {
-                if ([6, 12, 13, 14, 15, 16, 19, 20, 21].includes(c)) {
-                    minLateTotalRow.getCell(c).font = { name: 'Times New Roman', size: 11, bold: true };
-                    minLateTotalRow.getCell(c).alignment = { horizontal: 'center', vertical: 'middle' };
-                }
                 minLateTotalRow.getCell(c).border = {
                     top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
                     bottom: { style: 'double', color: { argb: 'FF1F2937' } }
@@ -691,6 +1066,9 @@ async function exportToExcel(customData = null, returnBlob = false) {
         };
 
         const appendExtraMixedSupplySections = (excludeType) => {
+            const extraRefs = [];
+            let extraSum = 0;
+
             if (excludeType !== 'acrylic' && acrylicSuppliesList.length > 0) {
                 ensureColMinWidths([5.375, 18.125, 38.75, 7.25, 5.75, 5.875, 10.5, 12.375, 11.75, 11.75, 13.75, 13.375, 16]);
                 appendMixedBanner('PHẦN VẬT TƯ LIC (ACRYLIC)', 13);
@@ -721,7 +1099,9 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     }
                 }
                 currentRow += 2;
-                renderAcrylicRowsAndTotals(acrylicSuppliesList);
+                const acRes = renderAcrylicRowsAndTotals(acrylicSuppliesList, 'TỔNG CỘNG (LIC / ACRYLIC)');
+                if (acRes.totalCellRef) extraRefs.push(acRes.totalCellRef);
+                extraSum += acRes.totalPrice;
             }
 
             if (excludeType !== 'glass' && glassSuppliesList.length > 0) {
@@ -755,7 +1135,9 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     }
                 }
                 currentRow += 2;
-                renderGlassRowsAndTotals(glassSuppliesList, true);
+                const glRes = renderGlassRowsAndTotals(glassSuppliesList, true, 'TỔNG CỘNG (KÍNH)');
+                if (glRes.totalCellRef) extraRefs.push(glRes.totalCellRef);
+                extraSum += glRes.totalPrice;
             }
 
             if (excludeType !== 'min_late' && minLateSuppliesList.length > 0) {
@@ -797,8 +1179,10 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     }
                 }
                 currentRow += 2;
-                renderMinLateRowsAndTotals(minLateSuppliesList);
+                renderMinLateRowsAndTotals(minLateSuppliesList, 'TỔNG CỘNG (GIA CÔNG):');
             }
+
+            return { extraRefs, extraSum };
         };
 
         if (primaryExportType === 'acrylic') {
@@ -906,163 +1290,12 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             currentRow = 14;
 
-            // Loop supplies — supply header row shows supply_name only (no roman numeral in col 1)
-            acrylicSuppliesList.forEach((supply, supplyIdx) => {
-                const supplyRow = worksheet.getRow(currentRow);
-                supplyRow.height = 22;
-                supplyRow.getCell(1).value = '';
-                supplyRow.getCell(3).value = supply.supply_name;
-                let sumQty = 0;
-                let sumArea = 0;
-                let sumMolding = 0;
-                let sumPrice = 0;
-                supply.items.forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        sumQty += parseFloat(item.quantity) || 0;
-                        sumArea += parseFloat(item.wing_area) || 0;
-                    }
-                    sumMolding += parseFloat(item.molding_length) || 0;
-                    sumPrice += parseFloat(item.total_price) || 0;
-                });
-
-                const sQtyVal = parseFloat(sumQty.toFixed(2));
-                supplyRow.getCell(6).value = sQtyVal;
-                supplyRow.getCell(6).numFmt = Number.isInteger(sQtyVal) ? '#,##0' : '#,##0.00';
-                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(9).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
-                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(10).value = sumMolding > 0 ? parseFloat(sumMolding.toFixed(2)) : '—';
-                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(12).value = Math.round(sumPrice / 1000) * 1000;
-                supplyRow.getCell(12).numFmt = '#,##0';
-                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 13; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
-                currentRow++;
-
-                // Loop items
-                supply.items.forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
-                    itemRow.height = 20;
-
-                    const isLabor = isLaborItem(item);
-
-                    itemRow.getCell(1).value = itemIdx + 1;
-                    itemRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(2).value = item.product_code || '';
-                    itemRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(3).value = item.product_name || '';
-                    itemRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    const hVal = parseFloat(item.height) || 0;
-                    itemRow.getCell(4).value = hVal > 0 ? parseFloat(hVal.toFixed(2)) : '—';
-                    itemRow.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    const wVal = parseFloat(item.width) || 0;
-                    itemRow.getCell(5).value = wVal > 0 ? parseFloat(wVal.toFixed(2)) : '—';
-                    itemRow.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    const iQtyVal = parseFloat((parseFloat(item.quantity) || 1).toFixed(2));
-                    itemRow.getCell(6).value = iQtyVal;
-                    itemRow.getCell(6).numFmt = Number.isInteger(iQtyVal) ? '#,##0' : '#,##0.00';
-                    itemRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    let edgeBevel = item.edge_bevel || 'Vát 0';
-                    itemRow.getCell(7).value = (edgeBevel === 'Vát 0' || edgeBevel === '0') ? '—' : edgeBevel;
-                    itemRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(8).value = isLabor ? '—' : formatGrainText(item.grain_direction);
-                    itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    const wAreaVal = parseFloat(item.wing_area) || 0;
-                    itemRow.getCell(9).value = wAreaVal > 0 ? parseFloat(wAreaVal.toFixed(2)) : '—';
-                    itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    const moldVal = parseFloat(item.molding_length) || 0;
-                    itemRow.getCell(10).value = moldVal > 0 ? parseFloat(moldVal.toFixed(2)) : '—';
-                    itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(11).value = parseFloat(item.unit_price) || 0;
-                    itemRow.getCell(11).numFmt = '#,##0';
-                    itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(12).value = parseFloat(item.total_price) || 0;
-                    itemRow.getCell(12).numFmt = '#,##0';
-                    itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(13).value = getItemNoteText(item);
-                    itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    for (let c = 1; c <= 13; c++) {
-                        const cell = itemRow.getCell(c);
-                        cell.font = { name: 'Times New Roman', size: 11 };
-                        cell.border = thinBorder;
-                    }
-                    currentRow++;
-                });
-            });
-
-            // Calculate acrylic totals (loại bỏ công giả dày khỏi số lượng và tổng diện tích m2, giống như xem trước đơn)
-            let totalQtyAcrylic = 0;
-            let totalAreaAcrylic = 0;
-            let totalMoldingAcrylic = 0;
-            let totalPriceAcrylic = 0;
-            acrylicSuppliesList.forEach(supply => {
-                supply.items.forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        totalQtyAcrylic += parseFloat(item.quantity) || 0;
-                        totalAreaAcrylic += parseFloat(item.wing_area) || 0;
-                    }
-                    totalMoldingAcrylic += parseFloat(item.molding_length) || 0;
-                    totalPriceAcrylic += parseFloat(item.total_price) || 0;
-                });
-            });
-            totalPriceAcrylic = Math.round(totalPriceAcrylic / 1000) * 1000;
-
-            // Supplies Total Row
-            const suppliesTotalRow = worksheet.getRow(currentRow);
-            suppliesTotalRow.height = 22;
-
-            suppliesTotalRow.getCell(3).value = "TỔNG CỘNG";
-            suppliesTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            const tQtyVal = parseFloat(totalQtyAcrylic.toFixed(2));
-            suppliesTotalRow.getCell(6).value = tQtyVal;
-            suppliesTotalRow.getCell(6).numFmt = Number.isInteger(tQtyVal) ? '#,##0' : '#,##0.00';
-            suppliesTotalRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            suppliesTotalRow.getCell(9).value = totalAreaAcrylic > 0 ? parseFloat(totalAreaAcrylic.toFixed(2)) : '—';
-            suppliesTotalRow.getCell(9).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            suppliesTotalRow.getCell(10).value = totalMoldingAcrylic > 0 ? parseFloat(totalMoldingAcrylic.toFixed(2)) : '—';
-            suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            suppliesTotalRow.getCell(12).value = Math.round(totalPriceAcrylic / 1000) * 1000;
-            suppliesTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-            suppliesTotalRow.getCell(12).numFmt = '#,##0';
-            suppliesTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 13; c++) {
-                suppliesTotalRow.getCell(c).border = thinBorder;
-            }
-            currentRow++;
-
-            appendExtraMixedSupplySections('acrylic');
+            const acMainRes = renderAcrylicRowsAndTotals(acrylicSuppliesList, 'TỔNG CỘNG');
+            const acExtraRes = appendExtraMixedSupplySections('acrylic');
+            const subTotalRefsAcrylic = [];
+            let calcSubTotalAcrylic = acMainRes.totalPrice + acExtraRes.extraSum;
+            if (acMainRes.totalCellRef) subTotalRefsAcrylic.push(acMainRes.totalCellRef);
+            subTotalRefsAcrylic.push(...acExtraRes.extraRefs);
 
             // Payment Details Block
             if (orderData.payment_details && orderData.payment_details.length > 0) {
@@ -1101,8 +1334,10 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 currentRow++;
 
+                const payRows = [];
                 orderData.payment_details.forEach((detail, detailIdx) => {
-                    const row = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const row = worksheet.getRow(r);
                     row.height = 20;
 
                     row.getCell(1).value = detailIdx + 1;
@@ -1110,11 +1345,18 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(8).value = detail.unit || 'tấm';
 
                     const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+
                     row.getCell(6).value = qtyVal;
                     row.getCell(6).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(11).value = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    row.getCell(11).value = priceVal;
                     row.getCell(11).numFmt = '#,##0';
-                    row.getCell(12).value = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+                    if (qtyVal > 0 && priceVal > 0 && Math.abs((qtyVal * priceVal) - totalVal) <= 50) {
+                        row.getCell(12).value = { formula: `ROUND(F${r}*K${r},0)`, result: totalVal };
+                    } else {
+                        row.getCell(12).value = totalVal;
+                    }
                     row.getCell(12).numFmt = '#,##0';
                     row.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
 
@@ -1130,115 +1372,24 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         if (c !== 12) cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+                    payRows.push(r);
+                    calcSubTotalAcrylic += totalVal;
                     currentRow++;
                 });
+                subTotalRefsAcrylic.push(...buildRangeRefs(12, payRows));
             }
-
-            // Grand total row
-            const totalRow = worksheet.getRow(currentRow);
-            totalRow.height = 22;
-
-            totalRow.getCell(11).value = "TỔNG TIỀN HÀNG:";
-            totalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            totalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
 
             const subTotalAcrylic = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
-            totalRow.getCell(12).value = Math.round(subTotalAcrylic / 1000) * 1000;
-            totalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-            totalRow.getCell(12).numFmt = '#,##0';
-            totalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+            const finalRefAcrylic = appendFinancialSummaryRows({
+                maxCol: 13,
+                labelCol: 11,
+                valCol: 12,
+                subTotalRefs: subTotalRefsAcrylic,
+                expectedSubTotal: subTotalAcrylic,
+                useSubTotalRefs: subTotalRefsAcrylic.length > 0 && Math.abs((Math.round(calcSubTotalAcrylic / 1000) * 1000) - (Math.round(subTotalAcrylic / 1000) * 1000)) <= 1000,
+            });
 
-            for (let c = 1; c <= 13; c++) {
-                totalRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // Discount
-            const discountRow = worksheet.getRow(currentRow);
-            discountRow.height = 22;
-            discountRow.getCell(11).value = `Chiết khấu (${parseFloat(orderData.discount_percent || 0)}%):`;
-            discountRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            discountRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            discountRow.getCell(12).value = -Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
-            discountRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-            discountRow.getCell(12).numFmt = '#,##0';
-            discountRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 13; c++) {
-                discountRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // VAT
-            const vatRow = worksheet.getRow(currentRow);
-            vatRow.height = 22;
-            vatRow.getCell(11).value = `VAT (${parseFloat(orderData.vat_percent || 0)}%):`;
-            vatRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            vatRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            vatRow.getCell(12).value = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
-            vatRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-            vatRow.getCell(12).numFmt = '#,##0';
-            vatRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 13; c++) {
-                vatRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // Additional Discount
-            if (parseFloat(orderData.additional_discount_percent || 0) > 0 || parseFloat(orderData.additional_discount_amount || 0) > 0) {
-                const addDiscountRow = worksheet.getRow(currentRow);
-                addDiscountRow.height = 22;
-                addDiscountRow.getCell(11).value = `Chiết khấu thêm (${parseFloat(orderData.additional_discount_percent || 0)}%):`;
-                addDiscountRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-                addDiscountRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                addDiscountRow.getCell(12).value = -Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
-                addDiscountRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                addDiscountRow.getCell(12).numFmt = '#,##0';
-                addDiscountRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 13; c++) {
-                    addDiscountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            }
-
-            // TỔNG THANH TOÁN
-            const finalTotalRow = worksheet.getRow(currentRow);
-            finalTotalRow.height = 22;
-            finalTotalRow.getCell(11).value = "TỔNG THANH TOÁN:";
-            finalTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            finalTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            finalTotalRow.getCell(12).value = Math.round(parseFloat(orderData.total_amount) / 1000) * 1000;
-            finalTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-            finalTotalRow.getCell(12).numFmt = '#,##0';
-            finalTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 13; c++) {
-                finalTotalRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: orderData.customer_debt_info ? { style: 'thin', color: { argb: 'FF9CA3AF' } } : { style: 'double', color: { argb: 'FF1F2937' } }
-                };
-            }
-            currentRow++;
-
-            currentRow = appendDebtSummary(currentRow, 13, 11, 12, null);
+            currentRow = appendDebtSummary(currentRow, 13, 11, 12, null, finalRefAcrylic);
 
             // ─── Sheet 2: BAZIS-PM (only for acrylic orders) ───
             const ws2 = workbook.addWorksheet('BAZIS-PM');
@@ -1498,150 +1649,23 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
             currentRow++;
 
-            // Loop supplies — no roman numeral in col 1
-            glassSuppliesList.forEach((supply, supplyIdx) => {
-                const supplyRow = worksheet.getRow(currentRow);
-                supplyRow.height = 22;
-                supplyRow.getCell(1).value = '';
-                supplyRow.getCell(2).value = supply.supply_name;
-                let sumQty = 0;
-                let sumArea = 0;
-                let sumPrice = 0;
-                supply.items.forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        sumQty += parseInt(item.wing_quantity) || 0;
-                        sumArea += parseFloat(item.area_m2) || 0;
-                    }
-                    sumPrice += parseFloat(item.total_price) || 0;
-                });
-
-                supplyRow.getCell(10).value = sumQty;
-                supplyRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(11).value = sumArea > 0 ? parseFloat(sumArea.toFixed(2)) : '—';
-                supplyRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(13).value = Math.round(sumPrice / 1000) * 1000;
-                supplyRow.getCell(13).numFmt = '#,##0';
-                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 14; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
-                currentRow++;
-
-                // Loop items
-                supply.items.forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
-                    itemRow.height = 20;
-
-                    itemRow.getCell(1).value = itemIdx + 1;
-                    itemRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(2).value = item.product_name || '';
-                    itemRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(3).value = item.product_code || '';
-                    itemRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(4).value = item.wing_opening_direction || '—';
-                    itemRow.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(5).value = item.aluminum_color || '—';
-                    itemRow.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(6).value = item.glass_color || '—';
-                    itemRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    let heightVal = parseFloat(item.height) || 0;
-                    itemRow.getCell(7).value = parseFloat(heightVal.toFixed(2));
-                    itemRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    let widthVal = parseFloat(item.width) || 0;
-                    itemRow.getCell(8).value = parseFloat(widthVal.toFixed(2));
-                    itemRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(9).value = item.unit || 'cánh';
-                    itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(10).value = parseInt(item.wing_quantity) || 0;
-                    itemRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    let areaVal = parseFloat(item.area_m2) || 0;
-                    itemRow.getCell(11).value = parseFloat(areaVal.toFixed(2));
-                    itemRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(12).value = parseFloat(item.unit_price) || 0;
-                    itemRow.getCell(12).numFmt = '#,##0';
-                    itemRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(13).value = parseFloat(item.total_price) || 0;
-                    itemRow.getCell(13).numFmt = '#,##0';
-                    itemRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    itemRow.getCell(14).value = getItemNoteText(item);
-                    itemRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    for (let c = 1; c <= 14; c++) {
-                        const cell = itemRow.getCell(c);
-                        cell.font = { name: 'Times New Roman', size: 11 };
-                        cell.border = thinBorder;
-                    }
-                    currentRow++;
-                });
-            });
-
-            // Calculate glass totals (loại bỏ công giả dày)
-            let totalQtyGlass = 0;
-            let totalAreaGlass = 0;
-            let totalPriceGlass = 0;
-            glassSuppliesList.forEach(supply => {
-                supply.items.forEach(item => {
-                    totalPriceGlass += parseFloat(item.total_price) || 0;
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        totalQtyGlass += parseInt(item.wing_quantity) || 0;
-                        totalAreaGlass += parseFloat(item.area_m2) || 0;
-                    }
-                });
-            });
-
             const subTotal1 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
-
             const hasGlassPaymentDetails = orderData.payment_details && orderData.payment_details.length > 0;
+            const printSeparateGlassSectionTotal = hasGlassPaymentDetails || isMixedOrderExport;
+
+            const glMainRes = renderGlassRowsAndTotals(glassSuppliesList, printSeparateGlassSectionTotal, isMixedOrderExport && !hasGlassPaymentDetails ? 'TỔNG CỘNG (KÍNH)' : 'TỔNG CỘNG');
+            const glExtraRes = appendExtraMixedSupplySections('glass');
+
+            const subTotalRefsGlass = [];
+            let calcSubTotalGlass = glMainRes.totalPrice + glExtraRes.extraSum;
+            if (glMainRes.totalCellRef) {
+                subTotalRefsGlass.push(glMainRes.totalCellRef);
+            } else if (glMainRes.itemPriceRefs && glMainRes.itemPriceRefs.length > 0) {
+                subTotalRefsGlass.push(...glMainRes.itemPriceRefs);
+            }
+            subTotalRefsGlass.push(...glExtraRes.extraRefs);
 
             if (hasGlassPaymentDetails) {
-                // Supplies total row
-                const suppliesTotalRow = worksheet.getRow(currentRow);
-                suppliesTotalRow.height = 22;
-
-                suppliesTotalRow.getCell(2).value = "TỔNG CỘNG";
-                suppliesTotalRow.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
-                suppliesTotalRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                suppliesTotalRow.getCell(10).value = totalQtyGlass;
-                suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
-                suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                suppliesTotalRow.getCell(11).value = totalAreaGlass > 0 ? parseFloat(totalAreaGlass.toFixed(2)) : '—';
-                suppliesTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-                suppliesTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                suppliesTotalRow.getCell(13).value = Math.round(totalPriceGlass / 1000) * 1000;
-                suppliesTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-                suppliesTotalRow.getCell(13).numFmt = '#,##0';
-                suppliesTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 14; c++) {
-                    suppliesTotalRow.getCell(c).border = thinBorder;
-                }
-                currentRow++;
-
-                appendExtraMixedSupplySections('glass');
-
                 // Payment Details Block
                 worksheet.getRow(currentRow).height = 12;
                 currentRow++;
@@ -1678,8 +1702,10 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
                 currentRow++;
 
+                const glassPayRows = [];
                 orderData.payment_details.forEach((detail, detailIdx) => {
-                    const row = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const row = worksheet.getRow(r);
                     row.height = 20;
 
                     row.getCell(1).value = detailIdx + 1;
@@ -1687,11 +1713,18 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(9).value = detail.unit || 'tấm';
 
                     const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+
                     row.getCell(10).value = qtyVal;
                     row.getCell(10).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(12).value = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    row.getCell(12).value = priceVal;
                     row.getCell(12).numFmt = '#,##0';
-                    row.getCell(13).value = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+                    if (qtyVal > 0 && priceVal > 0 && Math.abs((qtyVal * priceVal) - totalVal) <= 50) {
+                        row.getCell(13).value = { formula: `ROUND(J${r}*L${r},0)`, result: totalVal };
+                    } else {
+                        row.getCell(13).value = totalVal;
+                    }
                     row.getCell(13).numFmt = '#,##0';
                     row.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
 
@@ -1707,177 +1740,32 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         if (c !== 13) cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+                    glassPayRows.push(r);
+                    calcSubTotalGlass += totalVal;
                     currentRow++;
                 });
-
-                // Grand total row after payment details
-                const totalRow = worksheet.getRow(currentRow);
-                totalRow.height = 22;
-                totalRow.getCell(12).value = "TỔNG TIỀN HÀNG:";
-                totalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-                totalRow.getCell(13).value = Math.round(subTotal1 / 1000) * 1000;
-                totalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(13).numFmt = '#,##0';
-                totalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-                for (let c = 1; c <= 14; c++) {
-                    totalRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            } else {
-                if (isMixedOrderExport) {
-                    const suppliesTotalRow = worksheet.getRow(currentRow);
-                    suppliesTotalRow.height = 22;
-                    suppliesTotalRow.getCell(2).value = "TỔNG CỘNG (KÍNH)";
-                    suppliesTotalRow.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
-                    suppliesTotalRow.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-                    suppliesTotalRow.getCell(10).value = totalQtyGlass;
-                    suppliesTotalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
-                    suppliesTotalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-                    suppliesTotalRow.getCell(11).value = totalAreaGlass > 0 ? parseFloat(totalAreaGlass.toFixed(2)) : '—';
-                    suppliesTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-                    suppliesTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-                    suppliesTotalRow.getCell(13).value = Math.round(totalPriceGlass / 1000) * 1000;
-                    suppliesTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-                    suppliesTotalRow.getCell(13).numFmt = '#,##0';
-                    suppliesTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-                    for (let c = 1; c <= 14; c++) {
-                        suppliesTotalRow.getCell(c).border = thinBorder;
-                    }
-                    currentRow++;
-                    appendExtraMixedSupplySections('glass');
-                }
-                // Grand total row directly
-                const totalRow = worksheet.getRow(currentRow);
-                totalRow.height = 22;
-
-                // Total wings quantity
-                totalRow.getCell(10).value = totalQtyGlass;
-                totalRow.getCell(10).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                // Total wings area
-                totalRow.getCell(11).value = totalAreaGlass > 0 ? parseFloat(totalAreaGlass.toFixed(2)) : '—';
-                totalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                totalRow.getCell(12).value = "TỔNG TIỀN HÀNG:";
-                totalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                totalRow.getCell(13).value = Math.round(subTotal1 / 1000) * 1000;
-                totalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-                totalRow.getCell(13).numFmt = '#,##0';
-                totalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 14; c++) {
-                    totalRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
+                subTotalRefsGlass.push(...buildRangeRefs(13, glassPayRows));
             }
 
-            // Discount
-            const discountRow = worksheet.getRow(currentRow);
-            discountRow.height = 22;
-            worksheet.mergeCells(`K${currentRow}:L${currentRow}`);
-            discountRow.getCell(11).value = `Chiết khấu (${parseFloat(orderData.discount_percent || 0)}%):`;
-            discountRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            discountRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+            const finalRefGlass = appendFinancialSummaryRows({
+                maxCol: 14,
+                labelCol: 11,
+                labelColEnd: 12,
+                valCol: 13,
+                subTotalRefs: subTotalRefsGlass,
+                expectedSubTotal: subTotal1,
+                useSubTotalRefs: subTotalRefsGlass.length > 0 && Math.abs((Math.round(calcSubTotalGlass / 1000) * 1000) - (Math.round(subTotal1 / 1000) * 1000)) <= 1000,
+                subTotalExtraCells: !printSeparateGlassSectionTotal ? {
+                    qtyCol: 10,
+                    qtyFormula: glMainRes.qtyFormula,
+                    qtyVal: glMainRes.totalQty,
+                    areaCol: 11,
+                    areaFormula: glMainRes.areaFormula,
+                    areaVal: glMainRes.totalArea,
+                } : null,
+            });
 
-            discountRow.getCell(13).value = -Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
-            discountRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-            discountRow.getCell(13).numFmt = '#,##0';
-            discountRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 14; c++) {
-                discountRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // VAT
-            const vatRow = worksheet.getRow(currentRow);
-            vatRow.height = 22;
-            worksheet.mergeCells(`K${currentRow}:L${currentRow}`);
-            vatRow.getCell(11).value = `VAT (${parseFloat(orderData.vat_percent || 0)}%):`;
-            vatRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            vatRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            vatRow.getCell(13).value = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
-            vatRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-            vatRow.getCell(13).numFmt = '#,##0';
-            vatRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 14; c++) {
-                vatRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // Additional Discount
-            if (parseFloat(orderData.additional_discount_percent || 0) > 0 || parseFloat(orderData.additional_discount_amount || 0) > 0) {
-                const addDiscountRow = worksheet.getRow(currentRow);
-                addDiscountRow.height = 22;
-                worksheet.mergeCells(`K${currentRow}:L${currentRow}`);
-                addDiscountRow.getCell(11).value = `Chiết khấu thêm (${parseFloat(orderData.additional_discount_percent || 0)}%):`;
-                addDiscountRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-                addDiscountRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                addDiscountRow.getCell(13).value = -Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
-                addDiscountRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                addDiscountRow.getCell(13).numFmt = '#,##0';
-                addDiscountRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 14; c++) {
-                    addDiscountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-            }
-
-            // Add TỔNG THANH TOÁN
-            const finalTotalRow = worksheet.getRow(currentRow);
-            finalTotalRow.height = 22;
-            worksheet.mergeCells(`K${currentRow}:L${currentRow}`);
-            finalTotalRow.getCell(11).value = "TỔNG THANH TOÁN:";
-            finalTotalRow.getCell(11).font = { name: 'Times New Roman', size: 11, bold: true };
-            finalTotalRow.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            finalTotalRow.getCell(13).value = Math.round(parseFloat(orderData.total_amount) / 1000) * 1000;
-            finalTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-            finalTotalRow.getCell(13).numFmt = '#,##0';
-            finalTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            for (let c = 1; c <= 14; c++) {
-                finalTotalRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                };
-            }
-            currentRow++;
-
-            // Add a bottom thick line for the last summary row before debt
-            const lastRowBeforeDebt = worksheet.getRow(currentRow - 1);
-            for (let c = 1; c <= 14; c++) {
-                lastRowBeforeDebt.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: orderData.customer_debt_info ? { style: 'thin', color: { argb: 'FF9CA3AF' } } : { style: 'double', color: { argb: 'FF1F2937' } }
-                };
-            }
-
-            currentRow = appendDebtSummary(currentRow, 14, 11, 13, 12);
+            currentRow = appendDebtSummary(currentRow, 14, 11, 13, 12, finalRefGlass);
 
             // ─── GENERATE SECOND SHEET "ĐẶT KÍNH" ───
             const worksheet2 = workbook.addWorksheet('Đặt kính', {
@@ -2002,51 +1890,29 @@ async function exportToExcel(customData = null, returnBlob = false) {
             }
 
             let currentRow2 = 14;
+            const sheet2AllItemRows = [];
 
             // Loop supplies
             glassSuppliesList.forEach((supply, supplyIdx) => {
                 const isAccessory = supply.supply_name === 'Phụ kiện';
                 if (isAccessory) return; // Skip accessories sheet since it is glass order sheet
 
-                const supplyRow = worksheet2.getRow(currentRow2);
+                const supplyRowIdx2 = currentRow2;
+                const supplyRow = worksheet2.getRow(supplyRowIdx2);
                 supplyRow.height = 22;
                 supplyRow.getCell(1).value = '';
                 supplyRow.getCell(3).value = supply.supply_name;
+                currentRow2++;
+
+                const supplyRows2 = [];
                 let sumQty2 = 0;
                 let sumArea2 = 0;
-                supply.items.forEach(item => {
-                    if (isLaborItem(item)) return;
-                    sumQty2 += parseInt(item.wing_quantity) || 0;
-
-                    let originalHeight = parseFloat(item.height) || 0;
-                    let originalWidth = parseFloat(item.width) || 0;
-                    let glassHeight = originalHeight > 0 ? Math.max(0, originalHeight - 4) : 0;
-                    let glassWidth = originalWidth > 0 ? Math.max(0, originalWidth - 4) : 0;
-                    let wingQty = parseInt(item.wing_quantity) || 0;
-                    let newArea = 0;
-                    if (glassHeight > 0 && glassWidth > 0 && wingQty > 0) {
-                        newArea = (glassHeight * glassWidth * wingQty) / 1000000;
-                    }
-                    sumArea2 += newArea;
-                });
-
-                supplyRow.getCell(8).value = sumQty2;
-                supplyRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(9).value = parseFloat(sumArea2.toFixed(2));
-                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= 10; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
-                currentRow2++;
 
                 // Loop items
                 supply.items.forEach((item, itemIdx) => {
                     if (isLaborItem(item)) return;
-                    const itemRow = worksheet2.getRow(currentRow2);
+                    const r2 = currentRow2;
+                    const itemRow = worksheet2.getRow(r2);
                     itemRow.height = 20;
 
                     itemRow.getCell(1).value = itemIdx + 1;
@@ -2084,8 +1950,11 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     let newArea = 0;
                     if (glassHeight > 0 && glassWidth > 0 && wingQty > 0) {
                         newArea = (glassHeight * glassWidth * wingQty) / 1000000;
+                        itemRow.getCell(9).value = { formula: `F${r2}*G${r2}*H${r2}/1000000`, result: parseFloat(newArea.toFixed(4)) };
+                    } else {
+                        itemRow.getCell(9).value = 0;
                     }
-                    itemRow.getCell(9).value = parseFloat(newArea.toFixed(2));
+                    itemRow.getCell(9).numFmt = '0.00';
                     itemRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
 
                     itemRow.getCell(10).value = getItemNoteText(item);
@@ -2096,8 +1965,26 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+
+                    sumQty2 += wingQty;
+                    sumArea2 += newArea;
+                    supplyRows2.push(r2);
+                    sheet2AllItemRows.push(r2);
                     currentRow2++;
                 });
+
+                setFormulaCell(supplyRow.getCell(8), buildSumFormula(8, supplyRows2), sumQty2, sumQty2);
+                supplyRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                setFormulaCell(supplyRow.getCell(9), buildSumFormula(9, supplyRows2), parseFloat(sumArea2.toFixed(2)), parseFloat(sumArea2.toFixed(2)));
+                supplyRow.getCell(9).numFmt = '0.00';
+                supplyRow.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                for (let c = 1; c <= 10; c++) {
+                    const cell = supplyRow.getCell(c);
+                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+                    cell.border = thinBorder;
+                }
             });
 
             // Grand total row for sheet 2
@@ -2129,11 +2016,12 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 });
             });
 
-            totalRow2.getCell(8).value = sumQty2;
+            setFormulaCell(totalRow2.getCell(8), buildSumFormula(8, sheet2AllItemRows), sumQty2, sumQty2);
             totalRow2.getCell(8).font = { name: 'Times New Roman', size: 11, bold: true };
             totalRow2.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
 
-            totalRow2.getCell(9).value = parseFloat(sumArea2.toFixed(2));
+            setFormulaCell(totalRow2.getCell(9), buildSumFormula(9, sheet2AllItemRows), parseFloat(sumArea2.toFixed(2)), parseFloat(sumArea2.toFixed(2)));
+            totalRow2.getCell(9).numFmt = '0.00';
             totalRow2.getCell(9).font = { name: 'Times New Roman', size: 11, bold: true };
             totalRow2.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -2265,209 +2153,11 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             currentRow = 13;
 
-            // Loop supplies — no 'A'/roman numeral in col 1, no separate VẬT TƯ row
-            minLateSuppliesList.forEach((supply, supplyIdx) => {
-                const supplyRow = worksheet.getRow(currentRow);
-                supplyRow.height = 22;
-                supplyRow.getCell(1).value = '';
-                supplyRow.getCell(3).value = supply.supply_name;
+            renderMinLateRowsAndTotals(minLateSuppliesList, 'TỔNG CỘNG:');
+            const mlExtraRes = appendExtraMixedSupplySections('min_late');
 
-                let sumQty = 0;
-                let sumStraightPaste = 0;
-                let sumBeveledPaste = 0;
-                let sumRong2535 = 0;
-                let sumRong4059 = 0;
-                let sumRong1739 = 0;
-                let sumVatMoi = 0;
-                let sumBeveledHandle = 0;
-                let sumCNC = 0;
-
-                supply.items.forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        sumQty += parseInt(item.quantity) || 0;
-                    }
-                    sumStraightPaste += parseFloat(item.straight_paste_length) || 0;
-                    sumBeveledPaste += parseFloat(item.beveled_length) || 0;
-                    sumRong2535 += parseFloat(item.ban_rong_25_35) || 0;
-                    sumRong4059 += parseFloat(item.ban_rong_40_59) || 0;
-                    sumRong1739 += parseFloat(item.ban_rong_17_39) || 0;
-                    sumVatMoi += parseFloat(item.vat_moi_length) || 0;
-                    sumBeveledHandle += parseFloat(item.beveled_handle) || 0;
-                    sumCNC += parseInt(item.cnc) || 0;
-                });
-
-                supplyRow.getCell(6).value = sumQty;
-                supplyRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(12).value = parseFloat(sumStraightPaste.toFixed(2));
-                supplyRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(13).value = parseFloat(sumBeveledPaste.toFixed(2));
-                supplyRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(14).value = parseFloat(sumRong2535.toFixed(2));
-                supplyRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(15).value = parseFloat(sumRong4059.toFixed(2));
-                supplyRow.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(16).value = parseFloat(sumRong1739.toFixed(2));
-                supplyRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(19).value = parseFloat(sumVatMoi.toFixed(2));
-                supplyRow.getCell(19).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(20).value = parseFloat(sumBeveledHandle.toFixed(2));
-                supplyRow.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                supplyRow.getCell(21).value = sumCNC;
-                supplyRow.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    const cell = supplyRow.getCell(c);
-                    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-                    cell.border = thinBorder;
-                }
-                currentRow++;
-
-                // Loop items
-                supply.items.forEach((item, itemIdx) => {
-                    const itemRow = worksheet.getRow(currentRow);
-                    itemRow.height = 20;
-
-                    itemRow.getCell(1).value = itemIdx + 1;
-                    itemRow.getCell(2).value = item.product_code || '';
-                    itemRow.getCell(3).value = item.name || '';
-
-                    itemRow.getCell(4).value = parseFloat((parseFloat(item.height) || 0).toFixed(2));
-                    itemRow.getCell(5).value = parseFloat((parseFloat(item.width) || 0).toFixed(2));
-                    itemRow.getCell(6).value = parseInt(item.quantity) || 1;
-
-                    const bevelVal = item.bevel ? item.bevel.toString().trim() : '';
-                    itemRow.getCell(7).value = (bevelVal && bevelVal !== '0') ? (/^vát/i.test(bevelVal) ? bevelVal : 'Vát ' + bevelVal) : '—';
-
-                    const gluing = item.edge_gluing || {};
-                    itemRow.getCell(8).value = gluing.height_1 || '';
-                    itemRow.getCell(9).value = gluing.height_2 || '';
-                    itemRow.getCell(10).value = gluing.width_1 || '';
-                    itemRow.getCell(11).value = gluing.width_2 || '';
-
-                    itemRow.getCell(12).value = parseFloat((parseFloat(item.straight_paste_length) || 0).toFixed(2));
-                    itemRow.getCell(13).value = parseFloat((parseFloat(item.beveled_length) || 0).toFixed(2));
-                    itemRow.getCell(14).value = parseFloat((parseFloat(item.ban_rong_25_35) || 0).toFixed(2));
-                    itemRow.getCell(15).value = parseFloat((parseFloat(item.ban_rong_40_59) || 0).toFixed(2));
-                    itemRow.getCell(16).value = parseFloat((parseFloat(item.ban_rong_17_39) || 0).toFixed(2));
-                    itemRow.getCell(17).value = getItemNoteText(item);
-                    itemRow.getCell(18).value = item.direction || 0;
-                    itemRow.getCell(19).value = parseFloat((parseFloat(item.vat_moi_length) || 0).toFixed(2));
-                    itemRow.getCell(20).value = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
-                    itemRow.getCell(21).value = parseInt(item.cnc) || 0;
-
-                    // All cells centered
-                    for (let c = 1; c <= maxCol; c++) {
-                        itemRow.getCell(c).alignment = { horizontal: 'center', vertical: 'middle' };
-                    }
-
-                    for (let c = 1; c <= maxCol; c++) {
-                        const cell = itemRow.getCell(c);
-                        cell.font = { name: 'Times New Roman', size: 11 };
-                        cell.border = thinBorder;
-                    }
-                    currentRow++;
-                });
-            });
-
-            // Calculate min_late items totals
-            let sumQtyMinLate = 0;
-            let sumStraightPasteMinLate = 0;
-            let sumBeveledPasteMinLate = 0;
-            let sumRong2535MinLate = 0;
-            let sumRong4059MinLate = 0;
-            let sumRong1739MinLate = 0;
-            let sumVatMoiMinLate = 0;
-            let sumBeveledHandleMinLate = 0;
-            let sumCNCMinLate = 0;
-
-            minLateSuppliesList.forEach(supply => {
-                supply.items.forEach(item => {
-                    const isLabor = isLaborItem(item);
-                    if (!isLabor) {
-                        sumQtyMinLate += parseInt(item.quantity) || 0;
-                    }
-                    sumStraightPasteMinLate += parseFloat(item.straight_paste_length) || 0;
-                    sumBeveledPasteMinLate += parseFloat(item.beveled_length) || 0;
-                    sumRong2535MinLate += parseFloat(item.ban_rong_25_35) || 0;
-                    sumRong4059MinLate += parseFloat(item.ban_rong_40_59) || 0;
-                    sumRong1739MinLate += parseFloat(item.ban_rong_17_39) || 0;
-                    sumVatMoiMinLate += parseFloat(item.vat_moi_length) || 0;
-                    sumBeveledHandleMinLate += parseFloat(item.beveled_handle) || 0;
-                    sumCNCMinLate += parseInt(item.cnc) || 0;
-                });
-            });
-
-            const minLateTotalRow = worksheet.getRow(currentRow);
-            minLateTotalRow.height = 22;
-
-            minLateTotalRow.getCell(3).value = "TỔNG CỘNG:";
-            minLateTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Quantity (col F / 6)
-            minLateTotalRow.getCell(6).value = sumQtyMinLate;
-            minLateTotalRow.getCell(6).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Straight paste (col L / 12)
-            minLateTotalRow.getCell(12).value = parseFloat(sumStraightPasteMinLate.toFixed(2));
-            minLateTotalRow.getCell(12).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Beveled paste (col M / 13)
-            minLateTotalRow.getCell(13).value = parseFloat(sumBeveledPasteMinLate.toFixed(2));
-            minLateTotalRow.getCell(13).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Rong 25-35 (col N / 14)
-            minLateTotalRow.getCell(14).value = parseFloat(sumRong2535MinLate.toFixed(2));
-            minLateTotalRow.getCell(14).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(14).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Rong 40-59 (col O / 15)
-            minLateTotalRow.getCell(15).value = parseFloat(sumRong4059MinLate.toFixed(2));
-            minLateTotalRow.getCell(15).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Rong 17-39 (col P / 16)
-            minLateTotalRow.getCell(16).value = parseFloat(sumRong1739MinLate.toFixed(2));
-            minLateTotalRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Vat moi (col S / 19)
-            minLateTotalRow.getCell(19).value = parseFloat(sumVatMoiMinLate.toFixed(2));
-            minLateTotalRow.getCell(19).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(19).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Beveled handle (col T / 20)
-            minLateTotalRow.getCell(20).value = parseFloat(sumBeveledHandleMinLate.toFixed(2));
-            minLateTotalRow.getCell(20).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(20).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // CNC (col U / 21)
-            minLateTotalRow.getCell(21).value = sumCNCMinLate;
-            minLateTotalRow.getCell(21).font = { name: 'Times New Roman', size: 11, bold: true };
-            minLateTotalRow.getCell(21).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            // Set borders for entire minLateTotalRow
-            for (let c = 1; c <= maxCol; c++) {
-                minLateTotalRow.getCell(c).border = {
-                    top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                    bottom: { style: 'double', color: { argb: 'FF1F2937' } }
-                };
-            }
-            currentRow++;
-
-            appendExtraMixedSupplySections('min_late');
+            const subTotalRefsMinLate = [...mlExtraRes.extraRefs];
+            let calcSubTotalMinLate = mlExtraRes.extraSum;
 
             // Separator
             worksheet.getRow(currentRow).height = 12;
@@ -2511,8 +2201,10 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 currentRow++;
 
                 // Write Payment Rows
+                const mlPayRows = [];
                 orderData.payment_details.forEach((detail, detailIdx) => {
-                    const row = worksheet.getRow(currentRow);
+                    const r = currentRow;
+                    const row = worksheet.getRow(r);
                     row.height = 20;
 
                     row.getCell(1).value = detailIdx + 1;
@@ -2520,13 +2212,21 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     row.getCell(8).value = detail.unit || 'tấm';
 
                     const qtyVal = parseFloat((parseFloat(detail.quantity) || 0).toFixed(2));
+                    const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    const priceOnlyVal = parseFloat((parseFloat(detail.price_only) || 0).toFixed(2));
+                    const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+
                     row.getCell(11).value = qtyVal;
                     row.getCell(11).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
-                    row.getCell(12).value = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
+                    row.getCell(12).value = priceVal;
                     row.getCell(12).numFmt = '#,##0';
-                    row.getCell(13).value = parseFloat((parseFloat(detail.price_only) || 0).toFixed(2));
+                    row.getCell(13).value = priceOnlyVal;
                     row.getCell(13).numFmt = '#,##0';
-                    row.getCell(17).value = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
+                    if (qtyVal > 0 && (priceVal + priceOnlyVal) > 0 && Math.abs((qtyVal * (priceVal + priceOnlyVal)) - totalVal) <= 50) {
+                        row.getCell(17).value = { formula: `ROUND(K${r}*(L${r}+M${r}),0)`, result: totalVal };
+                    } else {
+                        row.getCell(17).value = totalVal;
+                    }
                     row.getCell(17).numFmt = '#,##0';
                     row.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true };
 
@@ -2544,216 +2244,24 @@ async function exportToExcel(customData = null, returnBlob = false) {
                         if (c !== 17) cell.font = { name: 'Times New Roman', size: 11 };
                         cell.border = thinBorder;
                     }
+                    mlPayRows.push(r);
+                    calcSubTotalMinLate += totalVal;
                     currentRow++;
                 });
+                subTotalRefsMinLate.push(...buildRangeRefs(17, mlPayRows));
+            }
 
-                // Payment summary: TỔNG TIỀN HÀNG:
-                const sumRow = worksheet.getRow(currentRow);
-                sumRow.height = 22;
-                sumRow.getCell(16).value = "TỔNG TIỀN HÀNG:";
-                sumRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                sumRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
+            const subTotal2 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
+            const finalRefMinLate = appendFinancialSummaryRows({
+                maxCol,
+                labelCol: 16,
+                valCol: 17,
+                subTotalRefs: subTotalRefsMinLate,
+                expectedSubTotal: subTotal2,
+                useSubTotalRefs: subTotalRefsMinLate.length > 0 && Math.abs((Math.round(calcSubTotalMinLate / 1000) * 1000) - (Math.round(subTotal2 / 1000) * 1000)) <= 1000,
+            });
 
-                const subTotal2 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
-                sumRow.getCell(17).value = Math.round(subTotal2 / 1000) * 1000;
-                sumRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true };
-                sumRow.getCell(17).numFmt = '#,##0';
-                sumRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    sumRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // Discount
-                const discountRow = worksheet.getRow(currentRow);
-                discountRow.height = 22;
-                discountRow.getCell(16).value = `Chiết khấu (${parseFloat(orderData.discount_percent || 0)}%):`;
-                discountRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                discountRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                discountRow.getCell(17).value = -Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
-                discountRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                discountRow.getCell(17).numFmt = '#,##0';
-                discountRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    discountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // VAT
-                const vatRow = worksheet.getRow(currentRow);
-                vatRow.height = 22;
-                vatRow.getCell(16).value = `VAT (${parseFloat(orderData.vat_percent || 0)}%):`;
-                vatRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                vatRow.getCell(17).value = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
-                vatRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(17).numFmt = '#,##0';
-                vatRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    vatRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // Additional Discount
-                if (parseFloat(orderData.additional_discount_percent || 0) > 0 || parseFloat(orderData.additional_discount_amount || 0) > 0) {
-                    const addDiscountRow = worksheet.getRow(currentRow);
-                    addDiscountRow.height = 22;
-                    addDiscountRow.getCell(16).value = `Chiết khấu thêm (${parseFloat(orderData.additional_discount_percent || 0)}%):`;
-                    addDiscountRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                    addDiscountRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    addDiscountRow.getCell(17).value = -Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
-                    addDiscountRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                    addDiscountRow.getCell(17).numFmt = '#,##0';
-                    addDiscountRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    for (let c = 1; c <= maxCol; c++) {
-                        addDiscountRow.getCell(c).border = {
-                            top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                            bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                        };
-                    }
-                    currentRow++;
-                }
-                // Payment summary: TỔNG THANH TOÁN
-                const remainRow = worksheet.getRow(currentRow);
-                remainRow.height = 22;
-                remainRow.getCell(16).value = "TỔNG THANH TOÁN:";
-                remainRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                remainRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                remainRow.getCell(17).value = Math.round(parseFloat(orderData.total_amount) / 1000) * 1000;
-                remainRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                remainRow.getCell(17).numFmt = '#,##0';
-                remainRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    remainRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: orderData.customer_debt_info ? { style: 'thin', color: { argb: 'FF9CA3AF' } } : { style: 'double', color: { argb: 'FF1F2937' } }
-                    };
-                }
-                currentRow++;
-            } else {
-                // Payment summary when no payment details
-                const sumRow = worksheet.getRow(currentRow);
-                sumRow.height = 22;
-                sumRow.getCell(16).value = "TỔNG TIỀN HÀNG:";
-                sumRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                sumRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                const subTotal2 = parseFloat(orderData.total_amount) + parseFloat(orderData.discount_amount || 0) - parseFloat(orderData.vat_amount || 0) + parseFloat(orderData.additional_discount_amount || 0);
-                sumRow.getCell(17).value = Math.round(subTotal2 / 1000) * 1000;
-                sumRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true };
-                sumRow.getCell(17).numFmt = '#,##0';
-                sumRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    sumRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // Discount
-                const discountRow = worksheet.getRow(currentRow);
-                discountRow.height = 22;
-                discountRow.getCell(16).value = `Chiết khấu (${parseFloat(orderData.discount_percent || 0)}%):`;
-                discountRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                discountRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                discountRow.getCell(17).value = -Math.round(parseFloat(orderData.discount_amount || 0) / 1000) * 1000;
-                discountRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                discountRow.getCell(17).numFmt = '#,##0';
-                discountRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    discountRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // VAT
-                const vatRow = worksheet.getRow(currentRow);
-                vatRow.height = 22;
-                vatRow.getCell(16).value = `VAT (${parseFloat(orderData.vat_percent || 0)}%):`;
-                vatRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                vatRow.getCell(17).value = Math.round(parseFloat(orderData.vat_amount || 0) / 1000) * 1000;
-                vatRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true };
-                vatRow.getCell(17).numFmt = '#,##0';
-                vatRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    vatRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                    };
-                }
-                currentRow++;
-
-                // Additional Discount
-                if (parseFloat(orderData.additional_discount_percent || 0) > 0 || parseFloat(orderData.additional_discount_amount || 0) > 0) {
-                    const addDiscountRow = worksheet.getRow(currentRow);
-                    addDiscountRow.height = 22;
-                    addDiscountRow.getCell(16).value = `Chiết khấu thêm (${parseFloat(orderData.additional_discount_percent || 0)}%):`;
-                    addDiscountRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                    addDiscountRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    addDiscountRow.getCell(17).value = -Math.round(parseFloat(orderData.additional_discount_amount || 0) / 1000) * 1000;
-                    addDiscountRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                    addDiscountRow.getCell(17).numFmt = '#,##0';
-                    addDiscountRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                    for (let c = 1; c <= maxCol; c++) {
-                        addDiscountRow.getCell(c).border = {
-                            top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                            bottom: { style: 'thin', color: { argb: 'FF9CA3AF' } }
-                        };
-                    }
-                    currentRow++;
-                }
-
-                // Payment summary: TỔNG THANH TOÁN
-                const remainRow = worksheet.getRow(currentRow);
-                remainRow.height = 22;
-                remainRow.getCell(16).value = "TỔNG THANH TOÁN:";
-                remainRow.getCell(16).font = { name: 'Times New Roman', size: 11, bold: true };
-                remainRow.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                remainRow.getCell(17).value = Math.round(parseFloat(orderData.total_amount) / 1000) * 1000;
-                remainRow.getCell(17).font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FFDC2626' } };
-                remainRow.getCell(17).numFmt = '#,##0';
-                remainRow.getCell(17).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                for (let c = 1; c <= maxCol; c++) {
-                    remainRow.getCell(c).border = {
-                        top: { style: 'thin', color: { argb: 'FF9CA3AF' } },
-                        bottom: orderData.customer_debt_info ? { style: 'thin', color: { argb: 'FF9CA3AF' } } : { style: 'double', color: { argb: 'FF1F2937' } }
-                    };
-                }
-                currentRow++;
-            } // Close the `if (orderData.payment_details && orderData.payment_details.length > 0)` block
-
-            currentRow = appendDebtSummary(currentRow, 17, 16, 17, null);
+            currentRow = appendDebtSummary(currentRow, 17, 16, 17, null, finalRefMinLate);
         }
 
         // Auto fit row heights by clearing custom heights, and ensure wrap text is enabled on all cells
