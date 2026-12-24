@@ -1493,7 +1493,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, acPayRefMap, acPayTotals, 0.05);
+                    const qtyTol = Math.max(0.05, Math.abs(qtyRaw) * 0.002);
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, acPayRefMap, acPayTotals, qtyTol);
                     const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, acPayRefMap, acPayTotals, 1);
                     const effQty = qtyFormula ? qtyFormula.result : qtyRaw;
                     const effPrice = priceFormula ? priceFormula.result : priceVal;
@@ -1875,7 +1876,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     const priceVal = parseFloat((parseFloat(detail.price) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, glPayRefMap, glPayTotals, 0.05);
+                    const qtyTol = Math.max(0.05, Math.abs(qtyRaw) * 0.002);
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, glPayRefMap, glPayTotals, qtyTol);
                     const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, glPayRefMap, glPayTotals, 1);
                     const effQty = qtyFormula ? qtyFormula.result : qtyRaw;
                     const effPrice = priceFormula ? priceFormula.result : priceVal;
@@ -2395,7 +2397,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     const priceOnlyVal = parseFloat((parseFloat(detail.price_only) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, mlPayRefMap, mlPayTotals, 0.05);
+                    const qtyTol = Math.max(0.05, Math.abs(qtyRaw) * 0.002);
+                    const qtyFormula = buildPaymentDetailFormula(detail, 'quantity', qtyRaw, mlPayRefMap, mlPayTotals, qtyTol);
                     const priceFormula = buildPaymentDetailFormula(detail, 'price', priceVal, mlPayRefMap, mlPayTotals, 1);
                     const priceOnlyFormula = buildPaymentDetailFormula(detail, 'price_only', priceOnlyVal, mlPayRefMap, mlPayTotals, 1);
                     const effQty = qtyFormula ? qtyFormula.result : qtyRaw;

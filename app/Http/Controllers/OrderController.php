@@ -986,7 +986,7 @@ class OrderController extends Controller
                                 $combos = \App\Models\OrderServiceCombo::where('order_type', $oType)->get(['items']);
                                 foreach ($combos as $combo) {
                                     foreach (($combo->items ?? []) as $cItem) {
-                                        $cName = mb_strtolower(trim((string) ($cItem['name'] ?? '')));
+                                        $cName = preg_replace('/\s+/u', ' ', mb_strtolower(trim((string) ($cItem['name'] ?? ''))));
                                         $cFormula = trim((string) ($cItem['formula'] ?? ''));
                                         if ($cName !== '' && $cFormula !== '' && !isset($comboFormulaMaps[$oType][$cName])) {
                                             $comboFormulaMaps[$oType][$cName] = str_starts_with($cFormula, '=') ? $cFormula : ('=' . $cFormula);
@@ -1000,7 +1000,7 @@ class OrderController extends Controller
                                     ->where('default_formula', '!=', '')
                                     ->get(['product_name', 'default_formula']);
                                 foreach ($mlRows as $mlRow) {
-                                    $mlName = mb_strtolower(trim((string) $mlRow->product_name));
+                                    $mlName = preg_replace('/\s+/u', ' ', mb_strtolower(trim((string) $mlRow->product_name)));
                                     $mlFormula = trim((string) $mlRow->default_formula);
                                     if ($mlName !== '' && $mlFormula !== '' && !isset($minLateFormulaMap[$mlName])) {
                                         $minLateFormulaMap[$mlName] = str_starts_with($mlFormula, '=') ? $mlFormula : ('=' . $mlFormula);
@@ -1009,7 +1009,7 @@ class OrderController extends Controller
                             }
                             $defaultFormulaByName = $comboFormulaMaps[$oType] + $minLateFormulaMap;
                         }
-                        $normName = mb_strtolower(trim((string) $detail->name));
+                        $normName = preg_replace('/\s+/u', ' ', mb_strtolower(trim((string) $detail->name)));
                         $fallbackFormula = $defaultFormulaByName[$normName] ?? null;
                     }
 
