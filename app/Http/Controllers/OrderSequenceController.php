@@ -25,7 +25,14 @@ class OrderSequenceController extends Controller
         $this->middleware('permission:view sequence', ['only' => ['index', 'export']]);
         $this->middleware(function ($request, $next) {
             $user = auth()->user();
-            if (! $user || (! $user->can('view sequence') && ! $user->can('edit order') && ! $user->hasRole('Admin'))) {
+            if (! $user || (
+                ! $user->can('view sequence')
+                && ! $user->can('edit order')
+                && ! $user->can('approve order')
+                && ! $user->canApproveTechnicalOrder()
+                && ! $user->canApproveAccountantOrder()
+                && ! $user->hasRole('Admin')
+            )) {
                 abort(403, 'Bạn không có quyền chỉnh sửa ưu tiên đơn hàng.');
             }
             return $next($request);
@@ -604,7 +611,9 @@ class OrderSequenceController extends Controller
         ]);
 
         $action = $validated['action'] ?? 'top';
-        $isCompleted = $this->isAcrylicOrderCompleted($order);
+        $isCompleted = ($order->type === 'acrylic')
+            ? $this->isAcrylicOrderCompleted($order)
+            : ($order->status === 'completed');
 
         if ($action !== 'clear' && $isCompleted) {
             $message = 'Đơn hàng đã hoàn thành, không thể đưa lên ưu tiên.';
@@ -656,8 +665,9 @@ class OrderSequenceController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'success' => true,
-                'message' => $message,
+                'success'             => true,
+                'message'             => $message,
+                'production_priority' => (int) ($order->fresh()?->production_priority ?? 0),
             ]);
         }
 

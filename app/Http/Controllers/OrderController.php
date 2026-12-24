@@ -971,6 +971,7 @@ class OrderController extends Controller
                     'price' => $detail->price,
                     'price_only' => $detail->price_only,
                     'total' => $detail->total,
+                    'formula' => $detail->formula,
                 ];
             }) : [],
             'dc_stock_matches' => call_user_func(function () use ($acrylicOrder) {

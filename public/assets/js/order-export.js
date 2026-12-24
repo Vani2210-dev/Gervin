@@ -941,17 +941,28 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     itemRow.getCell(1).value = itemIdx + 1;
                     itemRow.getCell(2).value = item.product_code || '';
                     itemRow.getCell(3).value = item.name || item.product_name || '';
-                    itemRow.getCell(4).value = parseFloat((parseFloat(item.height) || 0).toFixed(2));
-                    itemRow.getCell(5).value = parseFloat((parseFloat(item.width) || 0).toFixed(2));
+                    const hVal = parseFloat((parseFloat(item.height) || 0).toFixed(2));
+                    const wVal = parseFloat((parseFloat(item.width) || 0).toFixed(2));
+                    itemRow.getCell(4).value = hVal;
+                    itemRow.getCell(5).value = wVal;
                     const q = parseInt(item.quantity) || 1;
                     itemRow.getCell(6).value = q;
                     const bevelVal = item.bevel ? item.bevel.toString().trim() : '';
                     itemRow.getCell(7).value = (bevelVal && bevelVal !== '0') ? (/^vát/i.test(bevelVal) ? bevelVal : 'Vát ' + bevelVal) : '—';
                     const gluing = item.edge_gluing || {};
-                    itemRow.getCell(8).value = gluing.height_1 || '';
-                    itemRow.getCell(9).value = gluing.height_2 || '';
-                    itemRow.getCell(10).value = gluing.width_1 || '';
-                    itemRow.getCell(11).value = gluing.width_2 || '';
+                    const h1Raw = gluing.height_1 || '';
+                    const h2Raw = gluing.height_2 || '';
+                    const w1Raw = gluing.width_1 || '';
+                    const w2Raw = gluing.width_2 || '';
+                    itemRow.getCell(8).value = h1Raw;
+                    itemRow.getCell(9).value = h2Raw;
+                    itemRow.getCell(10).value = w1Raw;
+                    itemRow.getCell(11).value = w2Raw;
+
+                    const h1 = String(h1Raw).trim().toUpperCase();
+                    const h2 = String(h2Raw).trim().toUpperCase();
+                    const w1 = String(w1Raw).trim().toUpperCase();
+                    const w2 = String(w2Raw).trim().toUpperCase();
 
                     const v12 = parseFloat((parseFloat(item.straight_paste_length) || 0).toFixed(2));
                     const v13 = parseFloat((parseFloat(item.beveled_length) || 0).toFixed(2));
@@ -962,16 +973,46 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     const v20 = parseFloat((parseFloat(item.beveled_handle) || 0).toFixed(2));
                     const v21 = parseInt(item.cnc) || 0;
 
-                    itemRow.getCell(12).value = v12;
-                    itemRow.getCell(13).value = v13;
-                    itemRow.getCell(14).value = v14;
-                    itemRow.getCell(15).value = v15;
-                    itemRow.getCell(16).value = v16;
+                    const hasDims = hVal > 0 || wVal > 0;
+                    const calcEdgeLen = (tag) => parseFloat(((((h1 === tag ? hVal : 0) + (h2 === tag ? hVal : 0) + (w1 === tag ? wVal : 0) + (w2 === tag ? wVal : 0)) * q) / 1000).toFixed(2));
+                    const edgeLenFormula = (tag) => `ROUND(((IF(UPPER(TRIM(H${r}))="${tag}",D${r},0)+IF(UPPER(TRIM(I${r}))="${tag}",D${r},0)+IF(UPPER(TRIM(J${r}))="${tag}",E${r},0)+IF(UPPER(TRIM(K${r}))="${tag}",E${r},0))*F${r})/1000,2)`;
+
+                    const calc12 = calcEdgeLen('T');
+                    const calc13 = calcEdgeLen('V');
+                    const calc14 = calcEdgeLen('DS');
+                    const calc15 = ((hVal >= 40 && hVal <= 59) || (wVal >= 40 && wVal <= 59)) ? calc12 : 0;
+                    const calc16 = ((hVal > 0 && hVal <= 39) || (wVal > 0 && wVal <= 39)) ? calc12 : 0;
+                    const calc19 = calcEdgeLen('VAT MOI');
+                    const calc20 = [h1, h2, w1, w2].some(val => val === 'VAT TNA') ? q : 0;
+                    const calc21 = [h1, h2, w1, w2].some(val => val === 'BAN VE CT' || val === 'XEM BAN VE CT') ? q : 0;
+
+                    itemRow.getCell(12).value = (hasDims && Math.abs(calc12 - v12) <= 0.02)
+                        ? { formula: edgeLenFormula('T'), result: v12 }
+                        : v12;
+                    itemRow.getCell(13).value = (hasDims && Math.abs(calc13 - v13) <= 0.02)
+                        ? { formula: edgeLenFormula('V'), result: v13 }
+                        : v13;
+                    itemRow.getCell(14).value = (hasDims && Math.abs(calc14 - v14) <= 0.02)
+                        ? { formula: edgeLenFormula('DS'), result: v14 }
+                        : v14;
+                    itemRow.getCell(15).value = (hasDims && Math.abs(calc15 - v15) <= 0.02)
+                        ? { formula: `IF(OR(AND(D${r}>=40,D${r}<=59),AND(E${r}>=40,E${r}<=59)),L${r},0)`, result: v15 }
+                        : v15;
+                    itemRow.getCell(16).value = (hasDims && Math.abs(calc16 - v16) <= 0.02)
+                        ? { formula: `IF(OR(AND(D${r}>0,D${r}<=39),AND(E${r}>0,E${r}<=39)),L${r},0)`, result: v16 }
+                        : v16;
                     itemRow.getCell(17).value = getItemNoteText(item);
-                    itemRow.getCell(18).value = item.direction || 0;
-                    itemRow.getCell(19).value = v19;
-                    itemRow.getCell(20).value = v20;
-                    itemRow.getCell(21).value = v21;
+                    const dirRaw = String(item.direction ?? '').trim();
+                    itemRow.getCell(18).value = (dirRaw !== '' && !isNaN(Number(dirRaw))) ? Number(dirRaw) : (item.direction || 0);
+                    itemRow.getCell(19).value = (hasDims && Math.abs(calc19 - v19) <= 0.02)
+                        ? { formula: edgeLenFormula('VAT MOI'), result: v19 }
+                        : v19;
+                    itemRow.getCell(20).value = (hasDims && Math.abs(calc20 - v20) <= 0.02)
+                        ? { formula: `IF(OR(UPPER(TRIM(H${r}))="VAT TNA",UPPER(TRIM(I${r}))="VAT TNA",UPPER(TRIM(J${r}))="VAT TNA",UPPER(TRIM(K${r}))="VAT TNA"),F${r},0)`, result: v20 }
+                        : v20;
+                    itemRow.getCell(21).value = (hasDims && Math.abs(calc21 - v21) <= 0.02)
+                        ? { formula: `IF(OR(UPPER(TRIM(H${r}))="BAN VE CT",UPPER(TRIM(H${r}))="XEM BAN VE CT",UPPER(TRIM(I${r}))="BAN VE CT",UPPER(TRIM(I${r}))="XEM BAN VE CT",UPPER(TRIM(J${r}))="BAN VE CT",UPPER(TRIM(J${r}))="XEM BAN VE CT",UPPER(TRIM(K${r}))="BAN VE CT",UPPER(TRIM(K${r}))="XEM BAN VE CT"),F${r},0)`, result: v21 }
+                        : v21;
 
                     for (let c = 1; c <= maxCol; c++) {
                         const cell = itemRow.getCell(c);
@@ -1033,7 +1074,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 }
             });
 
-            const minLateTotalRow = worksheet.getRow(currentRow);
+            const totalRowIdx = currentRow;
+            const minLateTotalRow = worksheet.getRow(totalRowIdx);
             minLateTotalRow.height = 22;
             minLateTotalRow.getCell(3).value = sectionTotalLabel;
             minLateTotalRow.getCell(3).font = { name: 'Times New Roman', size: 11, bold: true };
@@ -1063,6 +1105,21 @@ async function exportToExcel(customData = null, returnBlob = false) {
                 };
             }
             currentRow++;
+
+            return {
+                totalRowIdx: sectionAllRows.length > 0 ? totalRowIdx : null,
+                totals: {
+                    D: sumQty,
+                    E: parseFloat(sumStraight.toFixed(2)),
+                    F: parseFloat(sumBeveled.toFixed(2)),
+                    G: parseFloat(sumVatMoi.toFixed(2)),
+                    H: parseFloat(sumR4059.toFixed(2)),
+                    I: parseFloat(sumR1739.toFixed(2)),
+                    J: parseFloat(sumR2535.toFixed(2)),
+                    K: parseFloat(sumBH.toFixed(2)),
+                    L: sumCNC,
+                },
+            };
         };
 
         const appendExtraMixedSupplySections = (excludeType) => {
@@ -2153,8 +2210,44 @@ async function exportToExcel(customData = null, returnBlob = false) {
 
             currentRow = 13;
 
-            renderMinLateRowsAndTotals(minLateSuppliesList, 'TỔNG CỘNG:');
+            const mlMainRes = renderMinLateRowsAndTotals(minLateSuppliesList, 'TỔNG CỘNG:');
             const mlExtraRes = appendExtraMixedSupplySections('min_late');
+
+            const buildMinLatePayQtyFormula = (rawFormula, qtyVal) => {
+                if (!rawFormula || !mlMainRes || !mlMainRes.totalRowIdx) return null;
+                let expr = String(rawFormula).trim();
+                if (!expr.startsWith('=')) return null;
+                expr = expr.slice(1).trim().replace(/(\d+),(\d+)/g, '$1.$2');
+                if (!/^[A-Za-z0-9+\-*/().\s]+$/.test(expr)) return null;
+                const tr = mlMainRes.totalRowIdx;
+                const refMap = {
+                    D: `F${tr}`,
+                    E: `L${tr}`,
+                    F: `M${tr}`,
+                    G: `S${tr}`,
+                    H: `O${tr}`,
+                    I: `P${tr}`,
+                    J: `N${tr}`,
+                    K: `T${tr}`,
+                    L: `U${tr}`,
+                };
+                let valid = true;
+                const numExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => {
+                    const up = tok.toUpperCase();
+                    if (refMap[up]) return String(mlMainRes.totals[up] ?? 0);
+                    valid = false;
+                    return tok;
+                });
+                if (!valid) return null;
+                try {
+                    const evalVal = Function(`"use strict"; return (${numExpr});`)();
+                    if (!Number.isFinite(evalVal) || Math.abs(evalVal - qtyVal) > 0.05) return null;
+                } catch (_) {
+                    return null;
+                }
+                const cellExpr = expr.replace(/\b([A-Za-z]+)\b/g, (m, tok) => refMap[tok.toUpperCase()]);
+                return `ROUND(${cellExpr},2)`;
+            };
 
             const subTotalRefsMinLate = [...mlExtraRes.extraRefs];
             let calcSubTotalMinLate = mlExtraRes.extraSum;
@@ -2216,7 +2309,8 @@ async function exportToExcel(customData = null, returnBlob = false) {
                     const priceOnlyVal = parseFloat((parseFloat(detail.price_only) || 0).toFixed(2));
                     const totalVal = parseFloat((parseFloat(detail.total) || 0).toFixed(2));
 
-                    row.getCell(11).value = qtyVal;
+                    const qtyFormula = buildMinLatePayQtyFormula(detail.formula, qtyVal);
+                    row.getCell(11).value = qtyFormula ? { formula: qtyFormula, result: qtyVal } : qtyVal;
                     row.getCell(11).numFmt = Number.isInteger(qtyVal) ? '#,##0' : '#,##0.00';
                     row.getCell(12).value = priceVal;
                     row.getCell(12).numFmt = '#,##0';

@@ -388,6 +388,7 @@
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 140px;">Tiến trình duyệt</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 105px;">Số điện thoại</th>
                                 <th scope="col" class="whitespace-nowrap px-3" style="min-width: 125px;">Ngày tạo đơn</th>
+                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 125px;">Ngày cập nhật</th>
                                 <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;">Hạn đơn</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="width: 125px; min-width: 125px;">Hành động</th>
                             </tr>
@@ -450,6 +451,10 @@
                                             @endif
                                         @elseif($order->relation_type === 'reuse')
                                             <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Tận dụng</span>
+                                        @endif
+
+                                        @if((int)($order->production_priority ?? 0) > 0 && !in_array($order->status, ['completed', 'cancelled']))
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-white" title="Đơn đang được ưu tiên sản xuất (đồng bộ với /orders/sequence)">Ưu tiên</span>
                                         @endif
 
                                         @if($showWarning)
@@ -672,6 +677,9 @@
                                     <span class="text-sm text-neutral-700 font-medium">{{ $order->order_date ? $order->order_date->format('H:i d/m/Y') : '—' }}</span>
                                 </td>
                                 <td class="whitespace-nowrap px-3 align-middle">
+                                    <span class="text-sm text-neutral-700 font-medium">{{ $order->updated_at ? $order->updated_at->format('H:i d/m/Y') : '—' }}</span>
+                                </td>
+                                <td class="whitespace-nowrap px-3 align-middle">
                                     <span class="text-sm text-neutral-700 font-medium">{{ $order->deadline ? $order->deadline->format('H:i d/m/Y') : '—' }}</span>
                                 </td>
                                 <td class="text-center whitespace-nowrap px-3 align-middle">
@@ -699,7 +707,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="{{ ($canBulkDeleteOrders ? 1 : 0) + 15 }}" class="text-center py-8">
+                                <td colspan="{{ ($canBulkDeleteOrders ? 1 : 0) + 16 }}" class="text-center py-8">
                                     <p class="text-neutral-500">Chưa có đơn hàng nào</p>
                                 </td>
                             </tr>
@@ -1927,9 +1935,114 @@
                 @endif
             @endif
         </div>
+
+        {{-- BƯỚC 3: ƯU TIÊN SẢN XUẤT (ĐỒNG BỘ VỚI /orders/sequence) --}}
+        @php
+            $canEditOrderPriority = auth()->user()?->can('view sequence')
+                || auth()->user()?->can('edit order')
+                || auth()->user()?->can('approve order')
+                || auth()->user()?->canApproveTechnicalOrder()
+                || auth()->user()?->canApproveAccountantOrder()
+                || auth()->user()?->hasRole('Admin');
+            $isOrderPrioritized = (int) ($order->production_priority ?? 0) > 0;
+        @endphp
+        @if(!in_array($order->status, ['draft', 'cancelled', 'completed']))
+            <div class="p-3 rounded-xl border mt-2.5 {{ $isOrderPrioritized ? 'bg-amber-50/80 border-amber-300' : 'bg-neutral-50 border-neutral-200' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold {{ $isOrderPrioritized ? 'bg-amber-500 text-white' : 'bg-neutral-300 text-neutral-700' }}">
+                            <iconify-icon icon="lucide:arrow-up" class="text-xs"></iconify-icon>
+                        </span>
+                        <span class="font-bold text-xs text-neutral-800">Ưu tiên sản xuất</span>
+                    </div>
+                    @if($isOrderPrioritized)
+                        <span class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
+                            Đang ưu tiên
+                        </span>
+                    @else
+                        <span class="text-[11px] font-semibold text-neutral-400 italic">Theo hạn giao</span>
+                    @endif
+                </div>
+
+                @if($canEditOrderPriority)
+                    <div class="flex items-center justify-end flex-wrap gap-1.5 mt-2 pt-2 border-t {{ $isOrderPrioritized ? 'border-amber-200/70' : 'border-neutral-200/60' }}">
+                        <button type="button"
+                            onclick="prioritizeOrderOnIndex({{ $order->id }}, { action: 'top' }, this)"
+                            class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-2xs inline-flex items-center gap-1"
+                            title="Đưa đơn lên vị trí #1 trên /orders/sequence và các công đoạn">
+                            <iconify-icon icon="lucide:arrow-up-to-line" class="text-xs"></iconify-icon>
+                            <span>Lên đầu (#1)</span>
+                        </button>
+                        <button type="button"
+                            onclick="openOrderIndexPriorityModal({{ $order->id }}, '{{ addslashes($order->order_code ?: '#' . $order->id) }}', {{ $isOrderPrioritized ? 'true' : 'false' }})"
+                            class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-300 transition-colors shadow-2xs inline-flex items-center gap-1"
+                            title="Đặt vị trí ưu tiên cụ thể">
+                            <iconify-icon icon="lucide:sliders-horizontal" class="text-xs"></iconify-icon>
+                            <span>Sửa vị trí</span>
+                        </button>
+                        @if($isOrderPrioritized)
+                            <button type="button"
+                                onclick="prioritizeOrderOnIndex({{ $order->id }}, { action: 'clear' }, this)"
+                                class="px-2 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 transition-colors"
+                                title="Bỏ ưu tiên, sắp xếp lại theo hạn giao">
+                                Bỏ
+                            </button>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @endif
     </div>
 @endforeach
 @include('orders._request_edit_modal')
+
+{{-- Modal Sửa vị trí ưu tiên sản xuất (đồng bộ với /orders/sequence) --}}
+<div id="orderIndexPriorityModal" class="fixed inset-0 z-[999999] bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div class="px-5 py-4 border-b border-neutral-200 flex items-center justify-between">
+            <h5 class="text-base font-bold text-neutral-900 mb-0 flex items-center gap-2">
+                <iconify-icon icon="lucide:sliders-horizontal" class="text-amber-500 text-lg"></iconify-icon>
+                <span>Ưu tiên đơn <span id="orderIdxPriorityCode" class="text-primary-600 font-mono"></span></span>
+            </h5>
+            <button type="button" onclick="closeOrderIndexPriorityModal()" class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">
+                <iconify-icon icon="lucide:x"></iconify-icon>
+            </button>
+        </div>
+
+        <div class="p-5 flex flex-col gap-4">
+            <div>
+                <label for="orderIdxPriorityPosInput" class="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                    Đặt vào vị trí thứ (1 = trên đầu /orders/sequence)
+                </label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="orderIdxPriorityPosInput" min="1"
+                        class="form-control rounded-xl border-neutral-300 text-sm font-bold w-28 text-center" value="1">
+                    <a href="{{ route('orders.sequence') }}" target="_blank" class="text-xs font-semibold text-primary-600 hover:underline">
+                        Xem bảng /orders/sequence
+                    </a>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-neutral-100">
+                <button type="button" onclick="submitOrderIndexPriorityAction('top')"
+                    class="btn flex-1 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <iconify-icon icon="lucide:arrow-up-to-line" class="text-sm"></iconify-icon>
+                    <span>Đưa lên đầu (#1)</span>
+                </button>
+                <button type="button" onclick="submitOrderIndexPriorityAction('position')"
+                    class="btn flex-1 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                    <span>Lưu vị trí</span>
+                </button>
+            </div>
+
+            <button type="button" id="orderIdxClearPriorityBtn" onclick="submitOrderIndexPriorityAction('clear')"
+                class="btn w-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 px-4 py-2 rounded-xl text-xs font-semibold hidden">
+                Bỏ ưu tiên (sắp xếp lại theo hạn giao)
+            </button>
+        </div>
+    </div>
+</div>
 
 {{-- Menu dropdown chuyển nhanh loại đơn hàng --}}
 <div id="orderTypeDropdownMenu" class="hidden fixed z-[99999] w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl py-1.5 text-xs">
@@ -2328,4 +2441,81 @@
     }
 </script>
 @endif
+<script>
+    let selectedIdxPriorityOrderId = null;
+    const orderIdxPriorityUrlTemplate = @json(route('orders.sequence.prioritize', ['order' => '__ORDER_ID__']));
+    const orderIdxPriorityCsrf = @json(csrf_token());
+
+    async function prioritizeOrderOnIndex(orderId, payload, triggerBtn) {
+        const origHtml = triggerBtn ? triggerBtn.innerHTML : null;
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.classList.add('opacity-60', 'cursor-not-allowed');
+        }
+
+        try {
+            const url = orderIdxPriorityUrlTemplate.replace('__ORDER_ID__', String(orderId));
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': orderIdxPriorityCsrf,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify(payload),
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert(data.message || 'Không thể cập nhật ưu tiên đơn hàng.');
+                return;
+            }
+
+            window.location.reload();
+        } catch (err) {
+            alert('Lỗi kết nối máy chủ.');
+        } finally {
+            if (triggerBtn) {
+                triggerBtn.disabled = false;
+                triggerBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+                if (origHtml !== null) {
+                    triggerBtn.innerHTML = origHtml;
+                }
+            }
+        }
+    }
+
+    function openOrderIndexPriorityModal(orderId, orderCode, hasPriority) {
+        selectedIdxPriorityOrderId = orderId;
+        const codeEl = document.getElementById('orderIdxPriorityCode');
+        if (codeEl) codeEl.textContent = orderCode || '';
+        const posEl = document.getElementById('orderIdxPriorityPosInput');
+        if (posEl) posEl.value = 1;
+        const clearBtn = document.getElementById('orderIdxClearPriorityBtn');
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', !hasPriority);
+        }
+        document.getElementById('orderIndexPriorityModal')?.classList.remove('hidden');
+    }
+
+    function closeOrderIndexPriorityModal() {
+        document.getElementById('orderIndexPriorityModal')?.classList.add('hidden');
+        selectedIdxPriorityOrderId = null;
+    }
+
+    function submitOrderIndexPriorityAction(action) {
+        if (!selectedIdxPriorityOrderId) return;
+        const payload = { action };
+        if (action === 'position') {
+            const pos = parseInt(document.getElementById('orderIdxPriorityPosInput')?.value, 10);
+            if (!pos || pos < 1) {
+                alert('Vui lòng nhập vị trí hợp lệ (>= 1).');
+                return;
+            }
+            payload.position = pos;
+        }
+        prioritizeOrderOnIndex(selectedIdxPriorityOrderId, payload, null);
+    }
+</script>
 @endpush
