@@ -93,11 +93,12 @@ class CustomerPayment extends Model
     public static function methodLabel(string $method): string
     {
         return match($method) {
-            'cash'     => 'Tiền mặt',
-            'transfer' => 'Chuyển khoản',
-            'discount' => 'Chiết khấu tháng',
-            'other'    => 'Khác',
-            default    => $method,
+            'cash'       => 'Tiền mặt',
+            'transfer'   => 'Chuyển khoản',
+            'discount'   => 'Chiết khấu tháng',
+            'adjustment' => 'Điều chỉnh công nợ',
+            'other'      => 'Khác',
+            default      => $method,
         };
     }
 }

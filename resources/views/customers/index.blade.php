@@ -1233,7 +1233,7 @@ function previewCustomerPhotos(photos, custName) {
                             </div>
                             <div>
                                 <label style="font-size:11px; font-weight:600; color:#4b5563; display:block; margin-bottom:3px;">Số tiền (₫)</label>
-                                <input type="number" name="amount" min="1" required placeholder="Nhập số tiền"
+                                <input type="number" name="amount" step="any" required placeholder="Nhập số dương hoặc âm"
                                     style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                         </div>
@@ -1242,6 +1242,7 @@ function previewCustomerPhotos(photos, custName) {
                             <select name="payment_method" style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; background:white;">
                                 <option value="cash">Tiền mặt</option>
                                 <option value="transfer">Chuyển khoản</option>
+                                <option value="adjustment">Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
                                 <option value="other">Khác</option>
                             </select>
                         </div>
@@ -1318,7 +1319,7 @@ function previewCustomerPhotos(photos, custName) {
             </div>
             <div>
                 <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Số tiền (₫) <span style="color:#ef4444;">*</span></label>
-                <input id="ecp-amount" type="number" name="amount" min="1" required
+                <input id="ecp-amount" type="number" name="amount" step="any" required
                     style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box;">
             </div>
         </div>
@@ -1328,6 +1329,7 @@ function previewCustomerPhotos(photos, custName) {
                 style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box; background:white;">
                 <option value="cash">💵 Tiền mặt</option>
                 <option value="transfer">🏦 Chuyển khoản</option>
+                <option value="adjustment">⚖️ Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
                 <option value="other">📋 Khác</option>
             </select>
         </div>
@@ -1659,7 +1661,9 @@ function renderCustomerOverview(data) {
         pList.innerHTML = data.payments.map(p => {
             const methodColor = p.payment_method === 'cash' 
                 ? 'background:#fef3c7;color:#d97706;' 
-                : (p.payment_method === 'transfer' ? 'background:#dbeafe;color:#2563eb;' : 'background:#f3f4f6;color:#4b5563;');
+                : (p.payment_method === 'transfer'
+                    ? 'background:#dbeafe;color:#2563eb;'
+                    : (p.payment_method === 'adjustment' ? 'background:#ffe4e6;color:#be123c;' : 'background:#f3f4f6;color:#4b5563;'));
             
             const orderLink = p.order_code 
                 ? `<div style="font-size:10px;color:#4f46e5;margin-top:2px;">Liên kết: <strong>${p.order_code}</strong></div>` 
@@ -1668,6 +1672,9 @@ function renderCustomerOverview(data) {
             const noteStr = p.note ? `<div style="font-size:10px;color:#6b7280;margin-top:2px;">${p.note}</div>` : '';
             
             const pDataJson = JSON.stringify(p).replace(/"/g, '&quot;');
+            const amtNum = Number(p.amount) || 0;
+            const amtColor = amtNum < 0 ? '#dc2626' : '#059669';
+            const amtText = (amtNum >= 0 ? '+' : '') + ovFmt(amtNum) + '₫';
             
             return `
                 <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; display:flex; align-items:start; justify-content:space-between; gap:10px;">
@@ -1676,7 +1683,7 @@ function renderCustomerOverview(data) {
                             <span style="font-size:11px; font-weight:600; color:#374151;">${p.payment_date_formatted}</span>
                             <span style="font-size:9px; padding:1px 5px; border-radius:4px; font-weight:600; ${methodColor}">${p.payment_method_label}</span>
                         </div>
-                        <div style="font-size:13px; font-weight:700; color:#059669; margin-top:2px;">+${ovFmt(p.amount)}₫</div>
+                        <div style="font-size:13px; font-weight:700; color:${amtColor}; margin-top:2px;">${amtText}</div>
                         ${orderLink}
                         ${noteStr}
                         <div style="font-size:9px; color:#9ca3af; margin-top:2px;">Người tạo: ${p.creator_name}</div>

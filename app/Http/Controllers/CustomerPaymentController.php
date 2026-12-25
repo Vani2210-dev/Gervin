@@ -15,8 +15,8 @@ class CustomerPaymentController extends Controller
 
         $request->validate([
             'payment_date'   => 'required|date',
-            'amount'         => 'required|numeric|min:1',
-            'payment_method' => 'required|in:cash,transfer,other',
+            'amount'         => ['required', 'numeric', 'not_in:0'],
+            'payment_method' => 'required|in:cash,transfer,adjustment,other',
             'note'           => 'nullable|string|max:500',
             'order_id'       => 'nullable|exists:orders,id',
         ]);
@@ -42,8 +42,8 @@ class CustomerPaymentController extends Controller
 
         $request->validate([
             'payment_date'   => 'required|date',
-            'amount'         => 'required|numeric|min:1',
-            'payment_method' => 'required|in:cash,transfer,other',
+            'amount'         => ['required', 'numeric', 'not_in:0'],
+            'payment_method' => 'required|in:cash,transfer,adjustment,other',
             'note'           => 'nullable|string|max:500',
             'order_id'       => 'nullable|exists:orders,id',
         ]);

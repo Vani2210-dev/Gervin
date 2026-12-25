@@ -575,7 +575,7 @@
                             </div>
                             <div class="px-3 py-1.5 rounded-lg bg-neutral-50 border border-neutral-200">
                                 <div class="text-[10px] font-semibold text-neutral-500 uppercase">Thanh toán</div>
-                                <div class="text-xs font-bold text-emerald-700 mt-0.5">-{{ number_format($periodPaidTotalVal, 0, ',', '.') }} đ</div>
+                                <div class="text-xs font-bold {{ $periodPaidTotalVal < 0 ? 'text-rose-600' : 'text-emerald-700' }} mt-0.5">{{ $periodPaidTotalVal >= 0 ? '-' : '+' }}{{ number_format(abs($periodPaidTotalVal), 0, ',', '.') }} đ</div>
                             </div>
                             <div class="px-3 py-1.5 rounded-lg bg-primary-50/70 border border-primary-200">
                                 <div class="text-[10px] font-semibold text-primary-700 uppercase">Tổng nợ {{ $ledgerStatement['month_title'] }}</div>
@@ -680,12 +680,13 @@
                                         @php
                                             $pModel = $row['raw_model'];
                                             $methodLabel = \App\Models\CustomerPayment::methodLabel($row['payment_method']);
+                                            $isNegativeCredit = ((float) $row['credit']) < 0;
                                         @endphp
-                                        <tr style="background-color: #f7fdf9;">
-                                            <td style="border: 1px solid #e2e8f0; padding: 7px 10px; text-align: center; white-space: nowrap; color: #059669; font-weight: 600;">
+                                        <tr style="background-color: {{ $isNegativeCredit ? '#fff8f8' : '#f7fdf9' }};">
+                                            <td style="border: 1px solid #e2e8f0; padding: 7px 10px; text-align: center; white-space: nowrap; color: {{ $isNegativeCredit ? '#be123c' : '#059669' }}; font-weight: 600;">
                                                 {{ $row['display_date'] }}
                                             </td>
-                                            <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: left; color: #065f46; font-weight: 600;">
+                                            <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: left; color: {{ $isNegativeCredit ? '#9f1239' : '#065f46' }}; font-weight: 600;">
                                                 {{ $methodLabel }}@if(!empty($row['payment_note'])) · {{ $row['payment_note'] }}@endif
                                                 <span class="block text-[10px] text-neutral-400 font-normal ledger-no-capture">Ghi nhận: {{ $row['creator_name'] }}</span>
                                             </td>
@@ -694,12 +695,14 @@
                                                     <a href="{{ route('orders.show', $row['linked_order_id']) }}" target="_blank" class="font-semibold text-primary-700 hover:underline">
                                                         {{ $row['linked_order_code'] }}
                                                     </a>
+                                                @elseif($isNegativeCredit)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[10.5px]">Cộng công nợ</span>
                                                 @else
                                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[10.5px]">Thanh toán</span>
                                                 @endif
                                             </td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right;"></td>
-                                            <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right; white-space: nowrap; color: #059669; font-weight: 700;">
+                                            <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right; white-space: nowrap; color: {{ $isNegativeCredit ? '#be123c' : '#059669' }}; font-weight: 700;">
                                                 {{ number_format($row['credit'], 0, ',', '.') }}
                                             </td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 10px; text-align: center; white-space: nowrap; color: #475569; font-weight: 600;">
@@ -1412,15 +1415,20 @@
             </div>
             <div>
                 <label class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền (₫) <span class="text-rose-500">*</span></label>
-                <input type="number" name="amount" min="1" required placeholder="Nhập số tiền"
+                <input type="number" id="apm-amount" name="amount" step="any" required placeholder="Nhập số dương hoặc âm (vd: -100000)"
+                       oninput="updatePaymentAmountHint(this, 'apm-amount-hint')"
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 font-bold">
             </div>
+        </div>
+        <div id="apm-amount-hint" class="text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5">
+            Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)
         </div>
         <div>
             <label class="text-xs font-semibold text-neutral-700 mb-1 block">Hình thức thanh toán</label>
             <select name="payment_method" class="form-select rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 bg-white">
                 <option value="cash">Tiền mặt</option>
                 <option value="transfer" selected>Chuyển khoản</option>
+                <option value="adjustment">Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
                 <option value="other">Khác</option>
             </select>
         </div>
@@ -1469,15 +1477,20 @@
             </div>
             <div>
                 <label class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền (₫) <span class="text-rose-500">*</span></label>
-                <input type="number" id="epm-amount" name="amount" min="1" required
+                <input type="number" id="epm-amount" name="amount" step="any" required
+                       oninput="updatePaymentAmountHint(this, 'epm-amount-hint')"
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 font-bold">
             </div>
+        </div>
+        <div id="epm-amount-hint" class="text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5">
+            Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)
         </div>
         <div>
             <label class="text-xs font-semibold text-neutral-700 mb-1 block">Hình thức thanh toán</label>
             <select id="epm-method" name="payment_method" class="form-select rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 bg-white">
                 <option value="cash">Tiền mặt</option>
                 <option value="transfer">Chuyển khoản</option>
+                <option value="adjustment">Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
                 <option value="other">Khác</option>
             </select>
         </div>
@@ -1795,9 +1808,30 @@ function toggleDetailsSection() {
 let apmOrderTomSelect = null;
 let epmOrderTomSelect = null;
 
+function updatePaymentAmountHint(inputEl, hintId) {
+    const hint = document.getElementById(hintId);
+    if (!hint || !inputEl) return;
+    const val = parseFloat(inputEl.value);
+    if (isNaN(val) || val === 0) {
+        hint.className = 'text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5';
+        hint.innerHTML = 'Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)';
+    } else if (val < 0) {
+        hint.className = 'text-[11px] text-rose-700 -mt-2 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 font-semibold';
+        hint.textContent = 'Cộng thêm +' + Math.abs(val).toLocaleString('vi-VN') + '₫ vào công nợ khách hàng (vd: + tiền PVC, phụ phí)';
+    } else {
+        hint.className = 'text-[11px] text-emerald-700 -mt-2 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-semibold';
+        hint.textContent = 'Giảm trừ -' + val.toLocaleString('vi-VN') + '₫ khỏi công nợ khách hàng (thu tiền / trừ VC, BH, lỗi)';
+    }
+}
+
 function openAddPaymentModal() {
     if (apmOrderTomSelect) {
         apmOrderTomSelect.clear();
+    }
+    const amtInput = document.getElementById('apm-amount');
+    if (amtInput) {
+        amtInput.value = '';
+        updatePaymentAmountHint(amtInput, 'apm-amount-hint');
     }
     openModal('add-payment-modal');
 }
@@ -1806,7 +1840,9 @@ function openEditCustPaymentModal(id, date, amount, method, note, orderId) {
     const form = document.getElementById('edit-payment-form');
     form.action = '/customers/{{ $customer->id }}/payments/' + id;
     document.getElementById('epm-date').value = date;
-    document.getElementById('epm-amount').value = amount;
+    const epmAmt = document.getElementById('epm-amount');
+    epmAmt.value = amount;
+    updatePaymentAmountHint(epmAmt, 'epm-amount-hint');
     document.getElementById('epm-method').value = method;
     document.getElementById('epm-note').value = note || '';
     if (epmOrderTomSelect) {

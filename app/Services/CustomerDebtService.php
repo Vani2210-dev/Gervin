@@ -263,9 +263,9 @@ class CustomerDebtService
         // chỉ đơn 'draft', 'cancelled' hoặc trả ván ('returned') là không tính công nợ.
 
         // D. Khoản thanh toán gắn đích danh với đơn này ($thisOrderPaid):
-        // Vì khoản $thisOrderPaid này đã được trừ vào $currentDebt khi tạo phiếu thu,
+        // Vì khoản $thisOrderPaid này đã được trừ vào $currentDebt khi tạo phiếu thu (hoặc cộng thêm nếu âm),
         // để $oldDebt thể hiện đúng số nợ TRƯỚC đơn này và TRƯỚC khi thanh toán đơn này, ta cộng lại $thisOrderPaid vào $oldDebt:
-        if ($thisOrderPaid > 0) {
+        if ($thisOrderPaid != 0) {
             $oldDebt += $thisOrderPaid;
         }
 
