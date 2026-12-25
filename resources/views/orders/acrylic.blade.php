@@ -884,7 +884,7 @@ function addOrderItem(button, isInitial = false, insertAfterRow = null) {
     const itemIndex = container.querySelectorAll('.order-item-row').length;
     
     // Lấy thông tin mã vật tư đã chọn để tự điền độ dày và đơn giá (nếu có)
-    const selectEl = supplyRow.querySelector('.order-supply-code-select');
+    const selectEl = supplyRow.querySelector('.order-supply-code-select') || supplyRow.querySelector('.order-supply-code-input');
     let selectedCode = '';
     if (selectEl) {
         selectedCode = selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value;
@@ -897,13 +897,15 @@ function addOrderItem(button, isInitial = false, insertAfterRow = null) {
     const defaultWidth = isNhapKho ? 2440 : '';
     const defaultGrain = (price && price.has_grain) ? (defaultHeight ? String(defaultHeight) : '') : '0';
     
-    // Sao chép đơn giá từ dòng cuối nếu có
-    const lastRow = container.querySelector('.order-item-row:last-of-type');
+    // Chèn dòng mới ở dưới (insertAfterRow) luôn tính theo đơn giá chuẩn của vật tư, không copy giá dòng trên/dòng cuối
     let copiedUnitPrice = '';
-    if (lastRow) {
-        const lastUnitPriceInput = lastRow.querySelector('input[name*="[unit_price]"]');
-        if (lastUnitPriceInput && lastUnitPriceInput.value !== '') {
-            copiedUnitPrice = lastUnitPriceInput.value;
+    if (!insertAfterRow) {
+        const lastRow = container.querySelector('.order-item-row:last-of-type');
+        if (lastRow) {
+            const lastUnitPriceInput = lastRow.querySelector('input[name*="[unit_price]"]');
+            if (lastUnitPriceInput && lastUnitPriceInput.value !== '') {
+                copiedUnitPrice = lastUnitPriceInput.value;
+            }
         }
     }
     const unitPriceToUse = isNhapKho ? 0 : (copiedUnitPrice !== '' ? copiedUnitPrice : defaultUnitPrice);
@@ -1036,6 +1038,9 @@ function addOrderItem(button, isInitial = false, insertAfterRow = null) {
     bindAcrylicRowEvents(newRow);
     initBevelField(newRow);
 
+    if (insertAfterRow) {
+        applyNarrowWidthRule(newRow, false);
+    }
     calculateTotalPrice(newRow, 'unit_price');
     updateOrderSummary();
     updateAcrylicRowIndexes();

@@ -849,7 +849,7 @@ function addGlassOrderItem(button, isInitial = false, insertAfterRow = null) {
     // Sao chép thông tin từ mã vật tư được chọn nếu có
     let lastData = null;
     const supplyCodeSelect = supplyRow.querySelector('.tom-select-supply-code');
-    const selectedCode = supplyCodeSelect ? supplyCodeSelect.value : '';
+    const selectedCode = supplyCodeSelect ? (supplyCodeSelect.tomselect ? supplyCodeSelect.tomselect.getValue() : supplyCodeSelect.value) : '';
     if (selectedCode && window.glassPricesData) {
         const price = window.glassPricesData.find(p => p.code === selectedCode);
         if (price) {
@@ -878,13 +878,15 @@ function addGlassOrderItem(button, isInitial = false, insertAfterRow = null) {
         }
     }
 
-    // Sao chép đơn giá từ dòng cuối nếu có
-    const lastRow = container.querySelector('.order-item-row:last-of-type');
+    // Chèn dòng mới ở dưới (insertAfterRow) luôn tính theo bảng giá vật tư, không copy giá dòng trên/dòng cuối
     let copiedUnitPrice = lastData ? lastData.unit_price : '';
-    if (!copiedUnitPrice && lastRow) {
-        const lastUnitPriceInput = lastRow.querySelector('input[name*="[unit_price]"]');
-        if (lastUnitPriceInput && lastUnitPriceInput.value !== '') {
-            copiedUnitPrice = lastUnitPriceInput.value;
+    if (!insertAfterRow && !copiedUnitPrice) {
+        const lastRow = container.querySelector('.order-item-row:last-of-type');
+        if (lastRow) {
+            const lastUnitPriceInput = lastRow.querySelector('input[name*="[unit_price]"]');
+            if (lastUnitPriceInput && lastUnitPriceInput.value !== '') {
+                copiedUnitPrice = lastUnitPriceInput.value;
+            }
         }
     }
 
@@ -1036,6 +1038,7 @@ function addGlassOrderItem(button, isInitial = false, insertAfterRow = null) {
     const wingContainer = newRow.querySelector('.wing-direction-container');
     if (wingContainer) initWingDirection(wingContainer);
 
+    calculateGlassTotalPrice(newRow, 'unit_price');
     updateOrderSummary();
     updateGlassRowIndexes();
 
