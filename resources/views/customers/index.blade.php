@@ -1233,7 +1233,8 @@ function previewCustomerPhotos(photos, custName) {
                             </div>
                             <div>
                                 <label style="font-size:11px; font-weight:600; color:#4b5563; display:block; margin-bottom:3px;">Số tiền (₫)</label>
-                                <input type="number" name="amount" step="any" required placeholder="Nhập số dương hoặc âm"
+                                <input type="text" name="amount" inputmode="text" required placeholder="Nhập số tiền"
+                                    oninput="formatSignedCommaCurrencyInput(this)"
                                     style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                         </div>
@@ -1319,7 +1320,8 @@ function previewCustomerPhotos(photos, custName) {
             </div>
             <div>
                 <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Số tiền (₫) <span style="color:#ef4444;">*</span></label>
-                <input id="ecp-amount" type="number" name="amount" step="any" required
+                <input id="ecp-amount" type="text" name="amount" inputmode="text" required placeholder="Nhập số tiền"
+                    oninput="formatSignedCommaCurrencyInput(this)"
                     style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box;">
             </div>
         </div>
@@ -1479,11 +1481,45 @@ function closeCustomerOverview() {
     document.getElementById('customer-overview-modal').style.display    = 'none';
 }
 
+function formatSignedCommaCurrencyInput(inputEl) {
+    if (!inputEl) return;
+    const raw = String(inputEl.value ?? '');
+    const selStart = inputEl.selectionStart ?? raw.length;
+    const isNeg = raw.trim().startsWith('-');
+    const digitsBeforeCursor = raw.slice(0, selStart).replace(/\D/g, '').length;
+    const hadMinusBeforeCursor = isNeg && raw.slice(0, selStart).includes('-');
+    const digits = raw.replace(/\D/g, '');
+    const formatted = digits === ''
+        ? (isNeg ? '-' : '')
+        : ((isNeg ? '-' : '') + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+
+    inputEl.value = formatted;
+
+    if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
+        let pos = 0;
+        if (digitsBeforeCursor === 0) {
+            pos = hadMinusBeforeCursor ? 1 : 0;
+        } else {
+            let count = 0;
+            for (let i = 0; i < formatted.length; i++) {
+                if (/\d/.test(formatted[i])) count++;
+                if (count === digitsBeforeCursor) {
+                    pos = i + 1;
+                    break;
+                }
+            }
+        }
+        try { inputEl.setSelectionRange(pos, pos); } catch (e) {}
+    }
+}
+
 function openEditCustPayment(customerId, pmt) {
     const actionUrl = `/customers/${customerId}/payments/${pmt.id}`;
     document.getElementById('edit-cust-payment-form').action = actionUrl;
     document.getElementById('ecp-date').value = pmt.payment_date;
-    document.getElementById('ecp-amount').value = pmt.amount;
+    const ecpAmt = document.getElementById('ecp-amount');
+    ecpAmt.value = (pmt.amount !== null && pmt.amount !== undefined && pmt.amount !== '') ? String(Math.round(Number(pmt.amount))) : '';
+    formatSignedCommaCurrencyInput(ecpAmt);
     document.getElementById('ecp-method').value = pmt.payment_method;
     document.getElementById('ecp-note').value = pmt.note || '';
 

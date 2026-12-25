@@ -9,9 +9,24 @@ use Illuminate\Support\Facades\Auth;
 
 class CustomerPaymentController extends Controller
 {
+    protected function normalizeAmountInput(Request $request): void
+    {
+        if ($request->has('amount')) {
+            $raw = trim((string) $request->input('amount', ''));
+            $cleaned = str_replace([',', ' ', '.'], ['', '', ''], $raw);
+            // Nếu người dùng nhập số âm có dấu chấm thập phân (vd 1000.5) giữ lại tối đa phần nguyên/số hợp lệ khi không dùng dấu phẩy nghìn
+            if ($raw !== '' && !str_contains($raw, ',') && preg_match('/^-?\d+\.\d{1,2}$/', $raw)) {
+                $cleaned = $raw;
+            }
+            $request->merge(['amount' => $cleaned]);
+        }
+    }
+
     public function store(Request $request, Customer $customer)
     {
         abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền thực hiện giao dịch này.');
+
+        $this->normalizeAmountInput($request);
 
         $request->validate([
             'payment_date'   => 'required|date',
@@ -39,6 +54,8 @@ class CustomerPaymentController extends Controller
         abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền thực hiện giao dịch này.');
 
         abort_if($payment->customer_id !== $customer->id, 403);
+
+        $this->normalizeAmountInput($request);
 
         $request->validate([
             'payment_date'   => 'required|date',

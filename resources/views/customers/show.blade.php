@@ -1415,13 +1415,10 @@
             </div>
             <div>
                 <label class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền (₫) <span class="text-rose-500">*</span></label>
-                <input type="number" id="apm-amount" name="amount" step="any" required placeholder="Nhập số dương hoặc âm (vd: -100000)"
-                       oninput="updatePaymentAmountHint(this, 'apm-amount-hint')"
+                <input type="text" id="apm-amount" name="amount" inputmode="text" required placeholder="Nhập số tiền"
+                       oninput="formatSignedCommaCurrencyInput(this)"
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 font-bold">
             </div>
-        </div>
-        <div id="apm-amount-hint" class="text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5">
-            Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)
         </div>
         <div>
             <label class="text-xs font-semibold text-neutral-700 mb-1 block">Hình thức thanh toán</label>
@@ -1477,13 +1474,10 @@
             </div>
             <div>
                 <label class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền (₫) <span class="text-rose-500">*</span></label>
-                <input type="number" id="epm-amount" name="amount" step="any" required
-                       oninput="updatePaymentAmountHint(this, 'epm-amount-hint')"
+                <input type="text" id="epm-amount" name="amount" inputmode="text" required placeholder="Nhập số tiền"
+                       oninput="formatSignedCommaCurrencyInput(this)"
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 font-bold">
             </div>
-        </div>
-        <div id="epm-amount-hint" class="text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5">
-            Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)
         </div>
         <div>
             <label class="text-xs font-semibold text-neutral-700 mb-1 block">Hình thức thanh toán</label>
@@ -1808,19 +1802,35 @@ function toggleDetailsSection() {
 let apmOrderTomSelect = null;
 let epmOrderTomSelect = null;
 
-function updatePaymentAmountHint(inputEl, hintId) {
-    const hint = document.getElementById(hintId);
-    if (!hint || !inputEl) return;
-    const val = parseFloat(inputEl.value);
-    if (isNaN(val) || val === 0) {
-        hint.className = 'text-[11px] text-neutral-500 -mt-2 bg-neutral-50 border border-neutral-200 rounded-lg px-2.5 py-1.5';
-        hint.innerHTML = 'Số dương (<strong>+</strong>): thu tiền / trừ công nợ (VC, BH, lỗi) · Số âm (<strong>-</strong>): cộng thêm công nợ (vd: + tiền PVC)';
-    } else if (val < 0) {
-        hint.className = 'text-[11px] text-rose-700 -mt-2 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 font-semibold';
-        hint.textContent = 'Cộng thêm +' + Math.abs(val).toLocaleString('vi-VN') + '₫ vào công nợ khách hàng (vd: + tiền PVC, phụ phí)';
-    } else {
-        hint.className = 'text-[11px] text-emerald-700 -mt-2 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-semibold';
-        hint.textContent = 'Giảm trừ -' + val.toLocaleString('vi-VN') + '₫ khỏi công nợ khách hàng (thu tiền / trừ VC, BH, lỗi)';
+function formatSignedCommaCurrencyInput(inputEl) {
+    if (!inputEl) return;
+    const raw = String(inputEl.value ?? '');
+    const selStart = inputEl.selectionStart ?? raw.length;
+    const isNeg = raw.trim().startsWith('-');
+    const digitsBeforeCursor = raw.slice(0, selStart).replace(/\D/g, '').length;
+    const hadMinusBeforeCursor = isNeg && raw.slice(0, selStart).includes('-');
+    const digits = raw.replace(/\D/g, '');
+    const formatted = digits === ''
+        ? (isNeg ? '-' : '')
+        : ((isNeg ? '-' : '') + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+
+    inputEl.value = formatted;
+
+    if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
+        let pos = 0;
+        if (digitsBeforeCursor === 0) {
+            pos = hadMinusBeforeCursor ? 1 : 0;
+        } else {
+            let count = 0;
+            for (let i = 0; i < formatted.length; i++) {
+                if (/\d/.test(formatted[i])) count++;
+                if (count === digitsBeforeCursor) {
+                    pos = i + 1;
+                    break;
+                }
+            }
+        }
+        try { inputEl.setSelectionRange(pos, pos); } catch (e) {}
     }
 }
 
@@ -1831,7 +1841,6 @@ function openAddPaymentModal() {
     const amtInput = document.getElementById('apm-amount');
     if (amtInput) {
         amtInput.value = '';
-        updatePaymentAmountHint(amtInput, 'apm-amount-hint');
     }
     openModal('add-payment-modal');
 }
@@ -1841,8 +1850,8 @@ function openEditCustPaymentModal(id, date, amount, method, note, orderId) {
     form.action = '/customers/{{ $customer->id }}/payments/' + id;
     document.getElementById('epm-date').value = date;
     const epmAmt = document.getElementById('epm-amount');
-    epmAmt.value = amount;
-    updatePaymentAmountHint(epmAmt, 'epm-amount-hint');
+    epmAmt.value = (amount !== null && amount !== undefined && amount !== '') ? String(Math.round(Number(amount))) : '';
+    formatSignedCommaCurrencyInput(epmAmt);
     document.getElementById('epm-method').value = method;
     document.getElementById('epm-note').value = note || '';
     if (epmOrderTomSelect) {
