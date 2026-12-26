@@ -621,16 +621,16 @@ class OrderController extends Controller
         $this->applyDateFilter($query, $request, 'order_date', $dateFilterData);
         $dateLabel = $dateFilterData['label'];
 
-        $orders = $query->orderBy('order_date', 'desc')->orderBy('id', 'desc')->get();
+        $orders = $query->orderByRaw('COALESCE(order_date, created_at) asc')->orderBy('id', 'asc')->get();
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle($isViewingNhapKho ? 'Don_nhap_kho' : 'Danh_sach_don_hang');
 
         // Banner Title
-        $sheet->setCellValue('A1', $isViewingNhapKho ? 'BÁO CÁO DANH SÁCH ĐƠN HÀNG NHẬP KHO' : 'BÁO CÁO DANH SÁCH ĐƠN HÀNG');
+        $sheet->setCellValue('A1', $isViewingNhapKho ? 'DANH SÁCH ĐƠN HÀNG NHẬP KHO' : 'DANH SÁCH ĐƠN HÀNG');
         $sheet->mergeCells('A1:L1');
-        $sheet->getStyle('A1')->getFont()->setSize(16)->setBold(true)->getColor()->setARGB('FF1E3A8A');
+        $sheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $sheet->setCellValue('A2', 'Kỳ báo cáo: ' . $dateLabel . ' | Ngày xuất: ' . date('d/m/Y H:i'));
@@ -641,8 +641,8 @@ class OrderController extends Controller
         // Headers
         $headers = [
             'STT', 'Mã đơn', 'Loại đơn', 'Khách hàng', 'Tên công trình',
-            'Số điện thoại', 'Ngày tạo đơn', 'Hạn giao', 'Số tấm', 'Tổng diện tích (m²)',
-            'Tổng tiền (₫)', 'Trạng thái'
+            'Số điện thoại', 'Ngày đặt', 'Hạn giao', 'Số tấm', 'Tổng diện tích (m²)',
+            'Giá trị đơn (₫)', 'Trạng thái'
         ];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
         foreach ($headers as $idx => $h) {
@@ -661,7 +661,7 @@ class OrderController extends Controller
                 'startColor' => ['argb' => 'FF1E293B']
             ]
         ]);
-        $sheet->getRowDimension(4)->setRowHeight(28);
+        $sheet->getRowDimension(4)->setRowHeight(26);
 
         $statusLabels = [
             'draft'         => 'Nháp',
@@ -681,19 +681,16 @@ class OrderController extends Controller
         ];
 
         $row = 5;
-        $totalSheets = 0;
-        $totalArea = 0;
-        $totalAmount = 0;
+        $firstDataRow = $row;
 
         foreach ($orders as $i => $o) {
             $sheets = (float) $o->total_sheets;
             $area = (float) $o->total_area;
             $isNK = $isViewingNhapKho || $o->isNhapKho();
-            $amount = $isNK ? 0 : (float) round($o->total_amount, -3);
-
-            $totalSheets += $sheets;
-            $totalArea += $area;
-            $totalAmount += $amount;
+            $isReturned = ($o->board_return_status === 'returned');
+            $addsToDebt = !$isNK && !in_array($o->status, ['draft', 'cancelled']) && !$isReturned;
+            $amount = $addsToDebt ? (float) round($o->total_amount ?? 0, -3) : 0.0;
+            $dt = $o->order_date ? \Carbon\Carbon::parse($o->order_date) : \Carbon\Carbon::parse($o->created_at);
 
             $typeLabel = $o->relation_type === 'rework'
                 ? 'Sửa tấm'
@@ -705,22 +702,29 @@ class OrderController extends Controller
             $sheet->setCellValueExplicit('E' . $row, (string) ($o->customer_name ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $rowPhone = $o->phone ?: ($o->customer ? $o->customer->phone : '');
             $sheet->setCellValueExplicit('F' . $row, (string) ($rowPhone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('G' . $row, $o->order_date ? \Carbon\Carbon::parse($o->order_date)->format('d/m/Y H:i') : '—');
+            $sheet->setCellValue('G' . $row, $dt->format('d/m/Y'));
             $sheet->setCellValue('H' . $row, $o->deadline ? \Carbon\Carbon::parse($o->deadline)->format('d/m/Y H:i') : '—');
             $sheet->setCellValue('I' . $row, $sheets > 0 ? $sheets : 0);
             $sheet->setCellValue('J' . $row, $area > 0 ? $area : 0);
             $sheet->setCellValue('K' . $row, $amount);
-            $sheet->setCellValue('L' . $row, $statusLabels[$o->status] ?? $o->status);
+            $sheet->setCellValue('L' . $row, $isReturned ? 'Trả ván' : ($statusLabels[$o->status] ?? $o->status));
 
             $row++;
         }
 
         // Summary row
+        $lastDataRow = $row - 1;
         $sheet->setCellValue('A' . $row, 'TỔNG CỘNG (' . count($orders) . ' đơn hàng):');
         $sheet->mergeCells("A{$row}:H{$row}");
-        $sheet->setCellValue('I' . $row, $totalSheets);
-        $sheet->setCellValue('J' . $row, $totalArea);
-        $sheet->setCellValue('K' . $row, $totalAmount);
+        if ($lastDataRow >= $firstDataRow) {
+            $sheet->setCellValue('I' . $row, "=SUM(I{$firstDataRow}:I{$lastDataRow})");
+            $sheet->setCellValue('J' . $row, "=SUM(J{$firstDataRow}:J{$lastDataRow})");
+            $sheet->setCellValue('K' . $row, "=SUM(K{$firstDataRow}:K{$lastDataRow})");
+        } else {
+            $sheet->setCellValue('I' . $row, 0);
+            $sheet->setCellValue('J' . $row, 0);
+            $sheet->setCellValue('K' . $row, 0);
+        }
         $sheet->setCellValue('L' . $row, '');
 
         $lastRow = $row;
