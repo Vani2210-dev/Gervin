@@ -738,7 +738,7 @@ class OrderController extends Controller
         // Text & Number formats
         $sheet->getStyle("B5:B{$lastRow}")->getNumberFormat()->setFormatCode('@');
         $sheet->getStyle("F5:F{$lastRow}")->getNumberFormat()->setFormatCode('@');
-        $sheet->getStyle("I5:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.##');
+        $sheet->getStyle("I5:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("J5:J{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle("K5:K{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 

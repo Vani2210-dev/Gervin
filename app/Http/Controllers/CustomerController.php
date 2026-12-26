@@ -586,7 +586,7 @@ class CustomerController extends Controller
                 'is_returned'  => $isReturned,
                 'adds_to_debt' => $addsToDebt,
                 'total_sheets' => $o->total_sheets,
-                'total_meters' => $o->total_meters,
+                'total_area'   => $o->total_area,
                 'debit'        => $debit,
                 'credit'       => 0.0,
                 'payment_date_display' => null,
@@ -623,7 +623,7 @@ class CustomerController extends Controller
                 'is_returned'  => false,
                 'adds_to_debt' => false,
                 'total_sheets' => 0,
-                'total_meters' => 0,
+                'total_area'   => 0.0,
                 'debit'        => 0.0,
                 'credit'       => $credit,
                 'payment_date_display' => $dt->format('d/m/Y'),
@@ -1857,7 +1857,7 @@ class CustomerController extends Controller
             $sheet->getStyle("I5:I{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
-        $sheet->getStyle("F5:F{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.##');
+        $sheet->getStyle("F5:F{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("G5:G{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
         $sheet->getStyle("H5:H{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 

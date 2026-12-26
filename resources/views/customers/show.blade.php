@@ -641,11 +641,11 @@
                                             </td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: left; color: #0f172a;">
                                                 <div class="font-semibold text-neutral-900">{{ $row['project_name'] }}</div>
-                                                @if($row['total_sheets'] > 0 || $row['total_meters'] > 0)
+                                                @if($row['total_sheets'] > 0 || ($row['total_area'] ?? 0) > 0)
                                                     <div class="text-[10px] text-neutral-500 ledger-no-capture">
                                                         @if($row['total_sheets'] > 0) {{ floatval($row['total_sheets']) == intval($row['total_sheets']) ? number_format($row['total_sheets'], 0, ',', '.') : number_format($row['total_sheets'], 1, ',', '.') }} tấm @endif
-                                                        @if($row['total_sheets'] > 0 && $row['total_meters'] > 0) · @endif
-                                                        @if($row['total_meters'] > 0) {{ floatval($row['total_meters']) == intval($row['total_meters']) ? number_format($row['total_meters'], 0, ',', '.') : rtrim(rtrim(number_format($row['total_meters'], 2, ',', '.'), '0'), ',') }} m @endif
+                                                        @if($row['total_sheets'] > 0 && ($row['total_area'] ?? 0) > 0) · @endif
+                                                        @if(($row['total_area'] ?? 0) > 0) {{ number_format($row['total_area'], 2, ',', '.') }} m² @endif
                                                     </div>
                                                 @endif
                                             </td>
