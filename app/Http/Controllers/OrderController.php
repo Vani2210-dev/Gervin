@@ -604,16 +604,20 @@ class OrderController extends Controller
 
     public function exportExcel(Request $request)
     {
+        @set_time_limit(180);
+        @ini_set('memory_limit', '512M');
+
         $search = $request->input('search', '');
         $user = auth()->user();
         $isViewingNhapKho = $request->input('filter_nhap_kho') == '1';
 
-        $query = Order::with([
-            'customer',
-            'supplies.items',
-            'supplies.minLateItems',
-            'supplies.glassItems'
-        ]);
+        $query = Order::query()
+            ->with(['customer:id,name,customer_code,phone'])
+            ->select([
+                'id', 'order_code', 'type', 'relation_type', 'board_return_status',
+                'customer_id', 'customer_name', 'phone', 'order_date', 'created_at',
+                'deadline', 'total_amount', 'status',
+            ]);
         $this->applyOrderIndexFilters($query, $request, $isViewingNhapKho, $user);
 
         // Date Filter Mode: day | month | year | all | custom
@@ -622,6 +626,89 @@ class OrderController extends Controller
         $dateLabel = $dateFilterData['label'];
 
         $orders = $query->orderByRaw('COALESCE(order_date, created_at) asc')->orderBy('id', 'asc')->get();
+
+        // Pre-aggregate total_sheets & total_area in SQL chunks (avoids hydrating thousands of Eloquent item models)
+        $sheetsByOrder = [];
+        $areaByOrder = [];
+        $supplyFallbackQtyByOrder = [];
+
+        $nonReworkIds = $orders
+            ->filter(fn($o) => $o->relation_type !== 'rework')
+            ->pluck('id')
+            ->all();
+
+        foreach (array_chunk($nonReworkIds, 1000) as $idChunk) {
+            $acRows = DB::table('acrylic_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->where(function ($q) {
+                    $q->whereNull('i.product_name')->orWhere('i.product_name', '!=', 'Công giả dày');
+                })
+                ->groupBy('s.order_id')
+                ->selectRaw("
+                    s.order_id,
+                    COALESCE(SUM(i.quantity), 0) as sheets,
+                    COALESCE(SUM(
+                        CASE
+                            WHEN COALESCE(i.wing_area, 0) > 0 THEN i.wing_area
+                            WHEN COALESCE(i.molding_length, 0) <= 0 AND COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 55
+                                THEN (i.height * i.width * GREATEST(1, COALESCE(i.quantity, 1))) / 1000000
+                            ELSE 0
+                        END
+                    ), 0) as area
+                ")
+                ->get();
+            foreach ($acRows as $r) {
+                $sheetsByOrder[$r->order_id] = ($sheetsByOrder[$r->order_id] ?? 0.0) + (float) $r->sheets;
+                $areaByOrder[$r->order_id] = ($areaByOrder[$r->order_id] ?? 0.0) + (float) $r->area;
+            }
+
+            $glRows = DB::table('glass_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->groupBy('s.order_id')
+                ->selectRaw("
+                    s.order_id,
+                    COALESCE(SUM(i.wing_quantity), 0) as sheets,
+                    COALESCE(SUM(
+                        CASE
+                            WHEN COALESCE(i.area_m2, 0) > 0 THEN i.area_m2
+                            WHEN COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 0
+                                THEN (i.height * i.width * GREATEST(1, COALESCE(i.wing_quantity, 1))) / 1000000
+                            ELSE 0
+                        END
+                    ), 0) as area
+                ")
+                ->get();
+            foreach ($glRows as $r) {
+                $sheetsByOrder[$r->order_id] = ($sheetsByOrder[$r->order_id] ?? 0.0) + (float) $r->sheets;
+                $areaByOrder[$r->order_id] = ($areaByOrder[$r->order_id] ?? 0.0) + (float) $r->area;
+            }
+
+            $mlRows = DB::table('min_late_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->get(['s.order_id', 'i.quantity', 'i.size']);
+            foreach ($mlRows as $mlr) {
+                $qty = (float) ($mlr->quantity ?? 0);
+                $sheetsByOrder[$mlr->order_id] = ($sheetsByOrder[$mlr->order_id] ?? 0.0) + $qty;
+                $size = is_string($mlr->size ?? null) ? (json_decode($mlr->size, true) ?? []) : [];
+                $h = (float) ($size['height'] ?? $size['dai'] ?? 0);
+                $w = (float) ($size['width'] ?? $size['rong'] ?? 0);
+                if ($h > 0 && $w > 0) {
+                    $areaByOrder[$mlr->order_id] = ($areaByOrder[$mlr->order_id] ?? 0.0) + (($h * $w * max(1, $qty)) / 1000000);
+                }
+            }
+
+            $supRows = DB::table('order_supplies')
+                ->whereIn('order_id', $idChunk)
+                ->groupBy('order_id')
+                ->selectRaw('order_id, COALESCE(SUM(quantity), 0) as qty')
+                ->get();
+            foreach ($supRows as $sr) {
+                $supplyFallbackQtyByOrder[$sr->order_id] = (float) $sr->qty;
+            }
+        }
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -684,15 +771,35 @@ class OrderController extends Controller
         $firstDataRow = $row;
 
         foreach ($orders as $i => $o) {
-            $sheets = (float) $o->total_sheets;
-            $area = (float) $o->total_area;
+            $isRework = ($o->relation_type === 'rework');
+            $sheets = $isRework ? 0.0 : (float) ($sheetsByOrder[$o->id] ?? 0.0);
+            if (!$isRework && $sheets <= 0 && $o->type !== 'acrylic') {
+                $sheets = (float) ($supplyFallbackQtyByOrder[$o->id] ?? 0.0);
+            }
+            $area = $isRework ? 0.0 : round((float) ($areaByOrder[$o->id] ?? 0.0), 2);
             $isNK = $isViewingNhapKho || $o->isNhapKho();
             $isReturned = ($o->board_return_status === 'returned');
             $addsToDebt = !$isNK && !in_array($o->status, ['draft', 'cancelled']) && !$isReturned;
             $amount = $addsToDebt ? (float) round($o->total_amount ?? 0, -3) : 0.0;
-            $dt = $o->order_date ? \Carbon\Carbon::parse($o->order_date) : \Carbon\Carbon::parse($o->created_at);
+            $dateStr = '—';
+            $rawOrderDate = $o->order_date ?: $o->created_at;
+            if ($rawOrderDate) {
+                try {
+                    $dateStr = \Carbon\Carbon::parse($rawOrderDate)->format('d/m/Y');
+                } catch (\Throwable $e) {
+                    $dateStr = '—';
+                }
+            }
+            $deadlineStr = '—';
+            if ($o->deadline) {
+                try {
+                    $deadlineStr = \Carbon\Carbon::parse($o->deadline)->format('d/m/Y H:i');
+                } catch (\Throwable $e) {
+                    $deadlineStr = '—';
+                }
+            }
 
-            $typeLabel = $o->relation_type === 'rework'
+            $typeLabel = $isRework
                 ? 'Sửa tấm'
                 : ($typeLabels[$o->type] ?? ($o->type ?: '—'));
             $sheet->setCellValue('A' . $row, $i + 1);
@@ -702,8 +809,8 @@ class OrderController extends Controller
             $sheet->setCellValueExplicit('E' . $row, (string) ($o->customer_name ?: '—'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $rowPhone = $o->phone ?: ($o->customer ? $o->customer->phone : '');
             $sheet->setCellValueExplicit('F' . $row, (string) ($rowPhone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('G' . $row, $dt->format('d/m/Y'));
-            $sheet->setCellValue('H' . $row, $o->deadline ? \Carbon\Carbon::parse($o->deadline)->format('d/m/Y H:i') : '—');
+            $sheet->setCellValue('G' . $row, $dateStr);
+            $sheet->setCellValue('H' . $row, $deadlineStr);
             $sheet->setCellValue('I' . $row, $sheets > 0 ? $sheets : 0);
             $sheet->setCellValue('J' . $row, $area > 0 ? $area : 0);
             $sheet->setCellValue('K' . $row, $amount);
@@ -756,9 +863,20 @@ class OrderController extends Controller
         ]);
         $sheet->getStyle("A{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        // Auto width
-        foreach ($cols as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
+        // Widths: auto-size for smaller exports, preset widths for large exports to keep response fast
+        if ($orders->count() <= 300) {
+            foreach ($cols as $col) {
+                $sheet->getColumnDimension($col)->setAutoSize(true);
+            }
+        } else {
+            $presetWidths = [
+                'A' => 7, 'B' => 16, 'C' => 14, 'D' => 28, 'E' => 30,
+                'F' => 15, 'G' => 13, 'H' => 18, 'I' => 11, 'J' => 18,
+                'K' => 16, 'L' => 16,
+            ];
+            foreach ($presetWidths as $col => $w) {
+                $sheet->getColumnDimension($col)->setWidth($w);
+            }
         }
 
         $filename = 'Danh_Sach_Don_Hang_' . date('Ymd_His') . '.xlsx';
