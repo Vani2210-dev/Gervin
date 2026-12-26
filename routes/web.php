@@ -400,6 +400,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('customers/bulk-apply-monthly-discount', [CustomerController::class, 'bulkApplyMonthlyDiscount'])->name('customers.bulk-apply-monthly-discount');
     Route::get('customers/sync-monthly-discount-preview', [CustomerController::class, 'syncMonthlyDiscountPreview'])->name('customers.sync-monthly-discount.preview');
     Route::post('customers/sync-monthly-discount-apply', [CustomerController::class, 'syncMonthlyDiscountApply'])->name('customers.sync-monthly-discount.apply');
+    Route::get('customers/{customer}/ledger/export', [CustomerController::class, 'exportLedgerExcel'])->name('customers.ledger.export');
     Route::get('customers/{customer}/orders/export', [CustomerController::class, 'exportOrdersExcel'])->name('customers.orders.export');
     Route::get('customers/{customer}/payments/export', [CustomerController::class, 'exportPaymentsExcel'])->name('customers.payments.export');
     Route::resource('customers', CustomerController::class)->names('customers');

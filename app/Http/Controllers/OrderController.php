@@ -641,7 +641,7 @@ class OrderController extends Controller
         // Headers
         $headers = [
             'STT', 'Mã đơn', 'Loại đơn', 'Khách hàng', 'Tên công trình',
-            'Số điện thoại', 'Ngày tạo đơn', 'Hạn giao', 'Số tấm', 'Tổng số mét (m)',
+            'Số điện thoại', 'Ngày tạo đơn', 'Hạn giao', 'Số tấm', 'Tổng diện tích (m²)',
             'Tổng tiền (₫)', 'Trạng thái'
         ];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
@@ -682,17 +682,17 @@ class OrderController extends Controller
 
         $row = 5;
         $totalSheets = 0;
-        $totalMeters = 0;
+        $totalArea = 0;
         $totalAmount = 0;
 
         foreach ($orders as $i => $o) {
             $sheets = (float) $o->total_sheets;
-            $meters = (float) $o->total_meters;
+            $area = (float) $o->total_area;
             $isNK = $isViewingNhapKho || $o->isNhapKho();
             $amount = $isNK ? 0 : (float) round($o->total_amount, -3);
 
             $totalSheets += $sheets;
-            $totalMeters += $meters;
+            $totalArea += $area;
             $totalAmount += $amount;
 
             $typeLabel = $o->relation_type === 'rework'
@@ -708,7 +708,7 @@ class OrderController extends Controller
             $sheet->setCellValue('G' . $row, $o->order_date ? \Carbon\Carbon::parse($o->order_date)->format('d/m/Y H:i') : '—');
             $sheet->setCellValue('H' . $row, $o->deadline ? \Carbon\Carbon::parse($o->deadline)->format('d/m/Y H:i') : '—');
             $sheet->setCellValue('I' . $row, $sheets > 0 ? $sheets : 0);
-            $sheet->setCellValue('J' . $row, $meters > 0 ? $meters : 0);
+            $sheet->setCellValue('J' . $row, $area > 0 ? $area : 0);
             $sheet->setCellValue('K' . $row, $amount);
             $sheet->setCellValue('L' . $row, $statusLabels[$o->status] ?? $o->status);
 
@@ -719,7 +719,7 @@ class OrderController extends Controller
         $sheet->setCellValue('A' . $row, 'TỔNG CỘNG (' . count($orders) . ' đơn hàng):');
         $sheet->mergeCells("A{$row}:H{$row}");
         $sheet->setCellValue('I' . $row, $totalSheets);
-        $sheet->setCellValue('J' . $row, $totalMeters);
+        $sheet->setCellValue('J' . $row, $totalArea);
         $sheet->setCellValue('K' . $row, $totalAmount);
         $sheet->setCellValue('L' . $row, '');
 

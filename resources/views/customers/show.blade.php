@@ -466,17 +466,20 @@
                         <iconify-icon icon="lucide:plus" class="text-sm"></iconify-icon>
                         <span>Ghi nhận thanh toán</span>
                     </button>
-                    <a href="{{ route('customers.orders.export', array_merge(['customer' => $customer->id], request()->query())) }}"
+                    @php
+                        $exportQuery = array_merge(request()->query(), ['ledger_month' => $selMonth]);
+                    @endphp
+                    <a href="{{ route('customers.ledger.export', array_merge(['customer' => $customer->id], $exportQuery)) }}"
                         class="btn bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold px-3 py-2 flex items-center gap-1.5 shadow-2xs transition"
-                        title="Xuất danh sách đơn hàng ra Excel">
+                        title="Xuất bảng công nợ gồm Đơn hàng + Thanh toán (từ cũ nhất tới mới nhất)">
                         <iconify-icon icon="solar:file-spreadsheet-bold" class="text-sm"></iconify-icon>
-                        <span>Excel đơn</span>
+                        <span>Excel Đơn + TT</span>
                     </a>
-                    <a href="{{ route('customers.payments.export', array_merge(['customer' => $customer->id], request()->query())) }}"
+                    <a href="{{ route('customers.orders.export', array_merge(['customer' => $customer->id], $exportQuery)) }}"
                         class="btn bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-300 rounded-xl text-xs font-semibold px-3 py-2 flex items-center gap-1.5 shadow-2xs transition"
-                        title="Xuất lịch sử thanh toán ra Excel">
-                        <iconify-icon icon="solar:wallet-money-bold" class="text-sm text-emerald-600"></iconify-icon>
-                        <span>Excel TT</span>
+                        title="Chỉ xuất danh sách đơn hàng (từ cũ nhất tới mới nhất)">
+                        <iconify-icon icon="solar:document-text-bold" class="text-sm text-primary-600"></iconify-icon>
+                        <span>Excel Đơn hàng</span>
                     </a>
                 </div>
             </div>
