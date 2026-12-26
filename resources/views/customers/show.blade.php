@@ -470,14 +470,16 @@
                         $exportQuery = array_merge(request()->query(), ['ledger_month' => $selMonth]);
                     @endphp
                     <a href="{{ route('customers.ledger.export', array_merge(['customer' => $customer->id], $exportQuery)) }}"
+                        onclick="return syncLedgerExportFilters(this)"
                         class="btn bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold px-3 py-2 flex items-center gap-1.5 shadow-2xs transition"
-                        title="Xuất bảng công nợ gồm Đơn hàng + Thanh toán (từ cũ nhất tới mới nhất)">
+                        title="Xuất bảng công nợ gồm Đơn hàng + Thanh toán (theo bộ lọc hiện tại, từ cũ nhất tới mới nhất)">
                         <iconify-icon icon="solar:file-spreadsheet-bold" class="text-sm"></iconify-icon>
                         <span>Excel Đơn + TT</span>
                     </a>
                     <a href="{{ route('customers.orders.export', array_merge(['customer' => $customer->id], $exportQuery)) }}"
+                        onclick="return syncLedgerExportFilters(this)"
                         class="btn bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-300 rounded-xl text-xs font-semibold px-3 py-2 flex items-center gap-1.5 shadow-2xs transition"
-                        title="Chỉ xuất danh sách đơn hàng (từ cũ nhất tới mới nhất)">
+                        title="Chỉ xuất danh sách đơn hàng (theo bộ lọc hiện tại, từ cũ nhất tới mới nhất)">
                         <iconify-icon icon="solar:document-text-bold" class="text-sm text-primary-600"></iconify-icon>
                         <span>Excel Đơn hàng</span>
                     </a>
@@ -486,7 +488,7 @@
 
             {{-- Filter Toolbar theo Tháng & Từ khóa --}}
             <div class="p-4 bg-white border-b border-neutral-200">
-                <form action="{{ route('customers.show', $customer) }}" method="GET" class="flex flex-wrap items-end justify-between gap-3">
+                <form id="customerLedgerFilterForm" action="{{ route('customers.show', $customer) }}" method="GET" class="flex flex-wrap items-end justify-between gap-3">
                     <input type="hidden" name="tab" value="orders">
                     <div class="flex flex-wrap items-end gap-3 flex-1">
                         <div>
@@ -530,13 +532,39 @@
                                 @endforeach
                             </select>
                         </div>
+
+                        <div>
+                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Loại đơn</label>
+                            <select name="filter_type" onchange="this.form.submit()" class="form-select rounded-xl text-xs py-1.5 px-3 border border-neutral-300">
+                                <option value="">-- Tất cả --</option>
+                                <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
+                                <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
+                                <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                                <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                                <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                                <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
+                                <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ &amp; Vật tư</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Nguồn / Tính chất đơn</label>
+                            <select name="filter_relation_type" onchange="this.form.submit()" class="form-select rounded-xl text-xs py-1.5 px-3 border border-neutral-300">
+                                <option value="">-- Tất cả --</option>
+                                <option value="main" {{ request('filter_relation_type') === 'main' ? 'selected' : '' }}>Đơn chính (gốc)</option>
+                                <option value="additional" {{ request('filter_relation_type') === 'additional' ? 'selected' : '' }}>Đơn bổ sung</option>
+                                <option value="rework" {{ request('filter_relation_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                                <option value="warranty" {{ request('filter_relation_type') === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
+                                <option value="returned" {{ request('filter_relation_type') === 'returned' ? 'selected' : '' }}>Đơn đã trả ván</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="flex items-center gap-2">
                         <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-semibold px-4 py-2 flex items-center gap-1.5 shadow-2xs">
                             <iconify-icon icon="lucide:filter" class="text-sm"></iconify-icon> Lọc
                         </button>
-                        @if(request('search') || (request('status') && request('status') !== 'all'))
+                        @if(request('search') || (request('status') && request('status') !== 'all') || request('filter_type') || request('filter_relation_type'))
                             <a href="{{ route('customers.show', ['customer' => $customer, 'tab' => 'orders', 'ledger_month' => $selMonth]) }}"
                                class="btn bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold px-3 py-2">
                                 Xóa lọc
@@ -592,7 +620,7 @@
                         <table class="w-full text-xs" id="customerMergedLedgerTable" style="border-collapse: collapse; width: 100%;">
                             <thead>
                                 <tr style="background-color: #f1f5f9; color: #334155;">
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Ngày / T</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Ngày / Tháng</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em;">Khách Hàng / Nội Dung</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Số Đơn Hàng</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Tổng Tiền Đơn Hàng</th>
@@ -604,16 +632,16 @@
                             </thead>
                             <tbody>
                                 {{-- Dòng Dư Nợ Mang Sang --}}
-                                <tr style="background-color: #f8fafc; color: #0f172a; font-weight: 700;">
-                                    <td style="border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 12px; color: #475569;">{{ $openingDebtDate ?: '' }}</td>
-                                    <td colspan="2" style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #334155;">Dư Nợ Mang Sang</td>
-                                    <td style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: right;"></td>
-                                    <td style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: right;"></td>
-                                    <td style="border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center;"></td>
-                                    <td style="border: 1px solid #e2e8f0; padding: 8px 12px; text-align: right; font-size: 13px; font-weight: 800; background-color: #f1f5f9; color: #0f172a;">
+                                <tr style="background-color: #e0f2fe; color: #0f172a; font-weight: 700;">
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 12px; color: #0f172a;">{{ $openingDebtDate ?: '' }}</td>
+                                    <td colspan="2" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #0f172a;">Dư Nợ Mang Sang</td>
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right;"></td>
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right;"></td>
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: center;"></td>
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; font-size: 13px; font-weight: 800; background-color: #bae6fd; color: #0f172a;">
                                         {{ number_format($openingDebtVal, 0, ',', '.') }}
                                     </td>
-                                    <td class="ledger-no-capture" style="border: 1px solid #e2e8f0;"></td>
+                                    <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                 </tr>
 
                                 @forelse($ledgerRows as $row)
@@ -745,33 +773,48 @@
                                 @endforelse
                             </tbody>
                             <tfoot>
+                                @php
+                                    $hasEligibleLedgerDisc = $ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0;
+                                    $hasFinalTodayRow = $hasAfterRows || $selMonth !== 'all';
+                                    $isPeriodRowFinal = !$hasEligibleLedgerDisc && !$hasFinalTodayRow;
+                                    $hasActiveLedgerRowFilter = trim((string) request('search', '')) !== ''
+                                        || (request('status') && request('status') !== 'all')
+                                        || trim((string) request('filter_type', '')) !== ''
+                                        || trim((string) request('filter_relation_type', '')) !== '';
+                                    $displayOrderTotalVal = $hasActiveLedgerRowFilter
+                                        ? collect($ledgerRows)->sum(fn($r) => (float) ($r['debit'] ?? 0))
+                                        : $periodOrderTotalVal;
+                                    $displayPaidTotalVal = $hasActiveLedgerRowFilter
+                                        ? collect($ledgerRows)->sum(fn($r) => (float) ($r['credit'] ?? 0))
+                                        : $periodPaidTotalVal;
+                                @endphp
                                 {{-- Tổng phát sinh trong kỳ --}}
-                                <tr style="background-color: #f8fafc; color: #334155; font-weight: 700;">
-                                    <td colspan="3" style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: left;">Tổng Phát Sinh {{ $ledgerStatement['month_title'] }}</td>
-                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #0f172a;">{{ number_format($periodOrderTotalVal, 0, ',', '.') }}</td>
-                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #059669;">{{ number_format($periodPaidTotalVal, 0, ',', '.') }}</td>
+                                <tr style="background-color: #e2e8f0; color: #0f172a; font-weight: 700;">
+                                    <td colspan="3" style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: left;">Tổng Phát Sinh {{ $ledgerStatement['month_title'] }}{{ $hasActiveLedgerRowFilter ? ' (Theo bộ lọc)' : '' }}</td>
+                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #0f172a;">{{ number_format($displayOrderTotalVal, 0, ',', '.') }}</td>
+                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: {{ $displayPaidTotalVal < 0 ? '#be123c' : '#059669' }};">{{ number_format($displayPaidTotalVal, 0, ',', '.') }}</td>
                                     <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 10px;"></td>
-                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #0f172a; background-color: #f1f5f9;">{{ number_format($periodClosingDebtVal, 0, ',', '.') }}</td>
+                                    <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #0f172a;">{{ number_format($periodClosingDebtVal, 0, ',', '.') }}</td>
                                     <td class="ledger-no-capture" style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8;"></td>
                                 </tr>
                                 {{-- Tổng Nợ cuối kỳ --}}
-                                <tr style="background-color: #f1f5f9; color: #0f172a; font-weight: 700;">
-                                    <td colspan="6" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px;">Tổng Nợ {{ $ledgerStatement['month_title'] }}</td>
-                                    <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; font-size: 13px; font-weight: 800; color: {{ $periodClosingDebtVal > 0 ? '#be123c' : '#047857' }};">{{ number_format($periodClosingDebtVal, 0, ',', '.') }}</td>
+                                <tr style="background-color: {{ $isPeriodRowFinal ? '#fde047' : '#dbeafe' }}; color: #0f172a; font-weight: 800;">
+                                    <td colspan="6" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: {{ $isPeriodRowFinal ? '13.5px' : '12.5px' }};">Tổng Nợ {{ $ledgerStatement['month_title'] }}</td>
+                                    <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; font-size: {{ $isPeriodRowFinal ? '14px' : '13px' }}; font-weight: 900; color: {{ $periodClosingDebtVal > 0 ? '#be123c' : '#047857' }};">{{ number_format($periodClosingDebtVal, 0, ',', '.') }}</td>
                                     <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                 </tr>
-                                @if($ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0)
+                                @if($hasEligibleLedgerDisc)
                                     @php $afterDiscountDebt = $periodClosingDebtVal - $ledgerDiscount['discount_amount']; @endphp
-                                    <tr style="background-color: #fffbeb; color: #92400e; font-weight: 600;">
+                                    <tr style="background-color: #fef08a; color: #92400e; font-weight: 700;">
                                         <td colspan="6" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left;">
                                             Chiết Khấu {{ $ledgerDiscount['discount_percent'] }}% DS Lic {{ $ledgerStatement['month_title'] }} (Dự kiến chưa chốt)
                                         </td>
-                                        <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; color: #b45309; font-weight: 700;">
+                                        <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; color: #b45309; font-weight: 800;">
                                             -{{ number_format($ledgerDiscount['discount_amount'], 0, ',', '.') }}
                                         </td>
                                         <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                     </tr>
-                                    <tr style="background-color: #eef2ff; color: #0f172a; font-weight: 800;">
+                                    <tr style="background-color: #fef3c7; color: #0f172a; font-weight: 800;">
                                         <td colspan="6" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px;">
                                             Tổng Nợ {{ $ledgerStatement['month_title'] }} Sau Trừ Chiết Khấu
                                         </td>
@@ -781,12 +824,12 @@
                                         <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                     </tr>
                                 @endif
-                                @if($hasAfterRows || $selMonth !== 'all')
-                                    <tr style="background-color: #eef2ff; color: #0f172a; font-weight: 800;">
-                                        <td colspan="6" style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-size: 13px;">
+                                @if($hasFinalTodayRow)
+                                    <tr style="background-color: #fde047; color: #0f172a; font-weight: 900;">
+                                        <td colspan="6" style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-size: 13.5px;">
                                             Tổng Nợ Tính Đến {{ now()->format('d/m/Y') }}
                                         </td>
-                                        <td style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; white-space: nowrap; font-size: 13.5px; font-weight: 900; color: {{ $currentDebtVal > 0 ? '#be123c' : '#047857' }};">
+                                        <td style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; white-space: nowrap; font-size: 14px; font-weight: 900; color: {{ $currentDebtVal > 0 ? '#be123c' : '#047857' }};">
                                             {{ number_format($currentDebtVal, 0, ',', '.') }}
                                         </td>
                                         <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
@@ -1804,6 +1847,40 @@ function toggleDetailsSection() {
 
 let apmOrderTomSelect = null;
 let epmOrderTomSelect = null;
+
+function syncLedgerExportFilters(anchorEl) {
+    if (!anchorEl) return true;
+    const form = document.getElementById('customerLedgerFilterForm');
+    if (!form) return true;
+    try {
+        const url = new URL(anchorEl.href, window.location.origin);
+        const monthInput = form.querySelector('[name="ledger_month"]');
+        const searchInput = form.querySelector('[name="search"]');
+        const statusInput = form.querySelector('[name="status"]');
+        const typeInput = form.querySelector('[name="filter_type"]');
+        const relInput = form.querySelector('[name="filter_relation_type"]');
+
+        if (monthInput) url.searchParams.set('ledger_month', monthInput.value || 'all');
+        if (searchInput) {
+            if (searchInput.value.trim()) url.searchParams.set('search', searchInput.value.trim());
+            else url.searchParams.delete('search');
+        }
+        if (statusInput) {
+            if (statusInput.value && statusInput.value !== 'all') url.searchParams.set('status', statusInput.value);
+            else url.searchParams.delete('status');
+        }
+        if (typeInput) {
+            if (typeInput.value) url.searchParams.set('filter_type', typeInput.value);
+            else url.searchParams.delete('filter_type');
+        }
+        if (relInput) {
+            if (relInput.value) url.searchParams.set('filter_relation_type', relInput.value);
+            else url.searchParams.delete('filter_relation_type');
+        }
+        anchorEl.href = url.toString();
+    } catch (e) {}
+    return true;
+}
 
 function formatSignedCommaCurrencyInput(inputEl) {
     if (!inputEl) return;

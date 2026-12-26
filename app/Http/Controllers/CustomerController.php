@@ -460,12 +460,17 @@ class CustomerController extends Controller
             ->paginate(20, ['*'], 'daily_debt_page')
             ->withQueryString();
 
+        $filterType = trim((string) $request->input('filter_type', ''));
+        $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
+
         $ledgerMonthInput = $request->input('ledger_month');
         $ledgerStatement = $this->buildCustomerLedgerStatement(
             $customer,
             $ledgerMonthInput,
             $search,
-            $status
+            $status,
+            $filterType,
+            $filterRelationType
         );
 
         // Đối soát công nợ chốt theo ngày đã import
@@ -500,7 +505,7 @@ class CustomerController extends Controller
         if ($activeTab === 'payments') {
             $activeTab = 'orders';
         } elseif (!$request->has('tab')) {
-            if ($request->hasAny(['page', 'search', 'status', 'date_mode', 'date_val', 'start_date', 'end_date', 'per_page', 'ledger_month', 'payment_page', 'payment_date'])) {
+            if ($request->hasAny(['page', 'search', 'status', 'filter_type', 'filter_relation_type', 'date_mode', 'date_val', 'start_date', 'end_date', 'per_page', 'ledger_month', 'payment_page', 'payment_date'])) {
                 $activeTab = 'orders';
             } elseif ($request->has('discount_month')) {
                 $activeTab = 'discount';
@@ -545,7 +550,9 @@ class CustomerController extends Controller
         Customer $customer,
         ?string $requestedMonth = null,
         ?string $search = null,
-        ?string $status = 'all'
+        ?string $status = 'all',
+        ?string $filterType = null,
+        ?string $filterRelationType = null
     ): array {
         $allOrders = $customer->orders()
             ->whereNotNhapKho()
@@ -583,6 +590,9 @@ class CustomerController extends Controller
                 'order_code'   => $o->order_code ?: ('#' . $o->id),
                 'project_name' => $o->customer_name ?: $customer->name,
                 'status'       => $o->status,
+                'type'         => (string) ($o->type ?? ''),
+                'relation_type'=> $o->relation_type,
+                'board_return_status' => $o->board_return_status,
                 'is_returned'  => $isReturned,
                 'adds_to_debt' => $addsToDebt,
                 'total_sheets' => $o->total_sheets,
@@ -724,12 +734,44 @@ class CustomerController extends Controller
             $monthlyDiscountCalc = $customer->calculateMonthlyDiscount($selectedMonth);
         }
 
-        // Lọc hiển thị theo từ khóa / trạng thái (giữ nguyên cột running_debt thực tế từng dòng)
+        // Lọc hiển thị theo từ khóa / trạng thái / loại đơn / nguồn tính chất đơn (giữ nguyên cột running_debt thực tế từng dòng)
         $searchTrim = mb_strtolower(trim((string) $search));
-        $filteredRows = array_values(array_filter($periodRows, function ($row) use ($searchTrim, $status) {
+        $typeFilter = trim((string) $filterType);
+        $relFilter = trim((string) $filterRelationType);
+        $filteredRows = array_values(array_filter($periodRows, function ($row) use ($searchTrim, $status, $typeFilter, $relFilter) {
             if ($status && $status !== 'all') {
                 if ($row['event_type'] !== 'order' || $row['status'] !== $status) {
                     return false;
+                }
+            }
+            if ($typeFilter !== '') {
+                if ($row['event_type'] !== 'order') {
+                    return false;
+                }
+                if ($typeFilter === 'rework') {
+                    if (($row['relation_type'] ?? null) !== 'rework') {
+                        return false;
+                    }
+                } elseif (($row['type'] ?? '') !== $typeFilter) {
+                    return false;
+                }
+            }
+            if ($relFilter !== '') {
+                if ($row['event_type'] !== 'order') {
+                    return false;
+                }
+                if ($relFilter === 'main') {
+                    if (!empty($row['relation_type'])) {
+                        return false;
+                    }
+                } elseif (in_array($relFilter, ['additional', 'rework', 'warranty'], true)) {
+                    if (($row['relation_type'] ?? null) !== $relFilter) {
+                        return false;
+                    }
+                } elseif ($relFilter === 'returned') {
+                    if (($row['board_return_status'] ?? null) !== 'returned') {
+                        return false;
+                    }
                 }
             }
             if ($searchTrim !== '') {
@@ -1470,16 +1512,20 @@ class CustomerController extends Controller
 
         $search = $request->input('search', '');
         $status = $request->input('status', 'all');
+        $filterType = trim((string) $request->input('filter_type', ''));
+        $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
         $ledgerMonthInput = $request->input('ledger_month');
 
         $ledgerStatement = $this->buildCustomerLedgerStatement(
             $customer,
             $ledgerMonthInput,
             $search,
-            $status
+            $status,
+            $filterType,
+            $filterRelationType
         );
 
-        $hasRowFilter = trim((string) $search) !== '' || ($status && $status !== 'all');
+        $hasRowFilter = trim((string) $search) !== '' || ($status && $status !== 'all') || $filterType !== '' || $filterRelationType !== '';
         $ledgerRows = $ledgerStatement['rows'];
         $openingDebtVal = (float) $ledgerStatement['opening_debt'];
         $openingDebtDate = $ledgerStatement['opening_debt_date'] ?? '';
@@ -1510,7 +1556,7 @@ class CustomerController extends Controller
         $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
         $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $headers = ['Ngày / T', 'Khách Hàng / Nội Dung', 'Số Đơn Hàng', 'Tổng Tiền Đơn Hàng (₫)', 'Thanh Toán (₫)', 'Thời Gian TT', 'Công Nợ (Lũy Kế) (₫)'];
+        $headers = ['Ngày / Tháng', 'Khách Hàng / Nội Dung', 'Số Đơn Hàng', 'Tổng Tiền Đơn Hàng (₫)', 'Thanh Toán (₫)', 'Thời Gian TT', 'Công Nợ (Lũy Kế) (₫)'];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
         foreach ($headers as $idx => $h) {
             $sheet->setCellValue($cols[$idx] . '4', $h);
@@ -1520,7 +1566,7 @@ class CustomerController extends Controller
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E293B']],
         ]);
-        $sheet->getRowDimension(4)->setRowHeight(26);
+        $sheet->getRowDimension(4)->setRowHeight(28);
 
         $statusLabels = [
             'draft'         => 'Nháp',
@@ -1539,12 +1585,13 @@ class CustomerController extends Controller
         $sheet->mergeCells("B{$row}:C{$row}");
         $sheet->setCellValue('G' . $row, $openingDebtVal);
         $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-            'font' => ['bold' => true],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF8FAFC']],
+            'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE0F2FE']],
         ]);
         $sheet->getStyle("G{$row}")->applyFromArray([
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF1F5F9']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFBAE6FD']],
         ]);
+        $sheet->getRowDimension($row)->setRowHeight(24);
         $row++;
 
         $firstDataRow = $row;
@@ -1608,32 +1655,44 @@ class CustomerController extends Controller
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => $isNeg ? 'FFFFF1F2' : 'FFF0FDF4']],
                 ]);
             }
+            $sheet->getRowDimension($row)->setRowHeight(21);
             $row++;
         }
 
         $lastDataRow = $row - 1;
+        $hasEligibleDiscount = $ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0;
+        $hasCurrentDebtRow = $hasAfterRows || $selMonth !== 'all';
 
-        // Tổng Phát Sinh kỳ
+        // Tổng Phát Sinh kỳ (theo bộ lọc nếu đang lọc)
         $periodSummaryRow = $row;
-        $sheet->setCellValue('A' . $row, 'Tổng Phát Sinh ' . $monthTitle);
+        $summaryTitle = 'Tổng Phát Sinh ' . $monthTitle . ($hasRowFilter ? ' (Theo bộ lọc)' : '');
+        $sheet->setCellValue('A' . $row, $summaryTitle);
         $sheet->mergeCells("A{$row}:C{$row}");
-        if (!$hasRowFilter && $lastDataRow >= $firstDataRow) {
+        if ($lastDataRow >= $firstDataRow) {
             $sheet->setCellValue('D' . $row, "=SUM(D{$firstDataRow}:D{$lastDataRow})");
             $sheet->setCellValue('E' . $row, "=SUM(E{$firstDataRow}:E{$lastDataRow})");
+        } else {
+            $sheet->setCellValue('D' . $row, 0);
+            $sheet->setCellValue('E' . $row, 0);
+        }
+        if (!$hasRowFilter && $lastDataRow >= $firstDataRow) {
             $sheet->setCellValue('G' . $row, "=G{$openingRow}+D{$row}-E{$row}");
         } else {
-            $sheet->setCellValue('D' . $row, $periodOrderTotalVal);
-            $sheet->setCellValue('E' . $row, $periodPaidTotalVal);
             $sheet->setCellValue('G' . $row, $periodClosingDebtVal);
         }
         $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-            'font' => ['bold' => true],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF8FAFC']],
+            'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE2E8F0']],
         ]);
-        $sheet->getStyle("E{$row}")->getFont()->getColor()->setARGB('FF059669');
+        $filteredPaidTotalVal = $hasRowFilter
+            ? array_reduce($ledgerRows, fn($acc, $r) => $acc + (float) ($r['credit'] ?? 0), 0.0)
+            : $periodPaidTotalVal;
+        $sheet->getStyle("E{$row}")->getFont()->getColor()->setARGB($filteredPaidTotalVal < 0 ? 'FFBE123C' : 'FF059669');
+        $sheet->getRowDimension($row)->setRowHeight(24);
         $row++;
 
         // Tổng Nợ kỳ
+        $isPeriodFinalRow = !$hasEligibleDiscount && !$hasCurrentDebtRow;
         $sheet->setCellValue('A' . $row, 'Tổng Nợ ' . $monthTitle);
         $sheet->mergeCells("A{$row}:F{$row}");
         if (!$hasRowFilter) {
@@ -1642,13 +1701,14 @@ class CustomerController extends Controller
             $sheet->setCellValue('G' . $row, $periodClosingDebtVal);
         }
         $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-            'font' => ['bold' => true],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF1F5F9']],
+            'font' => ['bold' => true, 'size' => $isPeriodFinalRow ? 12 : 11, 'color' => ['argb' => 'FF0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => $isPeriodFinalRow ? 'FFFDE047' : 'FFDBEAFE']],
         ]);
         $sheet->getStyle("G{$row}")->getFont()->getColor()->setARGB($periodClosingDebtVal > 0 ? 'FFBE123C' : 'FF047857');
+        $sheet->getRowDimension($row)->setRowHeight($isPeriodFinalRow ? 28 : 25);
         $row++;
 
-        if ($ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0) {
+        if ($hasEligibleDiscount) {
             $discAmt = (float) $ledgerDiscount['discount_amount'];
             $afterDisc = $periodClosingDebtVal - $discAmt;
 
@@ -1656,37 +1716,41 @@ class CustomerController extends Controller
             $sheet->mergeCells("A{$row}:F{$row}");
             $sheet->setCellValue('G' . $row, -$discAmt);
             $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-                'font' => ['bold' => true],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFFFBEB']],
+                'font' => ['bold' => true, 'color' => ['argb' => 'FF92400E']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFEF08A']],
             ]);
             $sheet->getStyle("G{$row}")->getFont()->getColor()->setARGB('FFB45309');
+            $sheet->getRowDimension($row)->setRowHeight(24);
             $row++;
 
             $sheet->setCellValue('A' . $row, 'Tổng Nợ ' . $monthTitle . ' Sau Trừ Chiết Khấu');
             $sheet->mergeCells("A{$row}:F{$row}");
             $sheet->setCellValue('G' . $row, $afterDisc);
             $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-                'font' => ['bold' => true],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFEEF2FF']],
+                'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFEF3C7']],
             ]);
             $sheet->getStyle("G{$row}")->getFont()->getColor()->setARGB($afterDisc > 0 ? 'FFBE123C' : 'FF047857');
+            $sheet->getRowDimension($row)->setRowHeight(25);
             $row++;
         }
 
-        if ($hasAfterRows || $selMonth !== 'all') {
+        if ($hasCurrentDebtRow) {
             $sheet->setCellValue('A' . $row, 'Tổng Nợ Tính Đến ' . date('d/m/Y'));
             $sheet->mergeCells("A{$row}:F{$row}");
             $sheet->setCellValue('G' . $row, $currentDebtVal);
             $sheet->getStyle("A{$row}:G{$row}")->applyFromArray([
-                'font' => ['bold' => true],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFEEF2FF']],
+                'font' => ['bold' => true, 'size' => 12, 'color' => ['argb' => 'FF0F172A']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFDE047']],
             ]);
             $sheet->getStyle("G{$row}")->getFont()->getColor()->setARGB($currentDebtVal > 0 ? 'FFBE123C' : 'FF047857');
+            $sheet->getRowDimension($row)->setRowHeight(28);
             $row++;
         }
 
         $lastRow = $row - 1;
         $sheet->getStyle("A4:G{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $sheet->getStyle("A4:G{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getStyle("A5:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         if ($lastDataRow >= $firstDataRow) {
             $sheet->getStyle("B{$firstDataRow}:B{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
@@ -1697,6 +1761,7 @@ class CustomerController extends Controller
         $sheet->getStyle("G5:G{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         $sheet->getStyle("D5:E{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("G5:G{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("A{$lastRow}:G{$lastRow}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_DOUBLE);
 
         foreach ($cols as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
@@ -1720,6 +1785,8 @@ class CustomerController extends Controller
 
         $search    = $request->input('search', '');
         $status    = $request->input('status', 'all');
+        $filterType = trim((string) $request->input('filter_type', ''));
+        $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
         $startDate = $request->input('start_date');
         $endDate   = $request->input('end_date');
         $ledgerMonth = trim((string) $request->input('ledger_month', ''));
@@ -1746,6 +1813,22 @@ class CustomerController extends Controller
             })
             ->when($status && $status !== 'all', function ($q) use ($status) {
                 $q->where('status', $status);
+            })
+            ->when($filterType !== '', function ($q) use ($filterType) {
+                if ($filterType === 'rework') {
+                    $q->where('relation_type', 'rework');
+                } else {
+                    $q->where('type', $filterType);
+                }
+            })
+            ->when($filterRelationType !== '', function ($q) use ($filterRelationType) {
+                if ($filterRelationType === 'main') {
+                    $q->whereNull('relation_type');
+                } elseif (in_array($filterRelationType, ['rework', 'additional', 'warranty'], true)) {
+                    $q->where('relation_type', $filterRelationType);
+                } elseif ($filterRelationType === 'returned') {
+                    $q->where('board_return_status', 'returned');
+                }
             })
             ->when($startDate, function ($q) use ($startDate) {
                 $q->whereRaw('COALESCE(order_date, created_at) >= ?', [$startDate . ' 00:00:00']);
