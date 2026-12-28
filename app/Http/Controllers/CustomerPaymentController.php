@@ -22,23 +22,44 @@ class CustomerPaymentController extends Controller
         }
     }
 
+    protected function resolveValidatedAmount(Request $request): float
+    {
+        $amount = (float) $request->input('amount');
+        if ($request->input('payment_method') === 'adjustment') {
+            $dir = $request->input('adjustment_direction');
+            if ($dir === 'add') {
+                return -abs($amount);
+            }
+            if ($dir === 'subtract') {
+                return abs($amount);
+            }
+        }
+        return $amount;
+    }
+
     public function store(Request $request, Customer $customer)
     {
         abort_unless($customer->isAccessibleBy(auth()->user()), 403, 'Bạn không có quyền thực hiện giao dịch này.');
 
         $this->normalizeAmountInput($request);
+        $isAdjustment = $request->input('payment_method') === 'adjustment';
 
         $request->validate([
-            'payment_date'   => 'required|date',
-            'amount'         => ['required', 'numeric', 'not_in:0'],
-            'payment_method' => 'required|in:cash,transfer,adjustment,other',
-            'note'           => 'nullable|string|max:500',
-            'order_id'       => 'nullable|exists:orders,id',
+            'payment_date'         => 'required|date',
+            'amount'               => ['required', 'numeric', $isAdjustment ? 'not_in:0' : 'gt:0'],
+            'payment_method'       => 'required|in:cash,transfer,adjustment,other',
+            'adjustment_direction' => 'nullable|in:subtract,add',
+            'note'                 => 'nullable|string|max:500',
+            'order_id'             => 'nullable|exists:orders,id',
+        ], [
+            'amount.gt' => 'Số tiền thanh toán phải lớn hơn 0. Nếu cần tăng/giảm trừ công nợ, vui lòng dùng nút Đối trừ công nợ.',
         ]);
+
+        $finalAmount = $this->resolveValidatedAmount($request);
 
         $customer->customerPayments()->create([
             'payment_date'   => $request->payment_date,
-            'amount'         => $request->amount,
+            'amount'         => $finalAmount,
             'payment_method' => $request->payment_method,
             'note'           => $request->note,
             'order_id'       => $request->order_id,
@@ -46,7 +67,9 @@ class CustomerPaymentController extends Controller
         ]);
 
         return redirect()->back()
-            ->with('success', 'Đã ghi nhận đợt thanh toán cho khách hàng.');
+            ->with('success', $isAdjustment
+                ? 'Đã ghi nhận đối trừ công nợ cho khách hàng.'
+                : 'Đã ghi nhận đợt thanh toán cho khách hàng.');
     }
 
     public function update(Request $request, Customer $customer, CustomerPayment $payment)
@@ -56,25 +79,33 @@ class CustomerPaymentController extends Controller
         abort_if($payment->customer_id !== $customer->id, 403);
 
         $this->normalizeAmountInput($request);
+        $method = $request->input('payment_method', $payment->payment_method);
+        $isAdjustment = $method === 'adjustment';
+        $isDiscount = $method === 'discount' && $payment->payment_method === 'discount';
 
         $request->validate([
-            'payment_date'   => 'required|date',
-            'amount'         => ['required', 'numeric', 'not_in:0'],
-            'payment_method' => 'required|in:cash,transfer,adjustment,other',
-            'note'           => 'nullable|string|max:500',
-            'order_id'       => 'nullable|exists:orders,id',
+            'payment_date'         => 'required|date',
+            'amount'               => ['required', 'numeric', ($isAdjustment || $isDiscount) ? 'not_in:0' : 'gt:0'],
+            'payment_method'       => 'required|in:cash,transfer,adjustment,discount,other',
+            'adjustment_direction' => 'nullable|in:subtract,add',
+            'note'                 => 'nullable|string|max:500',
+            'order_id'             => 'nullable|exists:orders,id',
+        ], [
+            'amount.gt' => 'Số tiền thanh toán phải lớn hơn 0. Nếu cần tăng/giảm trừ công nợ, vui lòng dùng mục Đối trừ công nợ.',
         ]);
+
+        $finalAmount = $this->resolveValidatedAmount($request);
 
         $payment->update([
             'payment_date'   => $request->payment_date,
-            'amount'         => $request->amount,
-            'payment_method' => $request->payment_method,
+            'amount'         => $finalAmount,
+            'payment_method' => $method,
             'note'           => $request->note,
             'order_id'       => $request->order_id,
         ]);
 
         return redirect()->back()
-            ->with('success', 'Đã cập nhật đợt thanh toán.');
+            ->with('success', $isAdjustment ? 'Đã cập nhật đối trừ công nợ.' : 'Đã cập nhật đợt thanh toán.');
     }
 
     public function destroy(Customer $customer, CustomerPayment $payment)

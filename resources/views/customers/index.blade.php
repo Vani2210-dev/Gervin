@@ -1213,16 +1213,24 @@ function previewCustomerPhotos(photos, custName) {
                         <iconify-icon icon="lucide:wallet" style="color:#8b5cf6;"></iconify-icon>
                         Lịch sử thanh toán
                     </div>
-                    <button type="button" id="ov-toggle-add-payment"
-                        onclick="document.getElementById('ov-add-payment-block').classList.toggle('hidden'); this.classList.toggle('hidden')"
-                        style="background:#f3f4f6; color:#4f46e5; border:1px dashed #c7d2fe; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
-                        <iconify-icon icon="lucide:plus" style="font-size:12px;"></iconify-icon>
-                        Thêm thanh toán
-                    </button>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" id="ov-toggle-add-payment"
+                            onclick="document.getElementById('ov-add-payment-block').classList.toggle('hidden'); document.getElementById('ov-add-adjustment-block').classList.add('hidden');"
+                            style="background:#f3f4f6; color:#4f46e5; border:1px dashed #c7d2fe; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
+                            <iconify-icon icon="lucide:plus" style="font-size:12px;"></iconify-icon>
+                            Thêm thanh toán
+                        </button>
+                        <button type="button" id="ov-toggle-add-adjustment"
+                            onclick="document.getElementById('ov-add-adjustment-block').classList.toggle('hidden'); document.getElementById('ov-add-payment-block').classList.add('hidden');"
+                            style="background:#fffbeb; color:#b45309; border:1px dashed #fcd34d; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
+                            <iconify-icon icon="lucide:scale" style="font-size:12px;"></iconify-icon>
+                            Đối trừ công nợ
+                        </button>
+                    </div>
                 </div>
 
                 {{-- Add payment form block inside modal --}}
-                <div id="ov-add-payment-block" class="hidden" style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:12px; padding:12px;">
+                <div id="ov-add-payment-block" class="hidden" style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:12px; padding:12px; margin-bottom:8px;">
                     <form id="ov-add-payment-form" method="POST" style="display:flex; flex-direction:column; gap:10px;">
                         @csrf
                         <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:8px;">
@@ -1232,9 +1240,9 @@ function previewCustomerPhotos(photos, custName) {
                                     style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label style="font-size:11px; font-weight:600; color:#4b5563; display:block; margin-bottom:3px;">Số tiền (₫)</label>
-                                <input type="text" name="amount" inputmode="text" required placeholder="Nhập số tiền"
-                                    oninput="formatSignedCommaCurrencyInput(this)"
+                                <label style="font-size:11px; font-weight:600; color:#4b5563; display:block; margin-bottom:3px;">Số tiền thu (₫)</label>
+                                <input type="text" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
+                                    oninput="formatPositiveCommaCurrencyInput(this)"
                                     style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                         </div>
@@ -1242,8 +1250,7 @@ function previewCustomerPhotos(photos, custName) {
                             <label style="font-size:11px; font-weight:600; color:#4b5563; display:block; margin-bottom:3px;">Hình thức</label>
                             <select name="payment_method" style="width:100%; padding:6px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:12px; background:white;">
                                 <option value="cash">Tiền mặt</option>
-                                <option value="transfer">Chuyển khoản</option>
-                                <option value="adjustment">Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
+                                <option value="transfer" selected>Chuyển khoản</option>
                                 <option value="other">Khác</option>
                             </select>
                         </div>
@@ -1262,7 +1269,55 @@ function previewCustomerPhotos(photos, custName) {
                             <button type="submit" style="flex:1; padding:6px; border:none; border-radius:6px; background:#7c3aed; color:#fff; font-size:11px; font-weight:600; cursor:pointer;">
                                 Lưu thanh toán
                             </button>
-                            <button type="button" onclick="document.getElementById('ov-add-payment-block').classList.add('hidden'); document.getElementById('ov-toggle-add-payment').classList.remove('hidden')"
+                            <button type="button" onclick="document.getElementById('ov-add-payment-block').classList.add('hidden')"
+                                style="padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#4b5563; font-size:11px; font-weight:600; cursor:pointer;">
+                                Hủy
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                {{-- Add debt adjustment form block inside modal --}}
+                <div id="ov-add-adjustment-block" class="hidden" style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:12px; margin-bottom:8px;">
+                    <form id="ov-add-adjustment-form" method="POST" style="display:flex; flex-direction:column; gap:10px;">
+                        @csrf
+                        <input type="hidden" name="payment_method" value="adjustment">
+                        <div>
+                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Loại đối trừ công nợ</label>
+                            <select name="adjustment_direction" style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; background:white;">
+                                <option value="subtract">Trừ công nợ (-) — Hỗ trợ VC, bảo hành, lỗi...</option>
+                                <option value="add">Cộng thêm công nợ (+) — Cộng tiền PVC, phụ phí...</option>
+                            </select>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:8px;">
+                            <div>
+                                <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Ngày</label>
+                                <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required
+                                    style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
+                            </div>
+                            <div>
+                                <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Số tiền (₫)</label>
+                                <input type="text" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
+                                    oninput="formatPositiveCommaCurrencyInput(this)"
+                                    style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Liên kết đơn hàng (Tùy chọn)</label>
+                            <select name="order_id" id="ov-add-adjustment-order" style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; background:white;">
+                                <option value="">-- Không liên kết đơn cụ thể --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Lý do đối trừ</label>
+                            <input type="text" name="note" placeholder="Hỗ trợ VC, bảo hành, cộng PVC..."
+                                style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
+                        </div>
+                        <div style="display:flex; gap:6px; margin-top:4px;">
+                            <button type="submit" style="flex:1; padding:6px; border:none; border-radius:6px; background:#d97706; color:#fff; font-size:11px; font-weight:600; cursor:pointer;">
+                                Lưu đối trừ
+                            </button>
+                            <button type="button" onclick="document.getElementById('ov-add-adjustment-block').classList.add('hidden')"
                                 style="padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#4b5563; font-size:11px; font-weight:600; cursor:pointer;">
                                 Hủy
                             </button>
@@ -1320,19 +1375,28 @@ function previewCustomerPhotos(photos, custName) {
             </div>
             <div>
                 <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Số tiền (₫) <span style="color:#ef4444;">*</span></label>
-                <input id="ecp-amount" type="text" name="amount" inputmode="text" required placeholder="Nhập số tiền"
-                    oninput="formatSignedCommaCurrencyInput(this)"
+                <input id="ecp-amount" type="text" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
+                    oninput="formatPositiveCommaCurrencyInput(this)"
                     style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box;">
             </div>
         </div>
         <div>
-            <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Hình thức</label>
-            <select id="ecp-method" name="payment_method"
+            <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Hình thức / Loại</label>
+            <select id="ecp-method" name="payment_method" onchange="toggleEcpDirection()"
                 style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box; background:white;">
                 <option value="cash">💵 Tiền mặt</option>
                 <option value="transfer">🏦 Chuyển khoản</option>
-                <option value="adjustment">⚖️ Điều chỉnh công nợ (VC / BH / Lỗi / +PVC)</option>
+                <option value="adjustment">⚖️ Đối trừ công nợ</option>
+                <option value="discount">🏷️ Chiết khấu tháng (CK)</option>
                 <option value="other">📋 Khác</option>
+            </select>
+        </div>
+        <div id="ecp-direction-wrap" style="display:none;">
+            <label style="font-size:12px; font-weight:600; color:#374151; display:block; margin-bottom:5px;">Hướng đối trừ</label>
+            <select id="ecp-direction" name="adjustment_direction"
+                style="width:100%; padding:9px 12px; border:1.5px solid #d1d5db; border-radius:8px; font-size:13px; outline:none; box-sizing:border-box; background:white;">
+                <option value="subtract">Trừ công nợ (-) — Hỗ trợ VC, bảo hành, lỗi...</option>
+                <option value="add">Cộng thêm công nợ (+) — Cộng tiền PVC, phụ phí...</option>
             </select>
         </div>
 
@@ -1481,25 +1545,19 @@ function closeCustomerOverview() {
     document.getElementById('customer-overview-modal').style.display    = 'none';
 }
 
-function formatSignedCommaCurrencyInput(inputEl) {
+function formatPositiveCommaCurrencyInput(inputEl) {
     if (!inputEl) return;
     const raw = String(inputEl.value ?? '');
     const selStart = inputEl.selectionStart ?? raw.length;
-    const isNeg = raw.trim().startsWith('-');
     const digitsBeforeCursor = raw.slice(0, selStart).replace(/\D/g, '').length;
-    const hadMinusBeforeCursor = isNeg && raw.slice(0, selStart).includes('-');
     const digits = raw.replace(/\D/g, '');
-    const formatted = digits === ''
-        ? (isNeg ? '-' : '')
-        : ((isNeg ? '-' : '') + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+    const formatted = digits === '' ? '' : digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
     inputEl.value = formatted;
 
     if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
         let pos = 0;
-        if (digitsBeforeCursor === 0) {
-            pos = hadMinusBeforeCursor ? 1 : 0;
-        } else {
+        if (digitsBeforeCursor > 0) {
             let count = 0;
             for (let i = 0; i < formatted.length; i++) {
                 if (/\d/.test(formatted[i])) count++;
@@ -1513,17 +1571,32 @@ function formatSignedCommaCurrencyInput(inputEl) {
     }
 }
 
+function toggleEcpDirection() {
+    const methodEl = document.getElementById('ecp-method');
+    const wrap = document.getElementById('ecp-direction-wrap');
+    const dirEl = document.getElementById('ecp-direction');
+    if (!methodEl || !wrap || !dirEl) return;
+    const isAdj = methodEl.value === 'adjustment';
+    wrap.style.display = isAdj ? 'block' : 'none';
+    dirEl.disabled = !isAdj;
+}
+
 function openEditCustPayment(customerId, pmt) {
     const actionUrl = `/customers/${customerId}/payments/${pmt.id}`;
     document.getElementById('edit-cust-payment-form').action = actionUrl;
     document.getElementById('ecp-date').value = pmt.payment_date;
+    const numAmt = Number(pmt.amount || 0);
+    const effectiveMethod = (pmt.payment_method !== 'discount' && numAmt < 0) ? 'adjustment' : (pmt.payment_method || 'transfer');
     const ecpAmt = document.getElementById('ecp-amount');
-    ecpAmt.value = (pmt.amount !== null && pmt.amount !== undefined && pmt.amount !== '') ? String(Math.round(Number(pmt.amount))) : '';
-    formatSignedCommaCurrencyInput(ecpAmt);
-    document.getElementById('ecp-method').value = pmt.payment_method;
+    ecpAmt.value = (pmt.amount !== null && pmt.amount !== undefined && pmt.amount !== '') ? String(Math.round(Math.abs(numAmt))) : '';
+    formatPositiveCommaCurrencyInput(ecpAmt);
+    document.getElementById('ecp-method').value = effectiveMethod;
+    const ecpDir = document.getElementById('ecp-direction');
+    if (ecpDir) {
+        ecpDir.value = numAmt < 0 ? 'add' : 'subtract';
+    }
+    toggleEcpDirection();
     document.getElementById('ecp-note').value = pmt.note || '';
-
-
 
     document.getElementById('edit-cust-payment-backdrop').style.display = 'block';
     document.getElementById('edit-cust-payment-modal').style.display = 'block';
@@ -1621,12 +1694,18 @@ function renderCustomerOverview(data) {
 
     // Store customer orders in window scope for edit payment modal
     window.lastCustomerOrders = data.customer_orders || [];
+    const ovOrderOptionsHtml = '<option value="">-- Không liên kết đơn cụ thể (Cấn trừ chung) --</option>' + 
+        window.lastCustomerOrders.map(o => `<option value="${o.id}">${o.order_code} (${ovFmt(o.total_amount)}₫)</option>`).join('');
     const ovAddOrderSelect = document.getElementById('ov-add-payment-order');
     if (ovAddOrderSelect) {
         const urlParams = new URLSearchParams(window.location.search);
         const targetOrderId = urlParams.get('order_id');
         ovAddOrderSelect.innerHTML = '<option value="">-- Không liên kết đơn cụ thể (Cấn trừ chung) --</option>' + 
             window.lastCustomerOrders.map(o => `<option value="${o.id}" ${targetOrderId == o.id ? 'selected' : ''}>${o.order_code} (${ovFmt(o.total_amount)}₫)</option>`).join('');
+    }
+    const ovAddAdjOrderSelect = document.getElementById('ov-add-adjustment-order');
+    if (ovAddAdjOrderSelect) {
+        ovAddAdjOrderSelect.innerHTML = ovOrderOptionsHtml;
     }
 
     // Stat cards
@@ -1679,8 +1758,10 @@ function renderCustomerOverview(data) {
         }).join('');
     }
 
-    // Set Action URL for Add Payment Form
+    // Set Action URL for Add Payment & Adjustment Forms
     document.getElementById('ov-add-payment-form').action = '/customers/' + data.customer.id + '/payments';
+    const ovAdjForm = document.getElementById('ov-add-adjustment-form');
+    if (ovAdjForm) ovAdjForm.action = '/customers/' + data.customer.id + '/payments';
 
 
 
@@ -1695,11 +1776,16 @@ function renderCustomerOverview(data) {
         noPayments.style.display = 'none';
         pList.style.display = 'flex';
         pList.innerHTML = data.payments.map(p => {
+            const amtNum = Number(p.amount) || 0;
             const methodColor = p.payment_method === 'cash' 
-                ? 'background:#fef3c7;color:#d97706;' 
+                ? 'background:#dcfce7;color:#15803d;' 
                 : (p.payment_method === 'transfer'
                     ? 'background:#dbeafe;color:#2563eb;'
-                    : (p.payment_method === 'adjustment' ? 'background:#ffe4e6;color:#be123c;' : 'background:#f3f4f6;color:#4b5563;'));
+                    : (p.payment_method === 'discount'
+                        ? 'background:#fef3c7;color:#b45309;'
+                        : ((p.payment_method === 'adjustment' || amtNum < 0)
+                            ? (amtNum < 0 ? 'background:#ffe4e6;color:#be123c;' : 'background:#ffedd5;color:#c2410c;')
+                            : 'background:#f3f4f6;color:#4b5563;')));
             
             const orderLink = p.order_code 
                 ? `<div style="font-size:10px;color:#4f46e5;margin-top:2px;">Liên kết: <strong>${p.order_code}</strong></div>` 
@@ -1708,9 +1794,8 @@ function renderCustomerOverview(data) {
             const noteStr = p.note ? `<div style="font-size:10px;color:#6b7280;margin-top:2px;">${p.note}</div>` : '';
             
             const pDataJson = JSON.stringify(p).replace(/"/g, '&quot;');
-            const amtNum = Number(p.amount) || 0;
-            const amtColor = amtNum < 0 ? '#dc2626' : '#059669';
-            const amtText = (amtNum >= 0 ? '+' : '') + ovFmt(amtNum) + '₫';
+            const amtColor = amtNum < 0 ? '#dc2626' : (p.payment_method === 'discount' ? '#b45309' : (p.payment_method === 'adjustment' ? '#c2410c' : '#059669'));
+            const amtText = (amtNum >= 0 ? (p.payment_method === 'discount' || p.payment_method === 'adjustment' ? '-' : '+') : '+') + ovFmt(Math.abs(amtNum)) + '₫';
             
             return `
                 <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px; display:flex; align-items:start; justify-content:space-between; gap:10px;">

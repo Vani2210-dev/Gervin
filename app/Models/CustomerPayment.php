@@ -96,7 +96,7 @@ class CustomerPayment extends Model
             'cash'       => 'Tiền mặt',
             'transfer'   => 'Chuyển khoản',
             'discount'   => 'Chiết khấu tháng',
-            'adjustment' => 'Điều chỉnh công nợ',
+            'adjustment' => 'Đối trừ công nợ',
             'other'      => 'Khác',
             default      => $method,
         };
