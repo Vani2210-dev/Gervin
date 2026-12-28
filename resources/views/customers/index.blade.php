@@ -1213,18 +1213,24 @@ function previewCustomerPhotos(photos, custName) {
                         <iconify-icon icon="lucide:wallet" style="color:#8b5cf6;"></iconify-icon>
                         Lịch sử thanh toán
                     </div>
-                    <div style="display:flex; gap:6px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         <button type="button" id="ov-toggle-add-payment"
                             onclick="document.getElementById('ov-add-payment-block').classList.toggle('hidden'); document.getElementById('ov-add-adjustment-block').classList.add('hidden');"
                             style="background:#f3f4f6; color:#4f46e5; border:1px dashed #c7d2fe; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
                             <iconify-icon icon="lucide:plus" style="font-size:12px;"></iconify-icon>
                             Thêm thanh toán
                         </button>
-                        <button type="button" id="ov-toggle-add-adjustment"
-                            onclick="document.getElementById('ov-add-adjustment-block').classList.toggle('hidden'); document.getElementById('ov-add-payment-block').classList.add('hidden');"
+                        <button type="button" id="ov-toggle-add-adj-subtract"
+                            onclick="toggleOvAdjustmentBlock('subtract')"
                             style="background:#fffbeb; color:#b45309; border:1px dashed #fcd34d; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
-                            <iconify-icon icon="lucide:scale" style="font-size:12px;"></iconify-icon>
-                            Đối trừ công nợ
+                            <iconify-icon icon="lucide:minus-circle" style="font-size:12px;"></iconify-icon>
+                            Giảm công nợ
+                        </button>
+                        <button type="button" id="ov-toggle-add-adj-add"
+                            onclick="toggleOvAdjustmentBlock('add')"
+                            style="background:#fff1f2; color:#be123c; border:1px dashed #fda4af; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.2s;">
+                            <iconify-icon icon="lucide:plus-circle" style="font-size:12px;"></iconify-icon>
+                            Tăng công nợ
                         </button>
                     </div>
                 </div>
@@ -1277,45 +1283,40 @@ function previewCustomerPhotos(photos, custName) {
                     </form>
                 </div>
 
-                {{-- Add debt adjustment form block inside modal --}}
+                {{-- Add debt adjustment form block inside modal (separated Subtract vs Add via toggleOvAdjustmentBlock) --}}
                 <div id="ov-add-adjustment-block" class="hidden" style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:12px; margin-bottom:8px;">
                     <form id="ov-add-adjustment-form" method="POST" style="display:flex; flex-direction:column; gap:10px;">
                         @csrf
                         <input type="hidden" name="payment_method" value="adjustment">
-                        <div>
-                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Loại đối trừ công nợ</label>
-                            <select name="adjustment_direction" style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; background:white;">
-                                <option value="subtract">Trừ công nợ (-) — Hỗ trợ VC, bảo hành, lỗi...</option>
-                                <option value="add">Cộng thêm công nợ (+) — Cộng tiền PVC, phụ phí...</option>
-                            </select>
-                        </div>
+                        <input type="hidden" id="ov-adj-direction" name="adjustment_direction" value="subtract">
+                        <div id="ov-adj-block-title" style="font-size:11.5px; font-weight:700; color:#b45309;">Giảm công nợ (-)</div>
                         <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:8px;">
                             <div>
-                                <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Ngày</label>
+                                <label id="ov-adj-date-label" style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Ngày</label>
                                 <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required
                                     style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Số tiền (₫)</label>
-                                <input type="text" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
+                                <label id="ov-adj-amount-label" style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Số tiền giảm (₫)</label>
+                                <input type="text" id="ov-adj-amount" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
                                     oninput="formatPositiveCommaCurrencyInput(this)"
                                     style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
                             </div>
                         </div>
                         <div>
-                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Liên kết đơn hàng (Tùy chọn)</label>
+                            <label id="ov-adj-order-label" style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Liên kết đơn hàng (Tùy chọn)</label>
                             <select name="order_id" id="ov-add-adjustment-order" style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; background:white;">
                                 <option value="">-- Không liên kết đơn cụ thể --</option>
                             </select>
                         </div>
                         <div>
-                            <label style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Lý do đối trừ</label>
-                            <input type="text" name="note" placeholder="Hỗ trợ VC, bảo hành, cộng PVC..."
+                            <label id="ov-adj-note-label" style="font-size:11px; font-weight:600; color:#92400e; display:block; margin-bottom:3px;">Lý do</label>
+                            <input type="text" id="ov-adj-note" name="note" placeholder="Hỗ trợ VC, bảo hành, hàng lỗi..."
                                 style="width:100%; padding:6px 10px; border:1px solid #fcd34d; border-radius:6px; font-size:12px; box-sizing:border-box;">
                         </div>
                         <div style="display:flex; gap:6px; margin-top:4px;">
-                            <button type="submit" style="flex:1; padding:6px; border:none; border-radius:6px; background:#d97706; color:#fff; font-size:11px; font-weight:600; cursor:pointer;">
-                                Lưu đối trừ
+                            <button id="ov-adj-submit-btn" type="submit" style="flex:1; padding:6px; border:none; border-radius:6px; background:#d97706; color:#fff; font-size:11px; font-weight:600; cursor:pointer;">
+                                Lưu giảm công nợ
                             </button>
                             <button type="button" onclick="document.getElementById('ov-add-adjustment-block').classList.add('hidden')"
                                 style="padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#4b5563; font-size:11px; font-weight:600; cursor:pointer;">
@@ -1569,6 +1570,43 @@ function formatPositiveCommaCurrencyInput(inputEl) {
         }
         try { inputEl.setSelectionRange(pos, pos); } catch (e) {}
     }
+}
+
+function toggleOvAdjustmentBlock(direction) {
+    const block = document.getElementById('ov-add-adjustment-block');
+    const payBlock = document.getElementById('ov-add-payment-block');
+    const dirEl = document.getElementById('ov-adj-direction');
+    if (!block || !dirEl) return;
+    if (payBlock) payBlock.classList.add('hidden');
+
+    const isSameAndOpen = !block.classList.contains('hidden') && dirEl.value === direction;
+    if (isSameAndOpen) {
+        block.classList.add('hidden');
+        return;
+    }
+
+    const isAdd = direction === 'add';
+    dirEl.value = isAdd ? 'add' : 'subtract';
+    block.style.background = isAdd ? '#fff1f2' : '#fffbeb';
+    block.style.borderColor = isAdd ? '#fecdd3' : '#fde68a';
+
+    const titleEl = document.getElementById('ov-adj-block-title');
+    if (titleEl) {
+        titleEl.style.color = isAdd ? '#be123c' : '#b45309';
+        titleEl.textContent = isAdd ? 'Tăng công nợ (+)' : 'Giảm công nợ (-)';
+    }
+    const amtLabel = document.getElementById('ov-adj-amount-label');
+    if (amtLabel) amtLabel.textContent = isAdd ? 'Số tiền tăng (₫)' : 'Số tiền giảm (₫)';
+    const noteEl = document.getElementById('ov-adj-note');
+    if (noteEl) noteEl.placeholder = isAdd ? 'Cộng thêm tiền PVC, phụ phí...' : 'Hỗ trợ VC, bảo hành, hàng lỗi...';
+    const submitBtn = document.getElementById('ov-adj-submit-btn');
+    if (submitBtn) {
+        submitBtn.style.background = isAdd ? '#e11d48' : '#d97706';
+        submitBtn.textContent = isAdd ? 'Lưu tăng công nợ' : 'Lưu giảm công nợ';
+    }
+    const amtEl = document.getElementById('ov-adj-amount');
+    if (amtEl) amtEl.value = '';
+    block.classList.remove('hidden');
 }
 
 function toggleEcpDirection() {

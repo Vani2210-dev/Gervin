@@ -469,11 +469,17 @@
                         <iconify-icon icon="lucide:plus" class="text-sm"></iconify-icon>
                         <span>Ghi nhận thanh toán</span>
                     </button>
-                    <button type="button" onclick="openAddAdjustmentModal()"
+                    <button type="button" onclick="openAddAdjustmentModal('subtract')"
                         class="btn bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition"
-                        title="Trừ công nợ (vận chuyển, bảo hành, lỗi...) hoặc cộng thêm công nợ (PVC, phụ phí...)">
-                        <iconify-icon icon="lucide:scale" class="text-sm"></iconify-icon>
-                        <span>Đối trừ công nợ</span>
+                        title="Giảm trừ công nợ (hỗ trợ vận chuyển, bảo hành, hàng lỗi...)">
+                        <iconify-icon icon="lucide:minus-circle" class="text-sm"></iconify-icon>
+                        <span>Giảm công nợ</span>
+                    </button>
+                    <button type="button" onclick="openAddAdjustmentModal('add')"
+                        class="btn bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition"
+                        title="Cộng thêm công nợ (tiền PVC, phụ phí...)">
+                        <iconify-icon icon="lucide:plus-circle" class="text-sm"></iconify-icon>
+                        <span>Tăng công nợ</span>
                     </button>
                     @php
                         $exportQuery = array_merge(request()->query(), ['ledger_month' => $selMonth]);
@@ -1554,16 +1560,16 @@
     </form>
 </x-modal>
 
-{{-- ===== MODAL: ĐỐI TRỪ CÔNG NỢ ===== --}}
+{{-- ===== MODAL: ĐỐI TRỪ CÔNG NỢ (GIẢM RIÊNG / TĂNG RIÊNG) ===== --}}
 <x-modal name="debt-adjustment-modal" maxWidth="lg">
     <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-white">
         <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-lg">
-                <iconify-icon icon="lucide:scale"></iconify-icon>
+            <div id="aam-icon-wrap" class="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-lg">
+                <iconify-icon id="aam-icon" icon="lucide:minus-circle"></iconify-icon>
             </div>
             <div>
-                <h5 class="font-bold text-sm text-neutral-800 m-0">Đối trừ công nợ</h5>
-                <div class="text-[11px] text-neutral-500">Tách riêng khỏi thanh toán để hạch toán trừ/cộng công nợ</div>
+                <h5 id="aam-title" class="font-bold text-sm text-neutral-800 m-0">Giảm công nợ (-)</h5>
+                <div id="aam-subtitle" class="text-[11px] text-neutral-500">Hỗ trợ vận chuyển, bảo hành, hàng lỗi...</div>
             </div>
         </div>
         <button type="button" onclick="closeModal('debt-adjustment-modal')" class="text-neutral-400 hover:text-neutral-700 text-xl leading-none">&times;</button>
@@ -1571,33 +1577,15 @@
     <form action="{{ route('customers.payments.store', $customer->id) }}" method="POST" class="p-6 space-y-4">
         @csrf
         <input type="hidden" name="payment_method" value="adjustment">
-        <div>
-            <label class="text-xs font-semibold text-neutral-700 mb-1.5 block">Loại điều chỉnh <span class="text-rose-500">*</span></label>
-            <div class="grid grid-cols-2 gap-2">
-                <label class="cursor-pointer">
-                    <input type="radio" name="adjustment_direction" value="subtract" checked class="peer sr-only" onchange="updateAdjustmentPreviewBadge()">
-                    <div class="p-2.5 rounded-xl border border-neutral-200 bg-white peer-checked:bg-orange-50 peer-checked:border-orange-400 peer-checked:text-orange-800 transition text-center">
-                        <div class="text-xs font-bold">Trừ công nợ (-)</div>
-                        <div class="text-[10.5px] text-neutral-500 mt-0.5">Hỗ trợ VC, bảo hành, hàng lỗi...</div>
-                    </div>
-                </label>
-                <label class="cursor-pointer">
-                    <input type="radio" name="adjustment_direction" value="add" class="peer sr-only" onchange="updateAdjustmentPreviewBadge()">
-                    <div class="p-2.5 rounded-xl border border-neutral-200 bg-white peer-checked:bg-rose-50 peer-checked:border-rose-400 peer-checked:text-rose-800 transition text-center">
-                        <div class="text-xs font-bold">Cộng thêm công nợ (+)</div>
-                        <div class="text-[10.5px] text-neutral-500 mt-0.5">Cộng tiền PVC, phụ phí...</div>
-                    </div>
-                </label>
-            </div>
-        </div>
+        <input type="hidden" id="aam-direction" name="adjustment_direction" value="subtract">
         <div class="grid grid-cols-2 gap-3">
             <div>
-                <label class="text-xs font-semibold text-neutral-700 mb-1 block">Ngày đối trừ <span class="text-rose-500">*</span></label>
+                <label class="text-xs font-semibold text-neutral-700 mb-1 block">Ngày chứng từ <span class="text-rose-500">*</span></label>
                 <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300">
             </div>
             <div>
-                <label class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền (₫) <span class="text-rose-500">*</span></label>
+                <label id="aam-amount-label" class="text-xs font-semibold text-neutral-700 mb-1 block">Số tiền giảm (₫) <span class="text-rose-500">*</span></label>
                 <input type="text" id="aam-amount" name="amount" inputmode="numeric" required placeholder="Nhập số tiền"
                        oninput="formatPositiveCommaCurrencyInput(this); updateAdjustmentPreviewBadge()"
                        class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 font-bold">
@@ -1607,21 +1595,21 @@
         <div>
             <label class="text-xs font-semibold text-neutral-700 mb-1 block">Liên kết đơn hàng (Tùy chọn)</label>
             <select id="aam-order" name="order_id" class="form-select rounded-xl text-xs py-2 px-3 w-full border border-neutral-300 bg-white">
-                <option value="">-- Không liên kết đơn cụ thể (Đối trừ chung) --</option>
+                <option value="">-- Không liên kết đơn cụ thể --</option>
                 @foreach($customerOrders as $co)
                     <option value="{{ $co->id }}">{{ $co->order_code }} ({{ number_format(round($co->total_amount, -3), 0, ',', '.') }}₫)</option>
                 @endforeach
             </select>
         </div>
         <div>
-            <label class="text-xs font-semibold text-neutral-700 mb-1 block">Nội dung / Lý do đối trừ</label>
-            <textarea name="note" rows="2" placeholder="Ví dụ: Trừ cước xe gửi, hàng lỗi, hoặc cộng thêm tiền PVC..."
+            <label class="text-xs font-semibold text-neutral-700 mb-1 block">Nội dung / Lý do</label>
+            <textarea id="aam-note" name="note" rows="2" placeholder="Ví dụ: Hỗ trợ tiền xe, bảo hành, hàng lỗi..."
                       class="form-control rounded-xl text-xs py-2 px-3 w-full border border-neutral-300"></textarea>
         </div>
         <div class="pt-2 flex justify-end gap-2 border-t border-neutral-100">
             <button type="button" onclick="closeModal('debt-adjustment-modal')" class="btn btn-neutral px-4 py-2 text-xs rounded-xl font-semibold">Hủy</button>
-            <button type="submit" class="btn bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-xs">
-                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon> Lưu đối trừ
+            <button id="aam-submit-btn" type="submit" class="btn bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-xs">
+                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon> <span id="aam-submit-label">Lưu giảm công nợ</span>
             </button>
         </div>
     </form>
@@ -2049,7 +2037,7 @@ function formatPositiveCommaCurrencyInput(inputEl) {
 function updateAdjustmentPreviewBadge() {
     const badge = document.getElementById('aam-preview-badge');
     const amtEl = document.getElementById('aam-amount');
-    const dirEl = document.querySelector('input[name="adjustment_direction"]:checked');
+    const dirEl = document.getElementById('aam-direction');
     if (!badge || !amtEl || !dirEl) return;
     const val = amtEl.value.trim();
     if (!val) {
@@ -2086,7 +2074,8 @@ function openAddPaymentModal() {
     openModal('add-payment-modal');
 }
 
-function openAddAdjustmentModal() {
+function openAddAdjustmentModal(direction = 'subtract') {
+    const isAdd = direction === 'add';
     if (aamOrderTomSelect) {
         aamOrderTomSelect.clear();
     }
@@ -2094,8 +2083,46 @@ function openAddAdjustmentModal() {
     if (amtInput) {
         amtInput.value = '';
     }
-    const subRadio = document.querySelector('input[name="adjustment_direction"][value="subtract"]');
-    if (subRadio) subRadio.checked = true;
+    const noteEl = document.getElementById('aam-note');
+    if (noteEl) {
+        noteEl.value = '';
+        noteEl.placeholder = isAdd
+            ? 'Ví dụ: Cộng thêm tiền PVC, phụ phí...'
+            : 'Ví dụ: Hỗ trợ tiền xe, bảo hành, hàng lỗi...';
+    }
+    const dirEl = document.getElementById('aam-direction');
+    if (dirEl) dirEl.value = isAdd ? 'add' : 'subtract';
+
+    const iconWrap = document.getElementById('aam-icon-wrap');
+    const iconEl = document.getElementById('aam-icon');
+    const titleEl = document.getElementById('aam-title');
+    const subtitleEl = document.getElementById('aam-subtitle');
+    const amtLabel = document.getElementById('aam-amount-label');
+    const submitBtn = document.getElementById('aam-submit-btn');
+    const submitLabel = document.getElementById('aam-submit-label');
+
+    if (iconWrap) {
+        iconWrap.className = isAdd
+            ? 'w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center text-lg'
+            : 'w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-lg';
+    }
+    if (iconEl) iconEl.setAttribute('icon', isAdd ? 'lucide:plus-circle' : 'lucide:minus-circle');
+    if (titleEl) titleEl.textContent = isAdd ? 'Tăng công nợ (+)' : 'Giảm công nợ (-)';
+    if (subtitleEl) {
+        subtitleEl.textContent = isAdd
+            ? 'Cộng thêm tiền PVC, phụ phí vào công nợ'
+            : 'Giảm trừ công nợ (hỗ trợ VC, bảo hành, lỗi...)';
+    }
+    if (amtLabel) {
+        amtLabel.innerHTML = (isAdd ? 'Số tiền tăng (₫)' : 'Số tiền giảm (₫)') + ' <span class="text-rose-500">*</span>';
+    }
+    if (submitBtn) {
+        submitBtn.className = isAdd
+            ? 'btn bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-xs'
+            : 'btn bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 text-xs rounded-xl font-semibold flex items-center gap-1.5 shadow-xs';
+    }
+    if (submitLabel) submitLabel.textContent = isAdd ? 'Lưu tăng công nợ' : 'Lưu giảm công nợ';
+
     updateAdjustmentPreviewBadge();
     openModal('debt-adjustment-modal');
 }
