@@ -119,8 +119,8 @@ class DashboardController extends Controller
             'acrylic_revenue' => (float) (clone $periodOrderQuery)->where('type', 'acrylic')->sum('total_amount'),
             'glass_orders' => (clone $periodOrderQuery)->where('type', 'glass')->count(),
             'glass_revenue' => (float) (clone $periodOrderQuery)->where('type', 'glass')->sum('total_amount'),
-            'min_late_orders' => (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'lic', 'flywood', 'plywood'])->count(),
-            'min_late_revenue' => (float) (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'lic', 'flywood', 'plywood'])->sum('total_amount'),
+            'min_late_orders' => (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'min_late_bm', 'lic', 'flywood', 'plywood'])->count(),
+            'min_late_revenue' => (float) (clone $periodOrderQuery)->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(type)'), ['min_late', 'min_late_bm', 'lic', 'flywood', 'plywood'])->sum('total_amount'),
 
             // Tài chính & Doanh thu
             'revenue_month' => $revenueMonth,

@@ -1233,6 +1233,7 @@
                                 <option value="acrylic" {{ $orderTypeFilter === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
                                 <option value="glass" {{ $orderTypeFilter === 'glass' ? 'selected' : '' }}>Kính</option>
                                 <option value="min_late" {{ $orderTypeFilter === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                                <option value="min_late_bm" {{ $orderTypeFilter === 'min_late_bm' ? 'selected' : '' }}>Min-Late BM</option>
                                 <option value="rework" {{ $orderTypeFilter === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                                 <option value="Flywood" {{ $orderTypeFilter === 'Flywood' ? 'selected' : '' }}>Flywood</option>
                                 <option value="lic" {{ $orderTypeFilter === 'lic' ? 'selected' : '' }}>Gia công lic</option>

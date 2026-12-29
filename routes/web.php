@@ -589,6 +589,8 @@ Route::middleware(['auth'])->prefix('reports')->name('reports.')->group(function
     Route::get('/revenue', [RevenueReportController::class, 'index'])->name('revenue');
     Route::get('/revenue/export', [RevenueReportController::class, 'export'])->name('revenue.export');
     Route::get('/revenue/yearly-summary/export', [RevenueReportController::class, 'exportYearlySummary'])->name('revenue.yearly-summary.export');
+    Route::get('/collections', [RevenueReportController::class, 'collections'])->name('collections');
+    Route::get('/collections/export', [RevenueReportController::class, 'exportCollections'])->name('collections.export');
     Route::post('/revenue/target', [RevenueReportController::class, 'saveTarget'])->name('revenue.target');
     Route::get('/revenue/get-target', [RevenueReportController::class, 'getTarget'])->name('revenue.get-target');
 });

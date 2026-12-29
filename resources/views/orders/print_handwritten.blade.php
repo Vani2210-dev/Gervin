@@ -247,7 +247,7 @@
                     <div class="info-row">
                         <span class="info-label">Phân loại:</span>
                         <span class="info-val" style="font-weight: bold; text-transform: uppercase;">
-                            {{ in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic']) ? ($order->type === 'Flywood' ? 'Flywood' : ($order->type === 'lic' ? 'Gia công lic' : 'Min/Late')) : ($order->type === 'glass' ? 'Đơn kính' : 'Acrylic') }}
+                            {{ in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'flywood', 'lic']) ? ($order->type === 'Flywood' ? 'Flywood' : ($order->type === 'min_late_bm' ? 'Min-Late BM' : ($order->type === 'lic' ? 'Gia công lic' : 'Min/Late'))) : ($order->type === 'glass' ? 'Đơn kính' : 'Acrylic') }}
                             (Sửa tấm)
                         </span>
                     </div>
@@ -313,7 +313,7 @@
                         // Determine new size
                         $newSize = '';
                         $hasSize = false;
-                        if (in_array($order->type, ['min_late', 'Flywood', 'flywood', 'lic'])) {
+                        if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'flywood', 'lic'])) {
                             $sizes = $item->size ?? [];
                             if (is_string($sizes)) {
                                 $sizes = json_decode($sizes, true) ?? [];

@@ -371,6 +371,8 @@ class RevenueReportController extends Controller
                     $cAcrylicMain += $rAmt;
                 } elseif ($ro->type === 'glass') {
                     $cGlass += $rAmt;
+                } elseif ($ro->type === 'min_late_bm') {
+                    $cLaminateCommercial += $rAmt;
                 } elseif (in_array($ro->type, ['min_late', 'lic'], true)) {
                     $cMinLate += $rAmt;
                 } elseif ($ro->type === 'Flywood') {
@@ -977,11 +979,11 @@ class RevenueReportController extends Controller
                 $cMonthAcrylicM = (float) $cPeriodOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthAcrylicW = (float) $cPeriodOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
                 $cMonthGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthLaminateTM = (float) $cPeriodOrders->where('type', 'min_late')
+                $cMonthLaminateTM = (float) $cPeriodOrders->filter(fn($o) => in_array($o->type, ['min_late', 'min_late_bm'], true))
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
                     ->filter(fn($o) => $this->classifyOrderForTracking($o)['bucket'] === 'lic_late_bm')
                     ->sum('total_amount');
-                $cMonthMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'lic'])
+                $cMonthMinLate = (float) $cPeriodOrders->whereIn('type', ['min_late', 'min_late_bm', 'lic'])
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
                     ->sum('total_amount') - $cMonthLaminateTM;
                 $cMonthMinLate = max(0, $cMonthMinLate);
@@ -1236,11 +1238,11 @@ class RevenueReportController extends Controller
                 $cAcrylicM = (float) $cDayOrders->where('type', 'acrylic')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cAcrylicW = (float) $cDayOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
                 $cGla = (float) $cDayOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cLam = (float) $cDayOrders->where('type', 'min_late')
+                $cLam = (float) $cDayOrders->filter(fn($o) => in_array($o->type, ['min_late', 'min_late_bm'], true))
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
                     ->filter(fn($o) => $this->classifyOrderForTracking($o)['bucket'] === 'lic_late_bm')
                     ->sum('total_amount');
-                $cMin = max(0, (float) $cDayOrders->whereIn('type', ['min_late', 'lic'])
+                $cMin = max(0, (float) $cDayOrders->whereIn('type', ['min_late', 'min_late_bm', 'lic'])
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
                     ->sum('total_amount') - $cLam);
                 $cPly = (float) $cDayOrders->where('type', 'Flywood')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
@@ -1568,13 +1570,15 @@ class RevenueReportController extends Controller
             if ($isWarranty) {
                 $bucket = 'lic_warranty';
             } elseif ($isMayHouse) {
-                $bucket = in_array(strtolower((string) $order->type), ['min_late', 'flywood'], true)
+                $bucket = in_array(strtolower((string) $order->type), ['min_late', 'min_late_bm', 'flywood'], true)
                     ? 'lic_may_house_min_late'
                     : 'lic_may_house_lic';
             } elseif ($isDiscountNoKd) {
                 $bucket = 'lic_discount_no_kd';
             } elseif (strtolower((string) $order->type) === 'flywood') {
                 $bucket = 'lic_flywood';
+            } elseif ($order->type === 'min_late_bm') {
+                $bucket = 'lic_late_bm';
             } elseif ($order->type === 'min_late') {
                 $bucket = $isLateBm ? 'lic_late_bm' : 'lic_min_late_no_kd';
             } else {
@@ -2469,5 +2473,544 @@ class RevenueReportController extends Controller
             'total_month'      => $totalMonth,
             'total_cumulative' => $totalCumulative,
         ];
+    }
+
+    /**
+     * Báo cáo Tiền Về & Phân bổ tiền về theo thứ tự ưu tiên:
+     * 1. Min-Late -> 2. Flywood -> 3. Late BM -> 4. Kính -> 5. Acrylic -> 6. Trả nợ cũ / Dư
+     * Mặc định xem theo Tháng (giống cấu trúc bảng Công nợ & Doanh số theo KH).
+     */
+    public function collections(Request $request)
+    {
+        $data = $this->buildCollectionsReportData($request);
+        return view('reports.collections', $data);
+    }
+
+    /**
+     * Xuất Excel Báo cáo Tiền Về & Phân bổ tiền về
+     */
+    public function exportCollections(Request $request)
+    {
+        $data = $this->buildCollectionsReportData($request);
+        $rows = $data['tableRows'];
+        $totals = $data['totals'];
+        $viewMode = $data['viewMode'];
+        $month = $data['month'];
+        $year = $data['year'];
+        $fromDate = $data['fromDate'];
+        $toDate = $data['toDate'];
+        $selectedDate = $data['selectedDate'];
+
+        $periodText = match ($viewMode) {
+            'month' => "THÁNG {$month}/{$year}",
+            'range' => 'TỪ ' . Carbon::parse($fromDate)->format('d/m/Y') . ' ĐẾN ' . Carbon::parse($toDate)->format('d/m/Y'),
+            default => 'NGÀY ' . Carbon::parse($selectedDate)->format('d/m/Y'),
+        };
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Bao_Cao_Tien_Ve');
+
+        $sheet->mergeCells('A1:L1')->setCellValue('A1', "BÁO CÁO TIỀN VỀ & PHÂN BỔ DOANH THU ({$periodText})");
+        $sheet->mergeCells('A2:L2')->setCellValue('A2', 'Thứ tự ưu tiên phân bổ tiền về: (1) Min-Late -> (2) Flywood -> (3) Late BM -> (4) Cánh Kính -> (5) Acrylic -> (6) Trả nợ cũ / Dư');
+
+        $headers = [
+            'A' => 'STT',
+            'B' => 'Mã KH',
+            'C' => 'Khách hàng',
+            'D' => 'Công nợ đầu kỳ (₫)',
+            'E' => 'Tổng tiền về (₫)',
+            'F' => 'Tiền về Min-Late (₫)',
+            'G' => 'Tiền về Flywood (₫)',
+            'H' => 'Tiền về Late BM (₫)',
+            'I' => 'Tiền về Cánh Kính (₫)',
+            'J' => 'Tiền về Acrylic (₫)',
+            'K' => 'Trả nợ cũ / Dư (₫)',
+            'L' => 'Công nợ cuối kỳ (₫)',
+        ];
+        foreach ($headers as $col => $text) {
+            $sheet->setCellValue("{$col}4", $text);
+        }
+
+        // Row 5: Tổng cộng
+        $dataStartRow = 6;
+        $dataEndRow = $dataStartRow + max(0, count($rows) - 1);
+        $sheet->mergeCells('A5:C5')->setCellValue('A5', 'TỔNG CỘNG (' . count($rows) . ' KH)');
+        if (count($rows) > 0) {
+            foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $colL) {
+                $sheet->setCellValue("{$colL}5", "=SUM({$colL}{$dataStartRow}:{$colL}{$dataEndRow})");
+            }
+        } else {
+            foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $colL) {
+                $sheet->setCellValue("{$colL}5", 0);
+            }
+        }
+
+        foreach ($rows as $idx => $r) {
+            $rowIdx = $dataStartRow + $idx;
+            $sheet->setCellValue("A{$rowIdx}", $idx + 1);
+            $sheet->setCellValueExplicit("B{$rowIdx}", (string) ($r['customer_code'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$rowIdx}", (string) ($r['customer_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue("D{$rowIdx}", round((float) $r['start_month_debt']));
+            $sheet->setCellValue("E{$rowIdx}", round((float) $r['paid_in_period']));
+            $sheet->setCellValue("F{$rowIdx}", round((float) $r['alloc_min_late']));
+            $sheet->setCellValue("G{$rowIdx}", round((float) $r['alloc_flywood']));
+            $sheet->setCellValue("H{$rowIdx}", round((float) $r['alloc_late_bm']));
+            $sheet->setCellValue("I{$rowIdx}", round((float) $r['alloc_glass']));
+            $sheet->setCellValue("J{$rowIdx}", round((float) $r['alloc_acrylic']));
+            $sheet->setCellValue("K{$rowIdx}", round((float) $r['alloc_excess']));
+            $sheet->setCellValue("L{$rowIdx}", round((float) $r['end_day_debt']));
+        }
+
+        $lastRow = max(5, $dataEndRow);
+        $numFmt = '#,##0;-#,##0;"-"';
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setName('Times New Roman');
+        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->setName('Times New Roman');
+        $sheet->getStyle('A4:L4')->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 10.5],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER, 'wrapText' => true],
+        ]);
+        $sheet->getStyle('E4')->getFill()->getStartColor()->setRGB('FEF3C7');
+        $sheet->getStyle('A5:L5')->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 10.5, 'color' => ['rgb' => '713F12']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FEF9C3']],
+        ]);
+        $sheet->getStyle("D5:L{$lastRow}")->getNumberFormat()->setFormatCode($numFmt);
+        $sheet->getStyle("D5:L{$lastRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("A4:L{$lastRow}")->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+        ]);
+
+        $sheet->getRowDimension(1)->setRowHeight(24);
+        $sheet->getRowDimension(4)->setRowHeight(30);
+        $sheet->getRowDimension(5)->setRowHeight(22);
+
+        $sheet->getColumnDimension('A')->setWidth(6);
+        $sheet->getColumnDimension('B')->setWidth(12);
+        $sheet->getColumnDimension('C')->setWidth(30);
+        foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $colL) {
+            $sheet->getColumnDimension($colL)->setWidth(18);
+        }
+        $sheet->freezePane('D6');
+
+        $fileSuffix = match ($viewMode) {
+            'month' => sprintf('Thang_%02d_%d', $month, $year),
+            'range' => Carbon::parse($fromDate)->format('Ymd') . '_den_' . Carbon::parse($toDate)->format('Ymd'),
+            default => Carbon::parse($selectedDate)->format('Ymd'),
+        };
+        $filename = "Bao_Cao_Tien_Ve_{$fileSuffix}.xlsx";
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Xây dựng dữ liệu Báo cáo Tiền Về theo Tháng (mặc định) / Ngày / Khoảng ngày
+     * với công thức phân bổ tiền về theo thứ tự: Min-Late -> Flywood -> Late BM -> Kính -> Acrylic.
+     */
+    private function buildCollectionsReportData(Request $request): array
+    {
+        $currentUser = auth()->user();
+        $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
+        $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+
+        $todayDate = now()->toDateString();
+        $viewMode = $request->input('view_mode', 'month');
+        $selectedDate = $request->input('date', $todayDate);
+        if ($selectedDate > $todayDate) {
+            $selectedDate = $todayDate;
+        }
+
+        if ($request->filled('date_mode')) {
+            $fMode = $request->input('date_mode');
+            $fVal  = $request->input('date_val');
+            if ($fMode === 'month') {
+                $viewMode = 'month';
+                if ($fVal && strlen($fVal) >= 7) {
+                    $request->merge([
+                        'year'  => (int) substr($fVal, 0, 4),
+                        'month' => (int) substr($fVal, 5, 2),
+                    ]);
+                }
+            } elseif ($fMode === 'day') {
+                $viewMode = 'day';
+                if ($fVal) {
+                    $selectedDate = $fVal;
+                }
+            }
+        }
+
+        $fromDate = $request->input('from_date');
+        $toDate = $request->input('to_date');
+        if (!$fromDate || !$toDate) {
+            $fromDate = Carbon::today()->startOfMonth()->toDateString();
+            $toDate = $todayDate;
+        }
+
+        if ($viewMode === 'range') {
+            $fromCarbon = Carbon::parse($fromDate);
+            $toCarbon = Carbon::parse($toDate);
+            if ($fromCarbon->year !== $toCarbon->year || $fromCarbon->month !== $toCarbon->month) {
+                $toCarbon = $fromCarbon->copy()->endOfMonth();
+            }
+            if ($fromCarbon->gt($toCarbon)) {
+                $tmp = $fromCarbon;
+                $fromCarbon = $toCarbon;
+                $toCarbon = $tmp;
+            }
+            if ($toCarbon->gt(Carbon::today())) {
+                $toCarbon = Carbon::today();
+            }
+            $fromDate = $fromCarbon->toDateString();
+            $toDate = $toCarbon->toDateString();
+            $selectedCarbon = $fromCarbon;
+            $year = $fromCarbon->year;
+            $month = $fromCarbon->month;
+        } elseif ($viewMode === 'day') {
+            $selectedCarbon = Carbon::parse($selectedDate);
+            $year = $selectedCarbon->year;
+            $month = $selectedCarbon->month;
+        } else {
+            $viewMode = 'month';
+            $year = (int) $request->input('year', now()->year);
+            $month = (int) $request->input('month', now()->month);
+            $selectedCarbon = Carbon::createFromDate($year, $month, 1);
+            $selectedDate = $selectedCarbon->toDateString();
+        }
+
+        $startOfMonth = ($viewMode === 'range')
+            ? Carbon::parse($fromDate)->startOfMonth()->toDateString()
+            : $selectedCarbon->copy()->startOfMonth()->toDateString();
+        $endOfMonth = ($viewMode === 'range')
+            ? Carbon::parse($toDate)->endOfMonth()->toDateString()
+            : $selectedCarbon->copy()->endOfMonth()->toDateString();
+
+        $periodStartStr = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
+        $periodEndStr = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
+
+        $customerQuery = Customer::with('users:id,name')
+            ->whereNotIn('customer_code', ['NK', 'NHAPKHO'])
+            ->whereRaw('LOWER(TRIM(name)) NOT IN (?, ?)', ['nhập kho', 'nhap kho'])
+            ->orderBy('customer_code');
+
+        $filterUserId = null;
+        if ($canViewAll) {
+            $filterUserId = $request->input('user_id');
+            if (!empty($filterUserId)) {
+                $customerQuery->whereHas('users', fn($q) => $q->where('users.id', $filterUserId));
+            }
+            $staffUsers = User::whereDoesntHave('roles', fn($q) => $q->where('name', 'Admin'))
+                ->where(fn($q) => $q->whereNull('role_id')->orWhereHas('role', fn($rq) => $rq->where('name', '!=', 'Admin')))
+                ->where('email', '!=', 'admin@kbtech.com')
+                ->where('id', '!=', 1)
+                ->orderBy('name')
+                ->get(['id', 'name', 'user_code']);
+            $marketGroups = MarketGroup::orderBy('name')->get(['id', 'name']);
+        } else {
+            if ($currentUser) {
+                $userMarketGroupIds = $currentUser->effectiveOrderMarketGroupIds();
+                $customerQuery->whereInMarketGroups($userMarketGroupIds);
+                $marketGroups = MarketGroup::whereIn('id', $userMarketGroupIds)->orderBy('name')->get(['id', 'name']);
+            } else {
+                $marketGroups = collect();
+            }
+            $staffUsers = collect();
+        }
+
+        $reportFilters = $this->extractReportFilters($request);
+        $search = $reportFilters['search'];
+        $orderTypeFilter = $reportFilters['order_type'];
+
+        $customerCols = ['id', 'customer_code', 'name', 'phone', 'debt'];
+        if ($this->hasActiveCustomerFilters($reportFilters)) {
+            $filterCustomers = (clone $customerQuery)->get(['id', 'customer_code', 'name']);
+            $this->applyCustomerReportFilters($customerQuery, $reportFilters);
+            $customers = $customerQuery->get($customerCols);
+        } else {
+            $customers = $customerQuery->get($customerCols);
+            $filterCustomers = $customers;
+        }
+        $customersById = $customers->keyBy('id');
+        $customerIds = $customers->pluck('id')->all();
+
+        $monthOrders = new \Illuminate\Database\Eloquent\Collection();
+        $monthPayments = new \Illuminate\Database\Eloquent\Collection();
+        if (!empty($customerIds)) {
+            foreach (array_chunk($customerIds, 1000) as $cidChunk) {
+                $chunkOrders = Order::whereIn('customer_id', $cidChunk)
+                    ->whereNotNhapKho()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->where('order_date', '>=', $startOfMonth . ' 00:00:00')
+                    ->get([
+                        'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
+                        'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
+                        'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
+                        'additional_discount_percent', 'additional_discount_amount', 'status',
+                    ]);
+                foreach ($chunkOrders as $co) {
+                    $monthOrders->push($co);
+                }
+
+                $chunkPayments = CustomerPayment::whereIn('customer_id', $cidChunk)
+                    ->where('payment_date', '>=', $startOfMonth)
+                    ->get(['id', 'customer_id', 'amount', 'payment_date', 'payment_method']);
+                foreach ($chunkPayments as $cp) {
+                    $monthPayments->push($cp);
+                }
+            }
+        }
+
+        foreach ($monthOrders as $mo) {
+            $rawOd = $mo->getRawOriginal('order_date') ?? (string) $mo->order_date;
+            $mo->_date_str = substr((string) $rawOd, 0, 10);
+            if ($mo->customer_id && $customersById->has($mo->customer_id)) {
+                $mo->setRelation('customer', $customersById->get($mo->customer_id));
+            }
+        }
+        foreach ($monthPayments as $mp) {
+            $rawPd = $mp->getRawOriginal('payment_date') ?? (string) $mp->payment_date;
+            $mp->_date_str = substr((string) $rawPd, 0, 10);
+        }
+
+        $periodMinLateOrders = $monthOrders->filter(function ($mo) use ($periodStartStr, $periodEndStr) {
+            return $mo->_date_str >= $periodStartStr
+                && $mo->_date_str <= $periodEndStr
+                && $mo->type === 'min_late'
+                && !in_array($mo->relation_type, ['warranty', 'rework'], true)
+                && $mo->board_return_status !== 'returned';
+        })->values();
+        if ($periodMinLateOrders->isNotEmpty()) {
+            (new \Illuminate\Database\Eloquent\Collection($periodMinLateOrders->all()))
+                ->loadMissing([
+                    'supplies:id,order_id,supply_name,order_supply_code',
+                    'supplies.minLateItems:id,order_supply_id,name',
+                ]);
+        }
+
+        // Lọc chi tiết khác (không lọc theo order_type trước khi chạy waterfall để bảo toàn thứ tự ưu tiên phân bổ tiền về)
+        $nonTypeFilters = $reportFilters;
+        $nonTypeFilters['order_type'] = '';
+        $hasNonTypeOrderFilters = $this->hasActiveOrderFilters($nonTypeFilters);
+        if ($nonTypeFilters['filter_supply_code'] !== '') {
+            $monthOrders->filter(fn($mo) => $mo->_date_str >= $periodStartStr && $mo->_date_str <= $periodEndStr)
+                ->values();
+            if ($monthOrders->isNotEmpty()) {
+                $monthOrders->loadMissing('supplies:id,order_id,supply_name,order_supply_code');
+            }
+        }
+
+        $monthOrdersByCust = $monthOrders->groupBy('customer_id');
+        $monthPaymentsByCust = $monthPayments->groupBy('customer_id');
+
+        $allRows = [];
+        foreach ($customers as $cust) {
+            $currentDebt = (float) ($cust->debt ?? 0);
+            $cMonthOrders = $monthOrdersByCust->get($cust->id, collect());
+            $cMonthPayments = $monthPaymentsByCust->get($cust->id, collect());
+
+            $cPeriodOrders = [];
+            $ordersFromMonthToNow = 0.0;
+            $ordersAfterPeriod = 0.0;
+            foreach ($cMonthOrders as $mo) {
+                $dStr = $mo->_date_str;
+                $amt = (float) $mo->total_amount;
+                if ($mo->board_return_status !== 'returned') {
+                    $ordersFromMonthToNow += $amt;
+                    if ($dStr > $periodEndStr) {
+                        $ordersAfterPeriod += $amt;
+                    }
+                }
+                if ($dStr >= $periodStartStr && $dStr <= $periodEndStr) {
+                    $cPeriodOrders[] = $mo;
+                }
+            }
+
+            $cPaidInPeriod = 0.0;
+            $paymentsFromMonthToNow = 0.0;
+            $paymentsAfterPeriod = 0.0;
+            foreach ($cMonthPayments as $mp) {
+                $dStr = $mp->_date_str;
+                $amt = (float) $mp->amount;
+                $pm = (string) ($mp->payment_method ?? 'transfer');
+                $paymentsFromMonthToNow += $amt;
+                if ($dStr > $periodEndStr) {
+                    $paymentsAfterPeriod += $amt;
+                }
+                if ($dStr >= $periodStartStr && $dStr <= $periodEndStr) {
+                    if (in_array($pm, ['cash', 'transfer', 'other'], true) && $amt > 0) {
+                        $cPaidInPeriod += $amt;
+                    }
+                }
+            }
+
+            $revMinLate = 0.0;
+            $revFlywood = 0.0;
+            $revLateBm  = 0.0;
+            $revGlass   = 0.0;
+            $revAcrylic = 0.0;
+
+            foreach ($cPeriodOrders as $ro) {
+                if (in_array($ro->relation_type, ['warranty', 'rework'], true) || $ro->board_return_status === 'returned') {
+                    continue;
+                }
+                if ($hasNonTypeOrderFilters && !$this->matchesReportOrderFilters($ro, $nonTypeFilters)) {
+                    continue;
+                }
+                $rAmt = (float) $ro->total_amount;
+                $oTypeLower = strtolower((string) $ro->type);
+                if ($oTypeLower === 'acrylic') {
+                    $revAcrylic += $rAmt;
+                } elseif ($oTypeLower === 'glass') {
+                    $revGlass += $rAmt;
+                } elseif ($oTypeLower === 'flywood') {
+                    $revFlywood += $rAmt;
+                } elseif ($oTypeLower === 'min_late_bm') {
+                    $revLateBm += $rAmt;
+                } elseif (in_array($oTypeLower, ['min_late', 'lic'], true)) {
+                    if ($oTypeLower === 'min_late' && $this->classifyOrderForTracking($ro, false)['bucket'] === 'lic_late_bm') {
+                        $revLateBm += $rAmt;
+                    } else {
+                        $revMinLate += $rAmt;
+                    }
+                }
+            }
+
+            // Phân bổ tiền về theo thứ tự ưu tiên: 1. Min-Late -> 2. Flywood -> 3. Late BM -> 4. Kính -> 5. Acrylic -> 6. Trả nợ cũ / Dư
+            $rem = max(0.0, $cPaidInPeriod);
+            $allocMinLate = min($rem, $revMinLate);
+            $rem -= $allocMinLate;
+            $allocFlywood = min($rem, $revFlywood);
+            $rem -= $allocFlywood;
+            $allocLateBm = min($rem, $revLateBm);
+            $rem -= $allocLateBm;
+            $allocGlass = min($rem, $revGlass);
+            $rem -= $allocGlass;
+            $allocAcrylic = min($rem, $revAcrylic);
+            $rem -= $allocAcrylic;
+            $allocExcess = $rem;
+
+            $totalPeriodRev = $revMinLate + $revFlywood + $revLateBm + $revGlass + $revAcrylic;
+            $cStartMonthDebt = $currentDebt - ($ordersFromMonthToNow - $paymentsFromMonthToNow);
+            $cEndDayDebt = $currentDebt - ($ordersAfterPeriod - $paymentsAfterPeriod);
+
+            $allRows[] = [
+                'customer_id'      => $cust->id,
+                'customer_code'    => $cust->customer_code ?? '—',
+                'customer_name'    => $cust->name,
+                'customer_phone'   => $cust->phone,
+                'users'            => $cust->users,
+                'start_month_debt' => $cStartMonthDebt,
+                'end_day_debt'     => $cEndDayDebt,
+                'paid_in_period'   => $cPaidInPeriod,
+                'rev_min_late'     => $revMinLate,
+                'rev_flywood'      => $revFlywood,
+                'rev_late_bm'      => $revLateBm,
+                'rev_glass'        => $revGlass,
+                'rev_acrylic'      => $revAcrylic,
+                'total_rev'        => $totalPeriodRev,
+                'alloc_min_late'   => $allocMinLate,
+                'alloc_flywood'    => $allocFlywood,
+                'alloc_late_bm'    => $allocLateBm,
+                'alloc_glass'      => $allocGlass,
+                'alloc_acrylic'    => $allocAcrylic,
+                'alloc_excess'     => $allocExcess,
+                'has_payment'      => $cPaidInPeriod > 0,
+                'has_activity'     => ($cPaidInPeriod > 0 || $totalPeriodRev > 0),
+            ];
+        }
+
+        // Lọc theo loại đơn (nếu user chọn lọc trong modal) mà không làm sai lệch thứ tự phân bổ waterfall
+        if ($orderTypeFilter !== '') {
+            $typeNorm = strtolower($orderTypeFilter);
+            $allRows = array_values(array_filter($allRows, function ($r) use ($typeNorm) {
+                return match ($typeNorm) {
+                    'min_late', 'lic' => ($r['rev_min_late'] > 0 || $r['alloc_min_late'] > 0),
+                    'flywood'         => ($r['rev_flywood'] > 0 || $r['alloc_flywood'] > 0),
+                    'min_late_bm'     => ($r['rev_late_bm'] > 0 || $r['alloc_late_bm'] > 0),
+                    'glass'           => ($r['rev_glass'] > 0 || $r['alloc_glass'] > 0),
+                    'acrylic'         => ($r['rev_acrylic'] > 0 || $r['alloc_acrylic'] > 0),
+                    default           => $r['has_activity'],
+                };
+            }));
+        }
+
+        // Sắp xếp ưu tiên khách có tiền về nhiều lên đầu
+        usort($allRows, function ($a, $b) {
+            if ($b['paid_in_period'] !== $a['paid_in_period']) {
+                return $b['paid_in_period'] <=> $a['paid_in_period'];
+            }
+            if ($b['total_rev'] !== $a['total_rev']) {
+                return $b['total_rev'] <=> $a['total_rev'];
+            }
+            return strcmp((string) $a['customer_code'], (string) $b['customer_code']);
+        });
+
+        $segment = $request->input('segment', 'has_payment');
+        if (!in_array($segment, ['has_payment', 'active', 'excess', 'all'], true)) {
+            $segment = 'has_payment';
+        }
+
+        $counts = [
+            'all'         => count($allRows),
+            'has_payment' => count(array_filter($allRows, fn($r) => $r['has_payment'])),
+            'active'      => count(array_filter($allRows, fn($r) => $r['has_activity'])),
+            'excess'      => count(array_filter($allRows, fn($r) => $r['alloc_excess'] > 0)),
+        ];
+
+        $tableRows = match ($segment) {
+            'has_payment' => array_values(array_filter($allRows, fn($r) => $r['has_payment'])),
+            'active'      => array_values(array_filter($allRows, fn($r) => $r['has_activity'])),
+            'excess'      => array_values(array_filter($allRows, fn($r) => $r['alloc_excess'] > 0)),
+            default       => $allRows,
+        };
+
+        $totals = [
+            'start_month_debt' => array_sum(array_column($tableRows, 'start_month_debt')),
+            'end_day_debt'     => array_sum(array_column($tableRows, 'end_day_debt')),
+            'paid_in_period'   => array_sum(array_column($tableRows, 'paid_in_period')),
+            'rev_min_late'     => array_sum(array_column($tableRows, 'rev_min_late')),
+            'rev_flywood'      => array_sum(array_column($tableRows, 'rev_flywood')),
+            'rev_late_bm'      => array_sum(array_column($tableRows, 'rev_late_bm')),
+            'rev_glass'        => array_sum(array_column($tableRows, 'rev_glass')),
+            'rev_acrylic'      => array_sum(array_column($tableRows, 'rev_acrylic')),
+            'total_rev'        => array_sum(array_column($tableRows, 'total_rev')),
+            'alloc_min_late'   => array_sum(array_column($tableRows, 'alloc_min_late')),
+            'alloc_flywood'    => array_sum(array_column($tableRows, 'alloc_flywood')),
+            'alloc_late_bm'    => array_sum(array_column($tableRows, 'alloc_late_bm')),
+            'alloc_glass'      => array_sum(array_column($tableRows, 'alloc_glass')),
+            'alloc_acrylic'    => array_sum(array_column($tableRows, 'alloc_acrylic')),
+            'alloc_excess'     => array_sum(array_column($tableRows, 'alloc_excess')),
+        ];
+
+        $activeFilterCount = 0;
+        if ($viewMode !== 'month' || $year !== (int) now()->year || $month !== (int) now()->month) {
+            $activeFilterCount++;
+        }
+        if ($segment !== 'has_payment') $activeFilterCount++;
+        if (!empty($filterUserId)) $activeFilterCount++;
+        foreach (['search', 'filter_customer_id', 'filter_market_group_id', 'order_type', 'filter_status', 'filter_relation_type', 'filter_approval', 'filter_order_code', 'filter_supply_code', 'filter_min_amount', 'filter_max_amount'] as $fk) {
+            if (($reportFilters[$fk] ?? '') !== '') {
+                $activeFilterCount++;
+            }
+        }
+
+        $selectedStaffUser = ($isAdmin && !empty($filterUserId)) ? User::find($filterUserId) : null;
+        $dateMode = ($viewMode === 'day') ? 'day' : 'month';
+        $dateVal = ($dateMode === 'month') ? sprintf('%04d-%02d', $year, $month) : $selectedDate;
+        $isFiltered = $activeFilterCount > 0;
+
+        return compact(
+            'viewMode', 'segment', 'counts', 'activeFilterCount', 'isFiltered',
+            'selectedDate', 'selectedCarbon', 'year', 'month', 'fromDate', 'toDate', 'todayDate',
+            'tableRows', 'totals', 'staffUsers', 'filterUserId', 'selectedStaffUser',
+            'search', 'orderTypeFilter', 'filterCustomers', 'marketGroups', 'reportFilters',
+            'dateMode', 'dateVal'
+        );
     }
 }

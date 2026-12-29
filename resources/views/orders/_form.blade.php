@@ -6,6 +6,7 @@
         'acrylic' => 'Acrylic',
         'glass' => 'Glass',
         'min_late' => $isReworkForm ? 'Đơn sửa tấm' : 'Min-Late',
+        'min_late_bm' => 'Min-Late BM',
         'Flywood' => 'Flywood',
         'lic' => 'Gia công lic',
         'service' => 'Dịch vụ & Vật tư',
@@ -1364,7 +1365,7 @@ function _doUpdateOrderSummary() {
     window.isReworkOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'rework');
     window.isWarrantyOrder = @json(isset($acrylicOrder) && $acrylicOrder->relation_type === 'warranty');
     const orderType = @json($currentOrderType);
-    const defaultSupplyType = window._defaultMixedSupplyType || ((orderType === 'min_late' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') ? 'min_late' : (orderType === 'glass' ? 'glass' : 'acrylic'));
+    const defaultSupplyType = window._defaultMixedSupplyType || ((orderType === 'min_late' || orderType === 'min_late_bm' || orderType === 'Flywood' || orderType === 'flywood' || orderType === 'lic') ? 'min_late' : (orderType === 'glass' ? 'glass' : 'acrylic'));
     
     let totalItems = 0;
     let totalSheets = 0;

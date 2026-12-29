@@ -47,7 +47,7 @@
 
             {{-- Nhóm Báo cáo (gộp 2 mục ít dùng) --}}
             @if(auth()->check() && (auth()->user()->can('view revenue report') || auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin')))
-            <li class="dropdown {{ request()->routeIs('reports.revenue*', 'orders.sequence*') ? 'dropdown-open active-page' : '' }}">
+            <li class="dropdown {{ request()->routeIs('reports.revenue*', 'reports.collections*', 'orders.sequence*') ? 'dropdown-open active-page' : '' }}">
                 <a href="javascript:void(0)">
                     <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon"></iconify-icon>
                     <span>Báo cáo</span>
@@ -56,6 +56,9 @@
                     @if(auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin') || auth()->user()->can('view order'))
                     <li class="{{ request()->routeIs('reports.revenue*') ? 'active-page' : '' }}">
                         <a href="{{ route('reports.revenue') }}"><i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Báo cáo doanh thu</a>
+                    </li>
+                    <li class="{{ request()->routeIs('reports.collections*') ? 'active-page' : '' }}">
+                        <a href="{{ route('reports.collections') }}"><i class="ri-circle-fill circle-icon text-emerald-600 w-auto"></i> Báo cáo tiền về</a>
                     </li>
                     @endif
                     @can('view sequence')

@@ -172,12 +172,13 @@ class NotificationService
         }
 
         $typeNames = [
-            'acrylic'  => 'Acrylic',
-            'glass'    => 'Kính nhôm',
-            'min_late' => 'Min/Late',
-            'Flywood'  => 'Flywood',
-            'lic'      => 'Gia công lic',
-            'service'  => 'Gia công dịch vụ',
+            'acrylic'     => 'Acrylic',
+            'glass'       => 'Kính nhôm',
+            'min_late'    => 'Min/Late',
+            'min_late_bm' => 'Min-Late BM',
+            'Flywood'     => 'Flywood',
+            'lic'         => 'Gia công lic',
+            'service'     => 'Gia công dịch vụ',
         ];
         $typeName = $typeNames[$order->type] ?? ucfirst($order->type);
 
@@ -219,6 +220,9 @@ class NotificationService
             'accountant_unapprove' => 'Kế toán đã hủy duyệt',
             'transferred'          => 'Kỹ thuật duyệt & Chuyển sản xuất',
             'request_edit'         => 'Yêu cầu sửa đơn hàng',
+            'sale_request_edit'    => 'Sale xin mở sửa đơn (Chờ Kế toán xác nhận)',
+            'approve_sale_edit'    => 'Kế toán đã xác nhận mở sửa đơn',
+            'reject_sale_edit'     => 'Kế toán đã từ chối mở sửa đơn',
             'cancelled'            => 'Đã hủy đơn hàng',
             'in_production'        => 'Đang tiến hành sản xuất',
             'completed'            => 'Đã hoàn thành sản xuất',

@@ -32,7 +32,7 @@
                     <textarea name="edit_reason" id="requestEditModalReason" rows="4" required
                         placeholder="Nhập chi tiết lý do yêu cầu sửa (ví dụ: Sai kích thước cánh, thiếu mã ván, cần đổi mã màu...)"
                         class="form-control w-full rounded-xl border border-neutral-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 text-sm p-3"></textarea>
-                    <p class="text-xs text-neutral-500 mt-1">Lý do này sẽ hiển thị cho người tạo/sửa đơn để điều chỉnh lại đơn hàng.</p>
+                    <p id="requestEditModalHelp" class="text-xs text-neutral-500 mt-1">Lý do này sẽ hiển thị cho người tạo/sửa đơn để điều chỉnh lại đơn hàng.</p>
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2.5">
@@ -40,10 +40,10 @@
                         class="px-4 py-2.5 rounded-xl text-sm font-semibold text-neutral-600 hover:bg-neutral-100 border border-neutral-200 transition-colors cursor-pointer">
                         Hủy
                     </button>
-                    <button type="submit"
+                    <button type="submit" id="requestEditModalSubmitBtn"
                         class="px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
                         <iconify-icon icon="lucide:send" class="text-base"></iconify-icon>
-                        Xác nhận yêu cầu sửa
+                        <span id="requestEditModalSubmitLabel">Xác nhận yêu cầu sửa</span>
                     </button>
                 </div>
             </form>
@@ -60,6 +60,8 @@
         const stepEl = document.getElementById('requestEditModalStep');
         const stepBadge = document.getElementById('requestEditModalStepBadge');
         const titleEl = document.getElementById('requestEditModalTitle');
+        const helpEl = document.getElementById('requestEditModalHelp');
+        const submitLabelEl = document.getElementById('requestEditModalSubmitLabel');
 
         if (modal && form) {
             form.action = actionUrl;
@@ -71,16 +73,22 @@
                     stepBadge.textContent = 'Kỹ thuật yêu cầu';
                     stepBadge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200';
                     if (reasonEl) reasonEl.placeholder = 'Nhập chi tiết yêu cầu sửa kỹ thuật (sai quy cách, kích thước, liên kết...)';
+                    if (helpEl) helpEl.textContent = 'Lý do này sẽ hiển thị cho Sale để điều chỉnh lại đơn hàng.';
+                    if (submitLabelEl) submitLabelEl.textContent = 'Xác nhận yêu cầu sửa';
                 } else if (step === 'sale') {
-                    if (titleEl) titleEl.textContent = 'Xin mở khóa sửa lại đơn';
-                    stepBadge.textContent = 'Sale xin sửa lại';
+                    if (titleEl) titleEl.textContent = 'Sale yêu cầu mở sửa đơn';
+                    stepBadge.textContent = 'Chờ Kế toán xác nhận';
                     stepBadge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-purple-100 text-purple-800 border border-purple-200';
                     if (reasonEl) reasonEl.placeholder = 'Nhập chi tiết lý do cần sửa (khách đổi kích thước, mã màu, số lượng...)';
+                    if (helpEl) helpEl.textContent = 'Yêu cầu và lý do sẽ gửi tới Kế toán để xem xét xác nhận mở sửa hoặc từ chối.';
+                    if (submitLabelEl) submitLabelEl.textContent = 'Gửi yêu cầu mở sửa';
                 } else {
                     if (titleEl) titleEl.textContent = 'Kế toán yêu cầu sửa đơn';
                     stepBadge.textContent = 'Kế toán yêu cầu';
                     stepBadge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300';
                     if (reasonEl) reasonEl.placeholder = 'Nhập chi tiết yêu cầu sửa kế toán (sai đơn giá, công nợ, chiết khấu...)';
+                    if (helpEl) helpEl.textContent = 'Lý do này sẽ hiển thị cho Sale và đơn hàng sẽ được mở khóa ngay để sửa.';
+                    if (submitLabelEl) submitLabelEl.textContent = 'Xác nhận yêu cầu sửa';
                 }
             }
             if (reasonEl) {

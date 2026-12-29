@@ -191,6 +191,7 @@
                             $typeColors = [
                                 'acrylic' => 'bg-primary-100 text-primary-600 border border-primary-200',
                                 'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
+                                'min_late_bm' => 'bg-teal-100 text-teal-700 border border-teal-300',
                                 'glass' => 'bg-info-100 text-info-600 border border-info-200',
                                 'Flywood' => 'bg-amber-100 text-amber-700 border border-amber-300',
                                 'lic' => 'bg-purple-100 text-purple-700 border border-purple-300',
@@ -199,6 +200,7 @@
                             $typeLabels = [
                                 'acrylic' => 'Acrylic',
                                 'min_late' => 'Min-Late',
+                                'min_late_bm' => 'Min-Late BM',
                                 'glass' => 'Glass',
                                 'Flywood' => 'Flywood',
                                 'lic' => 'Gia công lic',
@@ -326,25 +328,58 @@
                 </div>
 
                 <div class="p-6">
-                    {{-- Thông báo yêu cầu sửa đơn (nếu có) --}}
+                    {{-- Thông báo yêu cầu sửa đơn / Sale xin mở sửa (nếu có) --}}
                     @if(!empty($acrylicOrder->edit_reason))
-                        <div class="mb-5 p-4 bg-amber-50 border border-amber-300 rounded-xl flex items-start gap-3 text-amber-900 shadow-xs">
-                            <div class="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 flex-shrink-0 mt-0.5">
-                                <iconify-icon icon="lucide:alert-triangle" class="text-xl"></iconify-icon>
+                        @php $isShowSalePending = $acrylicOrder->isPendingSaleEditApproval(); @endphp
+                        <div class="mb-5 p-4 {{ $isShowSalePending ? 'bg-purple-50 border-purple-300 text-purple-950' : 'bg-amber-50 border-amber-300 text-amber-900' }} border rounded-xl flex items-start gap-3 shadow-xs">
+                            <div class="w-9 h-9 rounded-full {{ $isShowSalePending ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-600' }} flex items-center justify-center flex-shrink-0 mt-0.5">
+                                <iconify-icon icon="{{ $isShowSalePending ? 'lucide:unlock' : 'lucide:alert-triangle' }}" class="text-xl"></iconify-icon>
                             </div>
                             <div class="flex-1">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                                    <span class="font-bold text-base text-amber-950">Yêu cầu sửa đơn hàng ({{ $acrylicOrder->rejected_step === 'technical' ? 'Kỹ thuật yêu cầu' : ($acrylicOrder->rejected_step === 'sale' ? 'Sale xin sửa lại' : 'Kế toán yêu cầu') }})</span>
-                                    <span class="text-xs font-medium text-amber-800">
-                                        Bởi: <strong class="font-bold text-amber-950">{{ $acrylicOrder->rejecter?->name ?? 'Người kiểm tra' }}</strong>
+                                    <span class="font-bold text-base {{ $isShowSalePending ? 'text-purple-950' : 'text-amber-950' }}">
+                                        @if($isShowSalePending)
+                                            Sale yêu cầu mở sửa đơn (Chờ Kế toán xác nhận)
+                                        @elseif($acrylicOrder->rejected_step === 'sale_approved')
+                                            Kế toán đã mở sửa theo yêu cầu của Sale
+                                        @elseif($acrylicOrder->rejected_step === 'technical')
+                                            Yêu cầu sửa đơn hàng (Kỹ thuật yêu cầu)
+                                        @elseif($acrylicOrder->rejected_step === 'sale')
+                                            Yêu cầu sửa đơn hàng (Sale xin sửa lại)
+                                        @else
+                                            Yêu cầu sửa đơn hàng (Kế toán yêu cầu)
+                                        @endif
+                                    </span>
+                                    <span class="text-xs font-medium {{ $isShowSalePending ? 'text-purple-800' : 'text-amber-800' }}">
+                                        Bởi: <strong class="font-bold {{ $isShowSalePending ? 'text-purple-950' : 'text-amber-950' }}">{{ $acrylicOrder->rejecter?->name ?? 'Người kiểm tra' }}</strong>
                                         @if($acrylicOrder->rejected_at)
                                             - {{ $acrylicOrder->rejected_at->format('H:i d/m/Y') }}
                                         @endif
                                     </span>
                                 </div>
-                                <div class="text-sm mt-2 whitespace-pre-line text-neutral-800 font-medium bg-white p-3 rounded-lg border border-amber-200 shadow-2xs">
-                                    <strong class="text-amber-900">Lý do:</strong> {{ $acrylicOrder->edit_reason }}
+                                <div class="text-sm mt-2 whitespace-pre-line text-neutral-800 font-medium bg-white p-3 rounded-lg border {{ $isShowSalePending ? 'border-purple-200' : 'border-amber-200' }} shadow-2xs">
+                                    <strong class="{{ $isShowSalePending ? 'text-purple-900' : 'text-amber-900' }}">Lý do:</strong> {{ $acrylicOrder->edit_reason }}
                                 </div>
+                                @if($isShowSalePending && auth()->user()?->canApproveAccountantOrder())
+                                    <div class="mt-3 flex items-center gap-2 flex-wrap">
+                                        <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Xác nhận mở khóa sửa đơn {{ $acrylicOrder->order_code }} cho Sale?')" class="m-0">
+                                            @csrf
+                                            <input type="hidden" name="status" value="approve_sale_edit">
+                                            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer">
+                                                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                                                <span>Xác nhận mở sửa</span>
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Từ chối yêu cầu mở sửa đơn {{ $acrylicOrder->order_code }}?')" class="m-0">
+                                            @csrf
+                                            <input type="hidden" name="status" value="reject_sale_edit">
+                                            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 shadow-2xs flex items-center gap-1.5 cursor-pointer">
+                                                <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
+                                                <span>Từ chối</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     @endif
@@ -634,7 +669,7 @@
                 </div>
             @endforeach
 
-            @if(in_array($acrylicOrder->type, ['min_late', 'Flywood', 'lic', 'acrylic', 'glass']) && isset($acrylicOrder->paymentDetails) && $acrylicOrder->paymentDetails->count() > 0)
+            @if(in_array($acrylicOrder->type, ['min_late', 'min_late_bm', 'Flywood', 'lic', 'acrylic', 'glass']) && isset($acrylicOrder->paymentDetails) && $acrylicOrder->paymentDetails->count() > 0)
                 <div class="card p-0 rounded-xl border-0 overflow-hidden shadow-sm bg-white border-l-4 border-l-primary-500 mt-6">
                     <div class="card-header border-b border-neutral-200 bg-white py-4 px-6 flex items-center justify-between">
                         <div class="flex items-center gap-3">
@@ -647,7 +682,7 @@
 
                     <div class="p-6">
                         @php
-                            $hasPriceOnly = in_array($acrylicOrder->type, ['acrylic', 'glass', 'min_late', 'Flywood', 'flywood', 'lic', 'service']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
+                            $hasPriceOnly = in_array($acrylicOrder->type, ['acrylic', 'glass', 'min_late', 'min_late_bm', 'Flywood', 'flywood', 'lic', 'service']) || $acrylicOrder->paymentDetails->contains(fn($d) => floatval($d->price_only ?? 0) > 0);
                         @endphp
                         <div class="overflow-x-auto">
                             <table class="table bordered-table sm-table mb-0 min-w-[800px] no-mobile-cards">
@@ -976,6 +1011,35 @@
                         <iconify-icon icon="lucide:alert-circle" class="text-base"></iconify-icon> Kế toán yêu cầu sửa đơn
                     </button>
                 @endif
+                @if($acrylicOrder->isPendingSaleEditApproval())
+                    <div class="w-full py-2.5 px-3 rounded-xl font-semibold bg-purple-50 text-purple-900 border border-purple-200 text-xs text-center">
+                        Đang chờ Kế toán xác nhận mở sửa
+                    </div>
+                    @if($canReqShowAccountant)
+                        <div class="grid grid-cols-2 gap-2 w-full">
+                            <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Xác nhận mở khóa sửa đơn {{ $acrylicOrder->order_code }} cho Sale?')" class="m-0">
+                                @csrf
+                                <input type="hidden" name="status" value="approve_sale_edit">
+                                <button type="submit" class="w-full justify-center flex items-center gap-1.5 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm text-xs transition-colors cursor-pointer">
+                                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon> Xác nhận mở sửa
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Từ chối yêu cầu mở sửa đơn {{ $acrylicOrder->order_code }}?')" class="m-0">
+                                @csrf
+                                <input type="hidden" name="status" value="reject_sale_edit">
+                                <button type="submit" class="w-full justify-center flex items-center gap-1.5 py-2.5 rounded-xl font-bold bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 shadow-sm text-xs transition-colors cursor-pointer">
+                                    <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon> Từ chối
+                                </button>
+                            </form>
+                        </div>
+                    @endif
+                @elseif($canReqShowSale)
+                    <button type="button" onclick="openRequestEditModal('{{ route('orders.update-status', $acrylicOrder) }}', '{{ $acrylicOrder->order_code }}', 'sale')"
+                        class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 shadow-sm text-sm transition-colors cursor-pointer"
+                        title="Gửi yêu cầu mở khóa sửa đơn hàng tới Kế toán">
+                        <iconify-icon icon="lucide:lock" class="text-base text-amber-600"></iconify-icon> Yêu cầu mở sửa đơn
+                    </button>
+                @endif
                 @can('edit order')
                     @if($acrylicOrder->isRequestedEdit())
                         <a href="{{ route('orders.edit', $acrylicOrder) }}"
@@ -983,17 +1047,11 @@
                             title="Yêu cầu sửa: {{ $acrylicOrder->edit_reason }}">
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Sửa đơn theo yêu cầu
                         </a>
-                    @elseif(!in_array($acrylicOrder->status, ['in_production', 'completed', 'cancelled']) || auth()->user()?->hasRole('Admin'))
+                    @elseif(!$acrylicOrder->isLockedForEdit())
                         <a href="{{ route('orders.edit', $acrylicOrder) }}"
                             class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-neutral-900 hover:bg-black text-white shadow-sm text-sm transition-colors cursor-pointer">
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Chỉnh sửa đơn hàng
                         </a>
-                    @else
-                        <button type="button" disabled
-                            class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-neutral-300 text-neutral-500 shadow-sm text-sm cursor-not-allowed"
-                            title="{{ in_array($acrylicOrder->status, ['in_production', 'completed']) ? 'Đơn hàng đang sản xuất hoặc đã hoàn thành, chỉ Admin sửa trực tiếp hoặc Kế toán bấm Yêu cầu sửa' : 'Đơn hàng đã bị hủy, không thể chỉnh sửa' }}">
-                            <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Chỉnh sửa đơn hàng
-                        </button>
                     @endif
                 @endif
                 @can('add order')
@@ -1032,7 +1090,7 @@
                     class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold border border-neutral-200 text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm text-sm bg-white cursor-pointer">
                     <iconify-icon icon="lucide:file-spreadsheet" class="text-base"></iconify-icon> Xuất Excel (.xlsx)
                 </button>
-                @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
+                @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'min_late_bm', 'flywood', 'plywood', 'lic']))
                     <button type="button" onclick="exportNestingFiles()"
                         class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm text-sm cursor-pointer">
                         <iconify-icon icon="lucide:table-2" class="text-lg"></iconify-icon> Tải file xả tem Nesting (Kỹ thuật)
@@ -1112,7 +1170,7 @@
         window.orderExportData = @json($exportData);
     </script>
     <script src="{{ asset('assets/js/order-export.js') }}?v={{ file_exists(public_path('assets/js/order-export.js')) ? filemtime(public_path('assets/js/order-export.js')) : time() }}"></script>
-    @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
+    @if(in_array(strtolower($acrylicOrder->type ?? ''), ['acrylic', 'min_late', 'min_late_bm', 'flywood', 'plywood', 'lic']))
         <script src="{{ asset('assets/js/nesting-export.js') }}?v={{ file_exists(public_path('assets/js/nesting-export.js')) ? filemtime(public_path('assets/js/nesting-export.js')) : time() }}"></script>
     @endif
     <script>

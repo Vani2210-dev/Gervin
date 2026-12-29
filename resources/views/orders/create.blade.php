@@ -4,6 +4,7 @@
         'acrylic' => 'Đơn hàng Acrylic',
         'glass' => 'Đơn hàng gia công cánh kính',
         'min_late' => 'Đơn hàng gia công Min-late',
+        'min_late_bm' => 'Đơn hàng gia công Min-late BM',
         'Flywood' => 'Đơn hàng gia công Flywood',
         'lic' => 'Đơn hàng gia công lic',
     ];
@@ -12,6 +13,7 @@
         'acrylic' => 'Quy trình xử lý cho đơn hàng acrylic.',
         'glass' => 'Quy trình xử lý cho đơn hàng gia công cánh kính.',
         'min_late' => 'Quy trình xử lý cho đơn hàng gia công Min-late.',
+        'min_late_bm' => 'Quy trình xử lý cho đơn hàng Min-late BM (tính doanh số KD).',
         'Flywood' => 'Quy trình xử lý cho đơn hàng gia công Flywood.',
         'lic' => 'Quy trình xử lý cho đơn hàng gia công lic.',
     ];
@@ -57,7 +59,7 @@
             $subTitle = 'Chọn loại đơn hàng';
         @endphp
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch order-type-page__grid">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch order-type-page__grid">
             @foreach(collect($typeLabels)->except('lic') as $type => $label)
                 @php
                     $cardMeta = [
@@ -87,6 +89,15 @@
                             'badge' => 'bg-success-100 text-success-600',
                             'button' => 'bg-success-600 hover:bg-success-700 text-white',
                             'reworkOutline' => 'border border-success-600 text-success-600 hover:bg-success-50 bg-transparent',
+                        ],
+                        'min_late_bm' => [
+                            'icon' => 'solar:document-add-bold',
+                            'iconBg' => 'bg-teal-100',
+                            'iconText' => 'text-teal-700',
+                            'linkText' => 'text-teal-700',
+                            'badge' => 'bg-teal-100 text-teal-700',
+                            'button' => 'bg-teal-600 hover:bg-teal-700 text-white',
+                            'reworkOutline' => 'border border-teal-600 text-teal-700 hover:bg-teal-50 bg-transparent',
                         ],
                         'Flywood' => [
                             'icon' => 'solar:layers-minimalistic-bold',

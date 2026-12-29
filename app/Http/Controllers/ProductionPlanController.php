@@ -321,7 +321,7 @@ class ProductionPlanController extends Controller
 
             if ($row->type === 'glass') {
                 $glassOrderIds[] = $orderId;
-            } elseif (in_array($row->type, ['min_late', 'Flywood', 'lic'], true)) {
+            } elseif (in_array($row->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'], true)) {
                 $minLateOrderIds[] = $orderId;
             } else {
                 $acrylicOrderIds[] = $orderId;

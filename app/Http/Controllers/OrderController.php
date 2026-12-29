@@ -20,7 +20,7 @@ use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class OrderController extends Controller
 {
-    private const ORDER_TYPES = ['acrylic', 'glass', 'min_late', 'Flywood', 'lic'];
+    private const ORDER_TYPES = ['acrylic', 'glass', 'min_late', 'min_late_bm', 'Flywood', 'lic'];
 
     protected $acrylicOrderService;
     protected $minLateOrderService;
@@ -759,12 +759,13 @@ class OrderController extends Controller
             'cancelled'     => 'Đã hủy',
         ];
         $typeLabels = [
-            'acrylic'  => 'Acrylic',
-            'min_late' => 'Min Late',
-            'glass'    => 'Cánh kính',
-            'Flywood'  => 'Flywood',
-            'lic'      => 'Gia công lic',
-            'service'  => 'Dịch vụ & Vật tư',
+            'acrylic'     => 'Acrylic',
+            'min_late'    => 'Min Late',
+            'min_late_bm' => 'Min-Late BM',
+            'glass'       => 'Cánh kính',
+            'Flywood'     => 'Flywood',
+            'lic'         => 'Gia công lic',
+            'service'     => 'Dịch vụ & Vật tư',
         ];
 
         $row = 5;
@@ -1277,11 +1278,13 @@ class OrderController extends Controller
         }
 
         if ($order->isLockedForEdit($user)) {
-            $msg = 'Đơn hàng đã được Kế toán duyệt (hoặc đã chuyển sản xuất). Vui lòng liên hệ Kế toán bấm "Yêu cầu sửa" để mở khóa chỉnh sửa.';
-            if ($order->status === 'cancelled') {
+            $msg = 'Đơn hàng đã được Kế toán duyệt (hoặc đã chuyển sản xuất). Vui lòng bấm "Yêu cầu sửa đơn" để gửi Kế toán xác nhận mở sửa.';
+            if ($order->isPendingSaleEditApproval()) {
+                $msg = 'Yêu cầu mở sửa đơn hàng đang chờ Kế toán xác nhận.';
+            } elseif ($order->status === 'cancelled') {
                 $msg = 'Đơn hàng đã bị hủy, không thể chỉnh sửa.';
             } elseif (in_array($order->status, ['in_production', 'completed'])) {
-                $msg = 'Đơn hàng đang trong quá trình sản xuất hoặc đã hoàn thành, chỉ Admin mới có quyền điều chỉnh.';
+                $msg = 'Đơn hàng đang trong quá trình sản xuất hoặc đã hoàn thành, vui lòng gửi yêu cầu mở sửa để Kế toán xác nhận (hoặc liên hệ Admin).';
             }
             return redirect()->route('orders.show', $order)->with('error', $msg);
         }
@@ -1338,7 +1341,7 @@ class OrderController extends Controller
 
             $request->validate([
                 'draft_order_id' => 'required|integer',
-                'type' => 'required|in:acrylic,glass,min_late,Flywood,lic,service',
+                'type' => 'required|in:acrylic,glass,min_late,min_late_bm,Flywood,lic,service',
             ]);
 
             $draftOrder = Order::find($request->draft_order_id);
@@ -1541,11 +1544,13 @@ class OrderController extends Controller
             }
 
             if ($order->isLockedForEdit($user)) {
-                $msg = 'Đơn hàng đã được Kế toán duyệt (hoặc đã chuyển sản xuất). Vui lòng liên hệ Kế toán bấm "Yêu cầu sửa" để mở khóa chỉnh sửa.';
-                if ($order->status === 'cancelled') {
+                $msg = 'Đơn hàng đã được Kế toán duyệt (hoặc đã chuyển sản xuất). Vui lòng bấm "Yêu cầu sửa đơn" để gửi Kế toán xác nhận mở sửa.';
+                if ($order->isPendingSaleEditApproval()) {
+                    $msg = 'Yêu cầu mở sửa đơn hàng đang chờ Kế toán xác nhận.';
+                } elseif ($order->status === 'cancelled') {
                     $msg = 'Đơn hàng đã bị hủy, không thể chỉnh sửa.';
                 } elseif (in_array($order->status, ['in_production', 'completed'])) {
-                    $msg = 'Đơn hàng đang trong quá trình sản xuất hoặc đã hoàn thành, chỉ Admin mới có quyền điều chỉnh.';
+                    $msg = 'Đơn hàng đang trong quá trình sản xuất hoặc đã hoàn thành, vui lòng gửi yêu cầu mở sửa để Kế toán xác nhận (hoặc liên hệ Admin).';
                 }
                 return redirect()->route('orders.show', $order)->with('error', $msg);
             }
@@ -1828,7 +1833,7 @@ class OrderController extends Controller
     public function updateStatus(Request $request, Order $order)
     {
         $request->validate([
-            'status' => 'required|string|in:transferred,cancelled,request_edit,accountant_approve,accountant_unapprove',
+            'status' => 'required|string|in:transferred,cancelled,request_edit,approve_sale_edit,reject_sale_edit,accountant_approve,accountant_unapprove',
             'edit_reason' => 'required_if:status,request_edit|nullable|string|max:1000',
             'step' => 'nullable|string|in:accountant,technical,sale',
         ]);
@@ -1883,16 +1888,45 @@ class OrderController extends Controller
             $step = $request->input('step', 'accountant');
             $isAdmin = $currentUser && $currentUser->hasRole('Admin');
 
-            if ($step !== 'accountant' || (!$currentUser || (!$currentUser->canApproveAccountantOrder() && !$isAdmin))) {
-                return redirect()->back()->with('error', 'Chỉ có Kế toán mới được quyền thu hồi duyệt và yêu cầu sửa đơn hàng.');
-            }
-
             if ($order->status === 'cancelled') {
                 return redirect()->back()->with('error', 'Không thể yêu cầu sửa đơn hàng đã bị hủy.');
             }
+
             $reason = trim($request->edit_reason ?? '');
             if (empty($reason)) {
                 return redirect()->back()->with('error', 'Vui lòng nhập lý do yêu cầu sửa đơn hàng.');
+            }
+
+            if ($step === 'sale') {
+                if ($currentUser && !$currentUser->canViewAllMarketGroups()) {
+                    if (!$order->customer || !$order->customer->isAccessibleForOrderBy($currentUser)) {
+                        abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
+                    }
+                }
+                $canRequestAsSale = $currentUser && ($currentUser->can('edit order') || $order->created_by === $currentUser->id || $isAdmin);
+                if (!$canRequestAsSale) {
+                    return redirect()->back()->with('error', 'Bạn không có quyền gửi yêu cầu sửa đơn hàng này.');
+                }
+                if ($order->status === 'draft') {
+                    return redirect()->back()->with('error', 'Đơn nháp có thể chỉnh sửa trực tiếp, không cần gửi yêu cầu.');
+                }
+
+                // Giữ nguyên trạng thái & chữ ký duyệt hiện tại cho đến khi Kế toán xác nhận mở sửa
+                $order->edit_reason = $reason;
+                $order->rejected_by = $currentUser->id;
+                $order->rejected_at = now();
+                $order->rejected_step = 'sale_pending';
+                $order->save();
+
+                try {
+                    \App\Services\NotificationService::notifyOrderStatusChanged($order, 'sale_request_edit', $reason);
+                } catch (\Throwable $e) {}
+
+                return redirect()->back()->with('success', "Đã gửi yêu cầu mở sửa đơn hàng {$order->order_code} tới Kế toán. Vui lòng chờ Kế toán xác nhận.");
+            }
+
+            if ($step !== 'accountant' || (!$currentUser || (!$currentUser->canApproveAccountantOrder() && !$isAdmin))) {
+                return redirect()->back()->with('error', 'Chỉ có Kế toán mới được quyền thu hồi duyệt và yêu cầu sửa đơn hàng.');
             }
 
             $order->status = 'pending';
@@ -1912,12 +1946,54 @@ class OrderController extends Controller
                 \App\Services\NotificationService::notifyOrderStatusChanged($order, 'request_edit', $reason);
             } catch (\Throwable $e) {}
 
-            $stepLabel = match ($step) {
-                'technical' => 'Kỹ thuật',
-                'sale'      => 'Sale',
-                default     => 'Kế toán',
-            };
-            return redirect()->back()->with('success', "[$stepLabel] Đã gửi yêu cầu sửa đơn hàng {$order->order_code} thành công. Đơn hàng đã được mở khóa để chỉnh sửa.");
+            return redirect()->back()->with('success', "[Kế toán] Đã gửi yêu cầu sửa đơn hàng {$order->order_code} thành công. Đơn hàng đã được mở khóa để chỉnh sửa.");
+        }
+
+        if ($status === 'approve_sale_edit') {
+            $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+            if (!$currentUser || (!$currentUser->canApproveAccountantOrder() && !$isAdmin)) {
+                return redirect()->back()->with('error', 'Chỉ Kế toán mới có quyền xác nhận mở sửa đơn hàng.');
+            }
+            if (!$order->isPendingSaleEditApproval()) {
+                return redirect()->back()->with('error', 'Đơn hàng hiện không có yêu cầu mở sửa nào đang chờ xác nhận.');
+            }
+
+            $order->status = 'pending';
+            $order->rejected_step = 'sale_approved';
+            $order->accountant_approved_by = null;
+            $order->accountant_approved_at = null;
+            $order->technical_approved_by = null;
+            $order->technical_approved_at = null;
+            $order->save();
+
+            try {
+                \App\Services\NotificationService::notifyOrderStatusChanged($order, 'approve_sale_edit', $order->edit_reason);
+            } catch (\Throwable $e) {}
+
+            return redirect()->back()->with('success', "Đã xác nhận mở sửa đơn hàng {$order->order_code}. Sale có thể chỉnh sửa ngay bây giờ.");
+        }
+
+        if ($status === 'reject_sale_edit') {
+            $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+            if (!$currentUser || (!$currentUser->canApproveAccountantOrder() && !$isAdmin)) {
+                return redirect()->back()->with('error', 'Chỉ Kế toán mới có quyền từ chối yêu cầu mở sửa đơn hàng.');
+            }
+            if (!$order->isPendingSaleEditApproval()) {
+                return redirect()->back()->with('error', 'Đơn hàng hiện không có yêu cầu mở sửa nào đang chờ xác nhận.');
+            }
+
+            $saleReason = $order->edit_reason;
+            $order->edit_reason = null;
+            $order->rejected_by = null;
+            $order->rejected_at = null;
+            $order->rejected_step = null;
+            $order->save();
+
+            try {
+                \App\Services\NotificationService::notifyOrderStatusChanged($order, 'reject_sale_edit', $saleReason);
+            } catch (\Throwable $e) {}
+
+            return redirect()->back()->with('success', "Đã từ chối yêu cầu mở sửa đơn hàng {$order->order_code}.");
         }
 
         if ($status === 'transferred') {
@@ -1999,18 +2075,19 @@ class OrderController extends Controller
         }
 
         $validated = $request->validate([
-            'type' => 'required|string|in:acrylic,glass,min_late,Flywood,lic',
+            'type' => 'required|string|in:acrylic,glass,min_late,min_late_bm,Flywood,lic',
         ]);
 
         $newType = $validated['type'];
         $oldType = (string) ($order->type ?? 'acrylic');
 
         $typeMeta = [
-            'acrylic'  => ['label' => 'Acrylic', 'class' => 'bg-primary-100 text-primary-600 border border-primary-200'],
-            'min_late' => ['label' => 'Min-Late', 'class' => 'bg-warning-100 text-warning-600 border border-warning-200'],
-            'glass'    => ['label' => 'Glass', 'class' => 'bg-info-100 text-info-600 border border-info-200'],
-            'Flywood'  => ['label' => 'Flywood', 'class' => 'bg-amber-100 text-amber-700 border border-amber-300'],
-            'lic'      => ['label' => 'Gia công lic', 'class' => 'bg-purple-100 text-purple-700 border border-purple-300'],
+            'acrylic'     => ['label' => 'Acrylic', 'class' => 'bg-primary-100 text-primary-600 border border-primary-200'],
+            'min_late'    => ['label' => 'Min-Late', 'class' => 'bg-warning-100 text-warning-600 border border-warning-200'],
+            'min_late_bm' => ['label' => 'Min-Late BM', 'class' => 'bg-teal-100 text-teal-700 border border-teal-300'],
+            'glass'       => ['label' => 'Glass', 'class' => 'bg-info-100 text-info-600 border border-info-200'],
+            'Flywood'     => ['label' => 'Flywood', 'class' => 'bg-amber-100 text-amber-700 border border-amber-300'],
+            'lic'         => ['label' => 'Gia công lic', 'class' => 'bg-purple-100 text-purple-700 border border-purple-300'],
         ];
 
         $meta = $typeMeta[$newType] ?? ['label' => $newType, 'class' => 'bg-neutral-100 text-neutral-600'];
@@ -2054,7 +2131,7 @@ class OrderController extends Controller
     private function resolveOrderStorageGroup(string $type): string
     {
         $lower = strtolower($type);
-        if (in_array($lower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+        if (in_array($lower, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'lic'], true)) {
             return 'min_late';
         }
         if ($lower === 'glass') {
@@ -2583,7 +2660,7 @@ class OrderController extends Controller
     {
         $norm = strtolower(trim($type ?? ''));
         return match ($norm) {
-            'min_late', 'flywood', 'lic' => $this->minLateOrderService,
+            'min_late', 'min_late_bm', 'flywood', 'lic' => $this->minLateOrderService,
             'glass' => $this->glassOrderService,
             'service' => $this->serviceOrderService,
             default => $this->acrylicOrderService,
@@ -2960,7 +3037,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -3001,7 +3078,7 @@ class OrderController extends Controller
                 $cnc = 0;
                 $direction = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     $size = $originalItem->size ?? [];
                     if (is_string($size)) {
                         $size = json_decode($size, true) ?? [];
@@ -3286,7 +3363,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -3318,7 +3395,7 @@ class OrderController extends Controller
                 $origHeight = null;
                 $origWidth = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     $size = $originalItem->size ?? [];
                     if (is_string($size)) {
                         $size = json_decode($size, true) ?? [];
@@ -3333,7 +3410,7 @@ class OrderController extends Controller
                 $itemData['notes'] = $originalItem->notes ?? '';
                 $itemData['old_size'] = ($origHeight ?? '?') . ' x ' . ($origWidth ?? '?');
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     \App\Models\MinLateOrderItem::create($itemData);
                 } elseif ($order->type === 'glass') {
                     \App\Models\GlassOrderItem::create($itemData);
@@ -3429,7 +3506,7 @@ class OrderController extends Controller
                 $originalItem = null;
                 $originalSupply = null;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     $originalItem = \App\Models\MinLateOrderItem::find($itemId);
                 } elseif ($order->type === 'glass') {
                     $originalItem = \App\Models\GlassOrderItem::find($itemId);
@@ -3458,7 +3535,7 @@ class OrderController extends Controller
                 unset($itemData['id']);
                 $itemData['order_supply_id'] = $newSupplyId;
 
-                if (in_array($order->type, ['min_late', 'Flywood', 'lic'])) {
+                if (in_array($order->type, ['min_late', 'min_late_bm', 'Flywood', 'lic'])) {
                     \App\Models\MinLateOrderItem::create($itemData);
                 } elseif ($order->type === 'glass') {
                     \App\Models\GlassOrderItem::create($itemData);
@@ -3602,7 +3679,7 @@ class OrderController extends Controller
         $order->load(['customer', 'supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes']);
 
         $orderTypeLower = strtolower((string)($order->type ?? ''));
-        $isMinLateGroup = in_array($orderTypeLower, ['min_late', 'flywood', 'plywood', 'lic']);
+        $isMinLateGroup = in_array($orderTypeLower, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'lic']);
         $isGlass = ($orderTypeLower === 'glass');
 
         $dhText = $order->customer_short_display;

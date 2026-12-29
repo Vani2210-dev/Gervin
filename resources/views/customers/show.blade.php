@@ -555,6 +555,7 @@
                                 <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
                                 <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
                                 <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                                <option value="min_late_bm" {{ request('filter_type') === 'min_late_bm' ? 'selected' : '' }}>Min-Late BM</option>
                                 <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                                 <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
                                 <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>

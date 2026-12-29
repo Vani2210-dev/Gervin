@@ -169,7 +169,7 @@ class OrderSequenceController extends Controller
                     $oTypeLower = strtolower((string) ($order->type ?? 'acrylic'));
                     if ($oTypeLower === 'glass') {
                         $sType = 'glass';
-                    } elseif (in_array($oTypeLower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+                    } elseif (in_array($oTypeLower, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'lic'], true)) {
                         $sType = 'min_late';
                     } else {
                         $sType = 'acrylic';
@@ -405,7 +405,7 @@ class OrderSequenceController extends Controller
                     $oTypeLower = strtolower((string) ($order->type ?? 'acrylic'));
                     if ($oTypeLower === 'glass') {
                         $sType = 'glass';
-                    } elseif (in_array($oTypeLower, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+                    } elseif (in_array($oTypeLower, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'lic'], true)) {
                         $sType = 'min_late';
                     } else {
                         $sType = 'acrylic';

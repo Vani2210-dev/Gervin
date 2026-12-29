@@ -821,7 +821,12 @@ class Order extends Model
             return false;
         }
 
-        // Nếu Kế toán đã yêu cầu sửa -> MỞ KHÓA cho Sale sửa
+        // Nếu đang chờ Kế toán duyệt yêu cầu mở sửa của Sale -> VẪN KHÓA cho đến khi Kế toán xác nhận
+        if ($this->isPendingSaleEditApproval()) {
+            return true;
+        }
+
+        // Nếu Kế toán đã yêu cầu sửa hoặc đã xác nhận mở sửa cho Sale -> MỞ KHÓA cho Sale sửa
         if (!empty($this->edit_reason) || !empty($this->rejected_step)) {
             return false;
         }
@@ -835,11 +840,20 @@ class Order extends Model
     }
 
     /**
-     * Kiểm tra đơn hàng có đang trong trạng thái yêu cầu sửa lại không.
+     * Kiểm tra đơn hàng có yêu cầu mở sửa từ Sale đang chờ Kế toán xác nhận hay không.
      */
-        public function isRequestedEdit(): bool
+    public function isPendingSaleEditApproval(): bool
     {
-        return !empty($this->edit_reason) || !empty($this->rejected_step);
+        return $this->rejected_step === 'sale_pending' && !empty($this->edit_reason);
+    }
+
+    /**
+     * Kiểm tra đơn hàng có đang trong trạng thái được mở khóa để Sale sửa lại hay không.
+     */
+    public function isRequestedEdit(): bool
+    {
+        return !$this->isPendingSaleEditApproval()
+            && (!empty($this->edit_reason) || !empty($this->rejected_step));
     }
 
     /**

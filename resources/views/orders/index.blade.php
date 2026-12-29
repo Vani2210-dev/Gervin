@@ -468,20 +468,22 @@
                                     @php
                                         $isReworkType = $order->relation_type === 'rework';
                                         $typeColors = [
-                                            'acrylic'  => 'bg-primary-100 text-primary-600 border border-primary-200',
-                                            'min_late' => 'bg-warning-100 text-warning-600 border border-warning-200',
-                                            'glass'    => 'bg-info-100 text-info-600 border border-info-200',
-                                            'Flywood'  => 'bg-amber-100 text-amber-700 border border-amber-300',
-                                            'lic'      => 'bg-purple-100 text-purple-700 border border-purple-300',
-                                            'service'  => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                            'acrylic'     => 'bg-primary-100 text-primary-600 border border-primary-200',
+                                            'min_late'    => 'bg-warning-100 text-warning-600 border border-warning-200',
+                                            'min_late_bm' => 'bg-teal-100 text-teal-700 border border-teal-300',
+                                            'glass'       => 'bg-info-100 text-info-600 border border-info-200',
+                                            'Flywood'     => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                            'lic'         => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                            'service'     => 'bg-purple-100 text-purple-700 border border-purple-300',
                                         ];
                                         $typeLabels = [
-                                            'acrylic'  => 'Acrylic',
-                                            'min_late' => 'Min-Late',
-                                            'glass'    => 'Glass',
-                                            'Flywood'  => 'Flywood',
-                                            'lic'      => 'Gia công lic',
-                                            'service'  => 'Dịch vụ & Vật tư',
+                                            'acrylic'     => 'Acrylic',
+                                            'min_late'    => 'Min-Late',
+                                            'min_late_bm' => 'Min-Late BM',
+                                            'glass'       => 'Glass',
+                                            'Flywood'     => 'Flywood',
+                                            'lic'         => 'Gia công lic',
+                                            'service'     => 'Dịch vụ & Vật tư',
                                         ];
                                         $displayTypeColor = $isReworkType
                                             ? 'bg-orange-100 text-orange-700 border border-orange-200'
@@ -531,7 +533,12 @@
                                             'cancelled' => 'Đã hủy',
                                         ];
                                     @endphp
-                                    @if(!empty($order->edit_reason))
+                                    @if($order->isPendingSaleEditApproval())
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold text-xs bg-purple-100 text-purple-800 border border-purple-300" title="Sale xin mở sửa: {{ $order->edit_reason }}">
+                                            <iconify-icon icon="lucide:clock" class="text-xs text-purple-600"></iconify-icon>
+                                            <span>Chờ KT mở sửa</span>
+                                        </span>
+                                    @elseif(!empty($order->edit_reason))
                                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold text-xs bg-amber-100 text-amber-800 border border-amber-300" title="Yêu cầu sửa: {{ $order->edit_reason }}">
                                             <iconify-icon icon="lucide:alert-circle" class="text-xs text-amber-600"></iconify-icon>
                                             <span>Yêu cầu sửa</span>
@@ -638,13 +645,20 @@
                                 </td>
                                 <td class="px-3 align-middle whitespace-nowrap text-center">
                                     @php
+                                        $isPendingSaleUnlock = $order->isPendingSaleEditApproval();
                                         $hasEditReq = !empty($order->edit_reason);
                                         $isAccountantApproved = (bool)$order->accountant_approved_by;
                                         $isTechnicalApproved = (bool)$order->technical_approved_by;
                                         $isFullyApproved = $isAccountantApproved && $isTechnicalApproved;
                                     @endphp
 
-                                    @if($hasEditReq)
+                                    @if($isPendingSaleUnlock)
+                                        <button id="btn-approval-{{ $order->id }}" data-dropdown-toggle="dropdown-approval-{{ $order->id }}" data-dropdown-placement="bottom" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 hover:bg-purple-200 text-purple-900 border border-purple-300 transition-colors shadow-2xs animate-pulse" title="Sale xin mở sửa — Bấm để Kế toán xem lý do & xác nhận hoặc từ chối">
+                                            <iconify-icon icon="lucide:unlock" class="text-xs text-purple-700"></iconify-icon>
+                                            <span>Chờ KT mở sửa</span>
+                                            <iconify-icon icon="lucide:chevron-down" class="text-xs text-purple-600"></iconify-icon>
+                                        </button>
+                                    @elseif($hasEditReq)
                                         <button id="btn-approval-{{ $order->id }}" data-dropdown-toggle="dropdown-approval-{{ $order->id }}" data-dropdown-placement="bottom" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition-colors shadow-2xs" title="Bấm xem chi tiết yêu cầu sửa">
                                             <iconify-icon icon="lucide:alert-triangle" class="text-xs text-amber-700"></iconify-icon>
                                             <span>Cần sửa đơn</span>
@@ -801,6 +815,7 @@
                             <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
                             <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
                             <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                            <option value="min_late_bm" {{ request('filter_type') === 'min_late_bm' ? 'selected' : '' }}>Min-Late BM</option>
                             <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
                             <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
                             <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
@@ -1584,7 +1599,7 @@
                 </a>
             </li>
 
-            @if(in_array(strtolower($order->type ?? ''), ['acrylic', 'min_late', 'flywood', 'plywood', 'lic']))
+            @if(in_array(strtolower($order->type ?? ''), ['acrylic', 'min_late', 'min_late_bm', 'flywood', 'plywood', 'lic']))
             {{-- Tải file xả tem cho Kỹ thuật --}}
             <li>
                 <a href="{{ route('orders.show', $order) }}?export_nesting=1" class="flex items-center gap-2 px-4 py-2 hover:bg-neutral-50 text-emerald-700 font-medium transition-colors">
@@ -1726,13 +1741,21 @@
                         <iconify-icon icon="lucide:edit" class="text-neutral-300 text-lg"></iconify-icon>
                         <span>Chỉnh sửa đơn</span>
                     </button>
+                @elseif($order->isPendingSaleEditApproval())
+                    <button type="button" disabled class="w-full flex items-center justify-between px-4 py-2 bg-purple-50 text-purple-800 text-left cursor-not-allowed" title="Đã gửi yêu cầu: {{ $order->edit_reason }}">
+                        <div class="flex items-center gap-2">
+                            <iconify-icon icon="lucide:clock" class="text-purple-600 text-lg"></iconify-icon>
+                            <span>Chờ KT mở sửa</span>
+                        </div>
+                        <span class="text-[10px] bg-purple-100 text-purple-800 font-bold px-1.5 py-0.5 rounded border border-purple-200">Đang chờ</span>
+                    </button>
                 @elseif($order->isLockedForEdit())
-                    <button type="button" onclick="if(confirm('Đơn hàng {{ $order->order_code }} đã được duyệt chuyển sản xuất.\nBạn có muốn gửi Yêu cầu xin mở khóa sửa lại đơn không?')) { openRequestEditModal('{{ route('orders.update-status', $order) }}', '{{ $order->order_code }}', 'sale'); }" class="w-full flex items-center justify-between px-4 py-2 hover:bg-amber-50 text-neutral-700 text-left transition-colors cursor-pointer" title="Đã duyệt chuyển sản xuất - Bấm để xin mở khóa sửa đơn">
+                    <button type="button" onclick="openRequestEditModal('{{ route('orders.update-status', $order) }}', '{{ $order->order_code }}', 'sale')" class="w-full flex items-center justify-between px-4 py-2 hover:bg-amber-50 text-neutral-700 text-left transition-colors cursor-pointer" title="Đơn đã khóa - Bấm để gửi yêu cầu mở sửa tới Kế toán">
                         <div class="flex items-center gap-2">
                             <iconify-icon icon="lucide:lock" class="text-amber-500 text-lg"></iconify-icon>
                             <span>Chỉnh sửa đơn</span>
                         </div>
-                        <span class="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded border border-amber-200">Xin mở khóa</span>
+                        <span class="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded border border-amber-200">Xin mở sửa</span>
                     </button>
                 @elseif($order->isRequestedEdit())
                     <a href="{{ route('orders.edit', $order) }}" class="flex items-center justify-between px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors font-bold" title="Yêu cầu sửa: {{ $order->edit_reason }}">
@@ -1821,22 +1844,53 @@
 
         {{-- THÔNG TIN TỪ CHỐI / YÊU CẦU SỬA (NẾU CÓ) --}}
         @if(!empty($order->edit_reason))
-            <div class="p-3 mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs shadow-2xs">
-                <div class="flex items-center justify-between gap-1 font-bold text-amber-900 mb-1.5">
+            @php $isSalePendingBox = $order->isPendingSaleEditApproval(); @endphp
+            <div class="p-3 mb-3 rounded-xl {{ $isSalePendingBox ? 'bg-purple-50 border-purple-300 text-purple-950' : 'bg-amber-50 border-amber-300 text-amber-950' }} border text-xs shadow-2xs">
+                <div class="flex items-center justify-between gap-1 font-bold {{ $isSalePendingBox ? 'text-purple-900' : 'text-amber-900' }} mb-1.5">
                     <span class="flex items-center gap-1.5">
-                        <iconify-icon icon="lucide:alert-triangle" class="text-amber-600 text-base shrink-0"></iconify-icon>
-                        <span>{{ $order->rejected_step === 'technical' ? 'Kỹ thuật yêu cầu sửa' : ($order->rejected_step === 'sale' ? 'Sale xin sửa lại' : 'Kế toán yêu cầu sửa') }}</span>
+                        <iconify-icon icon="{{ $isSalePendingBox ? 'lucide:unlock' : 'lucide:alert-triangle' }}" class="{{ $isSalePendingBox ? 'text-purple-600' : 'text-amber-600' }} text-base shrink-0"></iconify-icon>
+                        <span>
+                            @if($isSalePendingBox)
+                                Sale xin mở sửa đơn (Chờ KT xác nhận)
+                            @elseif($order->rejected_step === 'sale_approved')
+                                KT đã mở sửa theo YC của Sale
+                            @elseif($order->rejected_step === 'technical')
+                                Kỹ thuật yêu cầu sửa
+                            @elseif($order->rejected_step === 'sale')
+                                Sale xin sửa lại
+                            @else
+                                Kế toán yêu cầu sửa
+                            @endif
+                        </span>
                     </span>
                     @if($order->rejected_at)
-                        <span class="text-[11px] font-medium text-amber-700">{{ $order->rejected_at->format('H:i d/m') }}</span>
+                        <span class="text-[11px] font-medium {{ $isSalePendingBox ? 'text-purple-700' : 'text-amber-700' }}">{{ $order->rejected_at->format('H:i d/m') }}</span>
                     @endif
                 </div>
                 <div class="text-neutral-700 text-[11px] mb-1.5">
                     Người yêu cầu: <strong class="text-neutral-900">{{ $order->rejecter?->name ?? 'Người kiểm tra' }}</strong>
                 </div>
-                <div class="p-2.5 bg-white/90 rounded-lg border border-amber-200 text-amber-900 italic text-[11px] leading-relaxed shadow-2xs">
+                <div class="p-2.5 bg-white/90 rounded-lg border {{ $isSalePendingBox ? 'border-purple-200 text-purple-950' : 'border-amber-200 text-amber-900' }} italic text-[11px] leading-relaxed shadow-2xs">
                     "{{ $order->edit_reason }}"
                 </div>
+                @if($isSalePendingBox && auth()->user()?->canApproveAccountantOrder())
+                    <div class="flex items-center justify-end gap-2 mt-2.5 pt-2 border-t border-purple-200">
+                        <form method="POST" action="{{ route('orders.update-status', $order) }}" class="m-0" onsubmit="return confirm('Từ chối yêu cầu mở sửa đơn {{ $order->order_code }}?')">
+                            @csrf
+                            <input type="hidden" name="status" value="reject_sale_edit">
+                            <button type="submit" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 transition-colors cursor-pointer">
+                                Từ chối
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('orders.update-status', $order) }}" class="m-0" onsubmit="return confirm('Xác nhận mở khóa sửa đơn {{ $order->order_code }} cho Sale?')">
+                            @csrf
+                            <input type="hidden" name="status" value="approve_sale_edit">
+                            <button type="submit" class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-2xs cursor-pointer">
+                                Xác nhận mở sửa
+                            </button>
+                        </form>
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -2050,10 +2104,11 @@
         Chuyển loại đơn <span id="orderTypeMenuCode" class="text-primary-600 font-mono"></span>
     </div>
     @foreach([
-        ['key' => 'acrylic',  'label' => 'Acrylic',  'dot' => 'bg-blue-500'],
-        ['key' => 'min_late', 'label' => 'Min-Late', 'dot' => 'bg-emerald-500'],
-        ['key' => 'Flywood',  'label' => 'Flywood',  'dot' => 'bg-amber-500'],
-        ['key' => 'glass',    'label' => 'Glass',    'dot' => 'bg-cyan-500'],
+        ['key' => 'acrylic',     'label' => 'Acrylic',     'dot' => 'bg-blue-500'],
+        ['key' => 'min_late',    'label' => 'Min-Late',    'dot' => 'bg-emerald-500'],
+        ['key' => 'min_late_bm', 'label' => 'Min-Late BM', 'dot' => 'bg-teal-500'],
+        ['key' => 'Flywood',     'label' => 'Flywood',     'dot' => 'bg-amber-500'],
+        ['key' => 'glass',       'label' => 'Glass',       'dot' => 'bg-cyan-500'],
     ] as $opt)
         <button type="button"
             onclick="selectOrderTypeOption('{{ $opt['key'] }}')"

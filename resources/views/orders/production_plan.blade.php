@@ -8,11 +8,12 @@
         || auth()->user()?->hasRole('Admin');
 
     $typeLabels = [
-        'acrylic'  => ['label' => 'Acrylic', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
-        'glass'    => ['label' => 'Cánh kính', 'class' => 'bg-cyan-50 text-cyan-700 border-cyan-200'],
-        'min_late' => ['label' => 'Min-late', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-        'Flywood'  => ['label' => 'Flywood', 'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
-        'lic'      => ['label' => 'Gia công Lic', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+        'acrylic'     => ['label' => 'Acrylic', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
+        'glass'       => ['label' => 'Cánh kính', 'class' => 'bg-cyan-50 text-cyan-700 border-cyan-200'],
+        'min_late'    => ['label' => 'Min-late', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+        'min_late_bm' => ['label' => 'Min-late BM', 'class' => 'bg-teal-50 text-teal-700 border-teal-200'],
+        'Flywood'     => ['label' => 'Flywood', 'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
+        'lic'         => ['label' => 'Gia công Lic', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
     ];
 
     $statusLabels = [

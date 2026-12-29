@@ -20,8 +20,8 @@ trait HandlesMixedSupplies
     protected function mixedSupplyValidationRules(): array
     {
         return [
-            'type'                                         => 'nullable|string|in:acrylic,glass,min_late,Flywood,flywood,lic,service',
-            'supplies.*.supply_type'                       => 'nullable|string|in:acrylic,glass,min_late,Flywood,flywood,lic,gia_cong',
+            'type'                                         => 'nullable|string|in:acrylic,glass,min_late,min_late_bm,Flywood,flywood,lic,service',
+            'supplies.*.supply_type'                       => 'nullable|string|in:acrylic,glass,min_late,min_late_bm,Flywood,flywood,lic,gia_cong',
             'supplies.*.items.*.product_name'              => 'nullable|string|max:255',
             'supplies.*.items.*.quantity'                  => 'nullable|integer|min:1',
             'supplies.*.items.*.wing_quantity'             => 'nullable|integer|min:1',

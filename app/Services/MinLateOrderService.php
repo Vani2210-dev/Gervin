@@ -26,7 +26,7 @@ class MinLateOrderService
             'customer_name'   => 'required|string|max:255',
             'phone'          => 'nullable|string|max:20',
             'address'        => 'nullable|string',
-            'type'           => 'required|in:min_late,Flywood,flywood,lic',
+            'type'           => 'required|in:min_late,min_late_bm,Flywood,flywood,lic',
             'order_date'     => 'nullable|date',
             'delivery_days'  => 'nullable|numeric|min:0',
             'deadline'       => 'nullable|date',

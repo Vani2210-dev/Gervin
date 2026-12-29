@@ -1925,12 +1925,13 @@ class CustomerController extends Controller
             'cancelled'     => 'Đã hủy',
         ];
         $typeLabels = [
-            'acrylic'  => 'Acrylic',
-            'min_late' => 'Min Late',
-            'glass'    => 'Cánh kính',
-            'Flywood'  => 'Flywood',
-            'lic'      => 'Gia công lic',
-            'service'  => 'Dịch vụ & Vật tư',
+            'acrylic'     => 'Acrylic',
+            'min_late'    => 'Min Late',
+            'min_late_bm' => 'Min-Late BM',
+            'glass'       => 'Cánh kính',
+            'Flywood'     => 'Flywood',
+            'lic'         => 'Gia công lic',
+            'service'     => 'Dịch vụ & Vật tư',
         ];
 
         $row = 5;

@@ -71,7 +71,7 @@ class OrderSupply extends Model
         if ($lower === 'glass') {
             return 'glass';
         }
-        if (in_array($lower, ['min_late', 'flywood', 'plywood', 'gia_cong', 'lic'], true)) {
+        if (in_array($lower, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'gia_cong', 'lic'], true)) {
             return 'min_late';
         }
         if ($lower === 'acrylic') {
@@ -91,7 +91,7 @@ class OrderSupply extends Model
             if ($explicit === 'glass') {
                 return 'glass';
             }
-            if (in_array($explicit, ['min_late', 'flywood', 'plywood'], true)) {
+            if (in_array($explicit, ['min_late', 'min_late_bm', 'flywood', 'plywood'], true)) {
                 return 'min_late';
             }
             if ($explicit === 'acrylic') {
@@ -113,7 +113,7 @@ class OrderSupply extends Model
         if ($fallbackType === 'glass') {
             return 'glass';
         }
-        if (in_array($fallbackType, ['min_late', 'flywood', 'plywood', 'lic'], true)) {
+        if (in_array($fallbackType, ['min_late', 'min_late_bm', 'flywood', 'plywood', 'lic'], true)) {
             return 'min_late';
         }
 
