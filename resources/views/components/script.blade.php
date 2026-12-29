@@ -31,5 +31,7 @@
     <script src="{{ asset('assets/js/table-column-toggle.js') }}"></script>
     <!-- Mobile Table Grid Cards -->
     <script src="{{ asset('assets/js/mobile-table-cards.js') }}?v={{ file_exists(public_path('assets/js/mobile-table-cards.js')) ? filemtime(public_path('assets/js/mobile-table-cards.js')) : time() }}"></script>
+    <!-- PC Excel AutoFilter for all data tables -->
+    <script src="{{ asset('assets/js/excel-table-filter.js') }}?v={{ file_exists(public_path('assets/js/excel-table-filter.js')) ? filemtime(public_path('assets/js/excel-table-filter.js')) : time() }}"></script>
 
     <?php echo (isset($script) ? $script   : '')?>

@@ -32,13 +32,9 @@
                         </h4>
                         <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100/90 text-emerald-800 border border-emerald-300">
                             <iconify-icon icon="solar:layers-minimalistic-bold-duotone" class="text-xs"></iconify-icon>
-                            <span>{{ $viewMode === 'month' ? 'Theo Tháng (Mặc định)' : ($viewMode === 'range' ? 'Khoảng Ngày' : 'Theo Ngày') }}</span>
+                            <span>{{ $viewMode === 'month' ? 'Theo Tháng' : ($viewMode === 'range' ? 'Khoảng Ngày' : 'Theo Ngày') }}</span>
                         </span>
                     </div>
-                    <p class="text-[11px] text-neutral-500 m-0 mt-0.5">
-                        Ưu tiên phân bổ tiền về: <strong>(1) Min-Late → (2) Flywood → (3) Late BM → (4) Cánh Kính → (5) Acrylic</strong> → Trả nợ cũ / Dư
-                        <span class="text-neutral-400">• Chỉ tính khoản thu Tiền mặt / Chuyển khoản / Khác (không gộp CK Tháng &amp; Đối trừ)</span>
-                    </p>
                 </div>
             </div>
 
@@ -116,9 +112,9 @@
         </div>
 
         <div class="card border border-neutral-200 rounded-xl bg-neutral-50 p-3 shadow-xs">
-            <div class="text-[10px] font-bold uppercase text-neutral-600">6. Trả nợ cũ / Dư</div>
+            <div class="text-[10px] font-bold uppercase text-neutral-600">6. Dư chuyển tháng sau</div>
             <div class="text-sm font-extrabold text-neutral-800 mt-0.5">{{ number_format($totals['alloc_excess'], 0, ',', '.') }} đ</div>
-            <div class="text-[10px] text-neutral-500 mt-0.5">Phần tiền vượt DS kỳ</div>
+            <div class="text-[10px] text-neutral-500 mt-0.5">Dư T.trước: <strong>{{ number_format($totals['carryover_in'], 0, ',', '.') }}</strong></div>
         </div>
     </div>
 
@@ -136,6 +132,12 @@
                 <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $segment === 'has_payment' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700' }}">{{ $counts['has_payment'] }}</span>
             </a>
 
+            <a href="{{ route('reports.collections', array_merge(request()->query(), ['segment' => 'special'])) }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'special' ? 'border border-fuchsia-600 bg-fuchsia-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-fuchsia-50/60' }}">
+                <span>KH đặc biệt</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $segment === 'special' ? 'bg-white/20 text-white' : 'bg-fuchsia-100 text-fuchsia-700' }}">{{ $counts['special'] }}</span>
+            </a>
+
             <a href="{{ route('reports.collections', array_merge(request()->query(), ['segment' => 'active'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'active' ? 'border border-purple-600 bg-purple-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
                 <span>Có phát sinh đơn / tiền</span>
@@ -144,7 +146,7 @@
 
             <a href="{{ route('reports.collections', array_merge(request()->query(), ['segment' => 'excess'])) }}"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $segment === 'excess' ? 'border border-amber-600 bg-amber-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
-                <span>Trả nợ cũ / Dư</span>
+                <span>Dư chuyển tháng sau</span>
                 <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $segment === 'excess' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800' }}">{{ $counts['excess'] }}</span>
             </a>
 
@@ -177,11 +179,13 @@
                             @endif
                         </th>
                         <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Công nợ<br>đầu kỳ</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Dư tháng trước<br>chuyển sang (+)</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Tiền thu<br>trong kỳ</th>
                         <th rowspan="2" class="w-32 border-r border-neutral-400 font-bold bg-amber-100">
                             {{ $viewMode === 'month' ? 'Tổng tiền về trong tháng' : ($viewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}
                         </th>
                         <th colspan="5" class="border-r border-neutral-400 bg-stone-300">Phân Bổ Tiền Về Theo Thứ Tự Ưu Tiên</th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400">Trả nợ cũ /<br>Dư chưa PB</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400">Dư chuyển<br>tháng sau</th>
                         <th rowspan="2" class="w-28 font-bold">Công nợ<br>cuối kỳ</th>
                     </tr>
                     <tr class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800 border-b border-neutral-300 bg-stone-200">
@@ -202,6 +206,12 @@
                         </td>
                         <td class="py-2 pr-2 text-right font-black">
                             {{ $totals['start_month_debt'] != 0 ? number_format($totals['start_month_debt'], 0, ',', '.') : '-' }}
+                        </td>
+                        <td class="py-2 pr-2 text-right font-bold">
+                            {{ $totals['carryover_in'] > 0 ? number_format($totals['carryover_in'], 0, ',', '.') : '-' }}
+                        </td>
+                        <td class="py-2 pr-2 text-right font-bold">
+                            {{ $totals['cash_paid_in_period'] > 0 ? number_format($totals['cash_paid_in_period'], 0, ',', '.') : '-' }}
                         </td>
                         <td class="py-2 pr-2 text-right font-black">
                             {{ $totals['paid_in_period'] > 0 ? number_format($totals['paid_in_period'], 0, ',', '.') : '-' }}
@@ -238,13 +248,18 @@
                         @php
                             $rowStaffName = !empty($row['users']) && $row['users']->isNotEmpty() ? $row['users']->pluck('name')->implode(', ') : null;
                         @endphp
-                        <tr class="bg-white hover:bg-neutral-50 transition-colors">
+                        <tr class="{{ !empty($row['is_special']) ? 'bg-purple-50/40 hover:bg-purple-50/70' : 'bg-white hover:bg-neutral-50' }} transition-colors">
                             <td class="text-center py-1.5 border-r border-neutral-300 text-neutral-500 font-medium">{{ $idx + 1 }}</td>
                             <td class="text-center py-1.5 border-r border-neutral-300 font-bold text-neutral-900">{{ $row['customer_code'] }}</td>
                             <td class="py-1.5 pl-2 pr-2 border-r border-neutral-300 text-neutral-900">
-                                <a href="{{ route('customers.show', ['customer' => $row['customer_id'], 'tab' => 'orders']) }}" target="_blank" class="font-bold text-neutral-900 hover:text-primary-600 hover:underline">
-                                    {{ $row['customer_name'] }}
-                                </a>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <a href="{{ route('customers.show', ['customer' => $row['customer_id'], 'tab' => 'orders']) }}" target="_blank" class="font-bold text-neutral-900 hover:text-primary-600 hover:underline">
+                                        {{ $row['customer_name'] }}
+                                    </a>
+                                    @if(!empty($row['is_special']))
+                                        <span class="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded bg-purple-100 text-purple-800 border border-purple-300">Đặc biệt</span>
+                                    @endif
+                                </div>
                                 @if(!empty($row['customer_phone']) || !empty($rowStaffName))
                                     <div class="text-[10px] text-neutral-500 font-normal flex items-center gap-1.5 mt-0.5">
                                         @if(!empty($row['customer_phone']))
@@ -261,6 +276,12 @@
                             </td>
                             <td class="py-1.5 pr-2 text-right border-r border-neutral-300">
                                 {{ $row['start_month_debt'] != 0 ? number_format($row['start_month_debt'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['carryover_in'] > 0 ? 'text-blue-700 font-bold bg-blue-50/40' : 'text-neutral-400' }}">
+                                {{ $row['carryover_in'] > 0 ? number_format($row['carryover_in'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['cash_paid_in_period'] > 0 ? 'text-neutral-800 font-semibold' : 'text-neutral-400' }}">
+                                {{ $row['cash_paid_in_period'] > 0 ? number_format($row['cash_paid_in_period'], 0, ',', '.') : '-' }}
                             </td>
                             <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['paid_in_period'] > 0 ? 'text-emerald-700 font-extrabold bg-emerald-50' : 'text-neutral-400' }}">
                                 {{ $row['paid_in_period'] > 0 ? number_format($row['paid_in_period'], 0, ',', '.') : '-' }}
@@ -294,7 +315,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="12" class="py-6 px-4 text-neutral-500 text-xs text-center">
+                            <td colspan="14" class="py-6 px-4 text-neutral-500 text-xs text-center">
                                 Chưa có dữ liệu tiền về trong khoảng thời gian đã chọn.
                             </td>
                         </tr>
