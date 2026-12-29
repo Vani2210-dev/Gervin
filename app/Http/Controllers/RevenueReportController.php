@@ -564,10 +564,18 @@ class RevenueReportController extends Controller
         $dateVal = $dateMode === 'month' ? sprintf('%04d-%02d', $year, $month) : $selectedDate;
 
         $activeTab = $request->input('tab', 'tracking');
-        if (!in_array($activeTab, ['tracking', 'debt'], true)) {
+        if (!in_array($activeTab, ['tracking', 'debt', 'yearly_summary'], true)) {
             $activeTab = 'tracking';
         }
         $trackingReport = $this->buildOrderTrackingReport($trackingOrders, (float) $dayTotalRevenue);
+
+        $summaryYear = (int) $request->input('summary_year', $year);
+        if ($summaryYear < 2020 || $summaryYear > 2099) {
+            $summaryYear = (int) now()->year;
+        }
+        $yearlySummaryReport = ($activeTab === 'yearly_summary')
+            ? $this->buildYearlyRevenueSummary($summaryYear, $customerIds, $reportFilters)
+            : null;
 
         return view('reports.revenue', compact(
             'viewMode', 'segment', 'allRowsCount', 'activeCustCount', 'activeFilterCount', 'isFiltered',
@@ -583,7 +591,8 @@ class RevenueReportController extends Controller
             'displayDebtVsPolicy', 'debtVsPolicyPercent', 'displayLaminateCommercial', 'displayFlywoodCommercial',
             'staffUsers', 'filterUserId', 'selectedStaffUser', 'search', 'orderTypeFilter',
             'filterCustomers', 'marketGroups', 'reportFilters',
-            'dateMode', 'dateVal', 'activeTab', 'trackingReport'
+            'dateMode', 'dateVal', 'activeTab', 'trackingReport',
+            'summaryYear', 'yearlySummaryReport'
         ));
     }
 
@@ -1493,7 +1502,7 @@ class RevenueReportController extends Controller
     /**
      * Phân loại 1 đơn hàng vào đúng cột của Sổ Theo Dõi Đơn Hàng (chuẩn Excel SO THEO DOI DON HANG)
      */
-    private function classifyOrderForTracking(Order $order): array
+    private function classifyOrderForTracking(Order $order, bool $includeMetrics = true): array
     {
         $orderCode = trim((string) ($order->order_code ?? ''));
         $isSupplementary = in_array($order->relation_type, ['additional', 'rework', 'warranty'], true)
@@ -1579,8 +1588,8 @@ class RevenueReportController extends Controller
             'bucket'              => $bucket,
             'is_special_customer' => (bool) ($order->customer?->is_special ?? false),
             'amount'              => (float) ($order->total_amount ?? 0),
-            'sheets'              => (float) $order->total_sheets,
-            'area'                => (float) $order->total_area,
+            'sheets'              => $includeMetrics ? (float) $order->total_sheets : 0.0,
+            'area'                => $includeMetrics ? (float) $order->total_area : 0.0,
         ];
     }
 
@@ -2169,5 +2178,296 @@ class RevenueReportController extends Controller
         $sheet->getColumnDimension('AE')->setWidth(24);
         $sheet->getColumnDimension('AM')->setWidth(24);
         $sheet->freezePane('A7');
+    }
+
+    /**
+     * Xuất file Excel Bảng Tổng Hợp Doanh Số Theo Tháng & Lũy Kế Năm (Tab 3)
+     */
+    public function exportYearlySummary(Request $request)
+    {
+        $currentUser = auth()->user();
+        $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
+        $filterUserId = $canViewAll ? $request->input('user_id') : null;
+
+        $summaryYear = (int) $request->input('summary_year', $request->input('year', now()->year));
+        if ($summaryYear < 2020 || $summaryYear > 2099) {
+            $summaryYear = (int) now()->year;
+        }
+
+        $reportFilters = $this->extractReportFilters($request);
+        $customerQuery = Customer::whereNotIn('customer_code', ['NK', 'NHAPKHO'])
+            ->whereRaw('LOWER(TRIM(name)) NOT IN (?, ?)', ['nhập kho', 'nhap kho']);
+        if ($canViewAll) {
+            if (!empty($filterUserId)) {
+                $customerQuery->whereHas('users', fn($q) => $q->where('users.id', $filterUserId));
+            }
+        } elseif ($currentUser) {
+            $customerQuery->whereInMarketGroups($currentUser->effectiveOrderMarketGroupIds());
+        }
+        if ($this->hasActiveCustomerFilters($reportFilters)) {
+            $this->applyCustomerReportFilters($customerQuery, $reportFilters);
+        }
+        $customerIds = $customerQuery->pluck('id')->all();
+
+        $summary = $this->buildYearlyRevenueSummary($summaryYear, $customerIds, $reportFilters);
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Tong_Hop_Doanh_Thu_' . $summaryYear);
+
+        $numFmt = '#,##0;#,##0;"-"';
+        $monthFmt = '#,##0';
+
+        // Header Rows 1-2: STT | MÔ TẢ | 1.YEAR (T1 | ĐẾN T1) .. 12.YEAR (T12 | ĐẾN T12)
+        $sheet->mergeCells('A1:A2')->setCellValue('A1', 'STT');
+        $sheet->mergeCells('B1:B2')->setCellValue('B1', 'MÔ TẢ');
+
+        for ($m = 1; $m <= 12; $m++) {
+            $colMIdx = 3 + ($m - 1) * 2;
+            $colCIdx = $colMIdx + 1;
+            $colM = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colMIdx);
+            $colC = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colCIdx);
+
+            $sheet->mergeCells("{$colM}1:{$colC}1")->setCellValueExplicit("{$colM}1", "{$m}.{$summaryYear}", \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue("{$colM}2", "T{$m}");
+            $sheet->setCellValue("{$colC}2", "ĐẾN T{$m}");
+        }
+
+        // Data Rows 3..10 (8 dòng chỉ tiêu)
+        foreach ($summary['rows'] as $idx => $rowDef) {
+            $r = 3 + $idx;
+            $key = $rowDef['key'];
+            $sheet->setCellValue("A{$r}", $idx + 1);
+            $sheet->setCellValue("B{$r}", $rowDef['label']);
+
+            for ($m = 1; $m <= 12; $m++) {
+                $colMIdx = 3 + ($m - 1) * 2;
+                $colCIdx = $colMIdx + 1;
+                $colM = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colMIdx);
+                $colC = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colCIdx);
+
+                $mVal = (float) ($summary['monthly'][$key][$m] ?? 0);
+                if ($mVal != 0.0) {
+                    $sheet->setCellValue("{$colM}{$r}", $mVal);
+                }
+
+                if ($m === 1) {
+                    $sheet->setCellValue("{$colC}{$r}", "={$colM}{$r}");
+                } else {
+                    $prevCumCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colMIdx - 1);
+                    $sheet->setCellValue("{$colC}{$r}", "={$prevCumCol}{$r}+{$colM}{$r}");
+                }
+            }
+        }
+
+        // Row 11: TỔNG DOANH SỐ
+        $totalRow = 11;
+        $sheet->mergeCells("A{$totalRow}:B{$totalRow}")->setCellValue("A{$totalRow}", 'TỔNG DOANH SỐ');
+        for ($ci = 3; $ci <= 26; $ci++) {
+            $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci);
+            $sheet->setCellValue("{$colL}{$totalRow}", "=SUM({$colL}3:{$colL}10)");
+        }
+
+        // Styling khớp mẫu Excel
+        $sheet->getStyle('A1:Z2')->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 11, 'color' => ['rgb' => '003399']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F4B084']],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            ],
+        ]);
+        $sheet->getStyle('C2:Z2')->getFont()->getColor()->setRGB('C00000');
+        $sheet->getStyle('C1:Z1')->getFont()->getColor()->setRGB('C00000');
+
+        $sheet->getStyle('A3:A10')->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 11, 'color' => ['rgb' => '003399']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet->getStyle('B3:B10')->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 11, 'color' => ['rgb' => '003399']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_LEFT],
+        ]);
+        $sheet->getStyle('C3:Z10')->applyFromArray([
+            'font' => ['bold' => false, 'name' => 'Times New Roman', 'size' => 11, 'color' => ['rgb' => '003399']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT],
+        ]);
+        for ($m = 1; $m <= 12; $m++) {
+            $colM = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(3 + ($m - 1) * 2);
+            $colC = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(4 + ($m - 1) * 2);
+            $sheet->getStyle("{$colM}3:{$colM}10")->getNumberFormat()->setFormatCode($monthFmt);
+            $sheet->getStyle("{$colC}3:{$colC}10")->getNumberFormat()->setFormatCode($numFmt);
+            $sheet->getStyle("{$colM}11:{$colC}11")->getNumberFormat()->setFormatCode($numFmt);
+        }
+
+        $sheet->getStyle("A{$totalRow}:Z{$totalRow}")->applyFromArray([
+            'font' => ['bold' => true, 'name' => 'Times New Roman', 'size' => 12, 'color' => ['rgb' => 'FF0000']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F4B084']],
+            'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getStyle("A{$totalRow}:B{$totalRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("C{$totalRow}:Z{$totalRow}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+
+        $sheet->getStyle("A1:Z{$totalRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
+                    'color' => ['rgb' => '000000'],
+                ],
+            ],
+        ]);
+
+        $sheet->getRowDimension(1)->setRowHeight(24);
+        $sheet->getRowDimension(2)->setRowHeight(24);
+        for ($r = 3; $r <= 10; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(22);
+        }
+        $sheet->getRowDimension(11)->setRowHeight(26);
+
+        $sheet->getColumnDimension('A')->setWidth(6);
+        $sheet->getColumnDimension('B')->setWidth(38);
+        for ($ci = 3; $ci <= 26; $ci++) {
+            $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci);
+            $sheet->getColumnDimension($colL)->setWidth(17);
+        }
+        $sheet->freezePane('C3');
+
+        $filename = "Tong_Hop_Doanh_Thu_{$summaryYear}.xlsx";
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Tổng hợp 8 dòng chỉ tiêu doanh số theo từng tháng (T1..T12) và lũy kế (ĐẾN T1..ĐẾN T12) trong 1 năm
+     */
+    private function buildYearlyRevenueSummary(int $summaryYear, array $customerIds, array $reportFilters): array
+    {
+        $rowDefs = [
+            ['key' => 'lic_main',           'label' => 'DOANH SỐ LIC'],
+            ['key' => 'lic_min_late_no_kd', 'label' => 'DOANH SỐ MIN/LATE K TÍNH SALES'],
+            ['key' => 'glass_main',         'label' => 'DOANH SỐ CÁNH KÍNH'],
+            ['key' => 'lic_late_bm',        'label' => 'DOANH SỐ LATE BM TÍNH CHO SALES'],
+            ['key' => 'lic_discount_no_kd', 'label' => 'DOANH SỐ ĐƠN GG K TÍNH CHO KD'],
+            ['key' => 'may_house',          'label' => 'DOANH SỐ MAY HOUSE'],
+            ['key' => 'lic_flywood',        'label' => 'ĐƠN FLYWOOD'],
+            ['key' => 'warranty',           'label' => 'ĐƠN BẢO HÀNH'],
+        ];
+
+        $monthly = [];
+        $cumulative = [];
+        foreach ($rowDefs as $def) {
+            $monthly[$def['key']] = array_fill(1, 12, 0.0);
+            $cumulative[$def['key']] = array_fill(1, 12, 0.0);
+        }
+
+        $yearStart = "{$summaryYear}-01-01 00:00:00";
+        $yearEnd = "{$summaryYear}-12-31 23:59:59";
+        $hasOrderFilters = $this->hasActiveOrderFilters($reportFilters);
+        $needsSuppliesFilter = ($reportFilters['filter_supply_code'] ?? '') !== '';
+
+        $bucketToRowKey = [
+            'lic_main'               => 'lic_main',
+            'lic_min_late_no_kd'     => 'lic_min_late_no_kd',
+            'glass_main'             => 'glass_main',
+            'lic_late_bm'            => 'lic_late_bm',
+            'lic_discount_no_kd'     => 'lic_discount_no_kd',
+            'lic_may_house_lic'      => 'may_house',
+            'lic_may_house_min_late' => 'may_house',
+            'glass_may_house'        => 'may_house',
+            'lic_flywood'            => 'lic_flywood',
+            'lic_warranty'           => 'warranty',
+            'glass_warranty'         => 'warranty',
+        ];
+
+        $customersMap = collect();
+        if (!empty($customerIds)) {
+            $customersMap = Customer::whereIn('id', $customerIds)
+                ->get(['id', 'customer_code', 'name', 'is_special'])
+                ->keyBy('id');
+
+            foreach (array_chunk($customerIds, 1000) as $cidChunk) {
+                $ordersChunk = Order::whereIn('customer_id', $cidChunk)
+                    ->whereNotNhapKho()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->where(function ($q) {
+                        $q->whereNull('board_return_status')
+                          ->orWhere('board_return_status', '!=', 'returned');
+                    })
+                    ->whereBetween('order_date', [$yearStart, $yearEnd])
+                    ->get([
+                        'id', 'parent_id', 'order_code', 'customer_id', 'customer_name', 'total_amount',
+                        'type', 'relation_type', 'board_return_status', 'order_date', 'customer_policy',
+                        'notes', 'edit_reason', 'accountant_approved_by', 'technical_approved_by',
+                        'additional_discount_percent', 'additional_discount_amount', 'status',
+                    ]);
+
+                if ($ordersChunk->isEmpty()) {
+                    continue;
+                }
+
+                foreach ($ordersChunk as $ord) {
+                    if ($ord->customer_id && $customersMap->has($ord->customer_id)) {
+                        $ord->setRelation('customer', $customersMap->get($ord->customer_id));
+                    }
+                }
+
+                if ($needsSuppliesFilter) {
+                    $ordersChunk->loadMissing('supplies:id,order_id,supply_name,order_supply_code');
+                }
+
+                $minLateChunk = $ordersChunk->filter(fn($o) => strtolower((string) $o->type) === 'min_late')->values();
+                if ($minLateChunk->isNotEmpty()) {
+                    (new \Illuminate\Database\Eloquent\Collection($minLateChunk->all()))
+                        ->loadMissing([
+                            'supplies:id,order_id,supply_name,order_supply_code',
+                            'supplies.minLateItems:id,order_supply_id,name',
+                        ]);
+                }
+
+                foreach ($ordersChunk as $order) {
+                    if ($hasOrderFilters && !$this->matchesReportOrderFilters($order, $reportFilters)) {
+                        continue;
+                    }
+                    $rawOd = $order->getRawOriginal('order_date') ?? (string) $order->order_date;
+                    $m = (int) substr((string) $rawOd, 5, 2);
+                    if ($m < 1 || $m > 12) {
+                        continue;
+                    }
+
+                    $cls = $this->classifyOrderForTracking($order, false);
+                    $rowKey = $bucketToRowKey[$cls['bucket']] ?? 'lic_main';
+                    $monthly[$rowKey][$m] += $cls['amount'];
+                }
+            }
+        }
+
+        $totalMonth = array_fill(1, 12, 0.0);
+        $totalCumulative = array_fill(1, 12, 0.0);
+
+        foreach ($rowDefs as $def) {
+            $k = $def['key'];
+            $running = 0.0;
+            for ($m = 1; $m <= 12; $m++) {
+                $val = $monthly[$k][$m];
+                $running += $val;
+                $cumulative[$k][$m] = $running;
+                $totalMonth[$m] += $val;
+                $totalCumulative[$m] += $running;
+            }
+        }
+
+        return [
+            'year'             => $summaryYear,
+            'rows'             => $rowDefs,
+            'monthly'          => $monthly,
+            'cumulative'       => $cumulative,
+            'total_month'      => $totalMonth,
+            'total_cumulative' => $totalCumulative,
+        ];
     }
 }

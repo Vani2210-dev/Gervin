@@ -279,6 +279,13 @@
                 <span>Bảng Công Nợ & Doanh Số Theo Khách Hàng</span>
                 <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'debt' ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700' }}">{{ count($tableRows) }}</span>
             </button>
+
+            <button type="button" id="tab-btn-yearly_summary" onclick="switchReportTab('yearly_summary')"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer {{ $activeTab === 'yearly_summary' ? 'bg-primary-600 text-white shadow-xs' : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50' }}">
+                <iconify-icon icon="solar:chart-square-bold-duotone" class="text-base"></iconify-icon>
+                <span>Tổng Hợp Doanh Số Năm (T1–T12)</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'yearly_summary' ? 'bg-white/20 text-white' : 'bg-orange-100 text-orange-800' }}">{{ $summaryYear }}</span>
+            </button>
         </div>
     </div>
 
@@ -750,6 +757,133 @@
     </div>
     </div> {{-- end #tab-pane-debt --}}
 
+    {{-- TAB 3: BẢNG TỔNG HỢP DOANH SỐ THEO THÁNG & LŨY KẾ NĂM (T1–T12) --}}
+    <div id="tab-pane-yearly_summary" class="{{ $activeTab === 'yearly_summary' ? '' : 'hidden' }} mb-6">
+        @if($yearlySummaryReport)
+            <div class="card border border-neutral-300 rounded-xl shadow-sm bg-white overflow-hidden">
+                <div class="px-4 py-3 border-b border-neutral-200 bg-orange-50/70 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <div class="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 border border-orange-200 flex items-center justify-center shrink-0">
+                            <iconify-icon icon="solar:chart-square-bold-duotone" class="text-lg"></iconify-icon>
+                        </div>
+                        <div>
+                            <h5 class="text-xs sm:text-sm font-extrabold uppercase text-neutral-900 m-0">
+                                Bảng Tổng Hợp Doanh Số Tháng &amp; Lũy Kế Năm {{ $yearlySummaryReport['year'] }}
+                            </h5>
+                            <p class="text-[11px] text-neutral-500 m-0">
+                                Tổng hợp 8 nhóm doanh số từng tháng (T1–T12) và lũy kế từ đầu năm (ĐẾN T1–ĐẾN T12)
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <label class="text-xs font-semibold text-neutral-700">Chọn năm:</label>
+                        <select onchange="changeYearlySummaryYear(this.value)"
+                            class="form-select text-xs font-bold rounded-lg border-neutral-300 py-1.5 pl-2.5 pr-8 bg-white">
+                            @for($sy = now()->year - 3; $sy <= now()->year + 1; $sy++)
+                                <option value="{{ $sy }}" {{ $yearlySummaryReport['year'] == $sy ? 'selected' : '' }}>Năm {{ $sy }}</option>
+                            @endfor
+                        </select>
+
+                        <div class="hidden xl:flex items-center gap-1 border-l border-neutral-300 pl-2">
+                            <span class="text-[11px] font-semibold text-neutral-500 mr-0.5">Nhảy nhanh:</span>
+                            @for($jm = 1; $jm <= 12; $jm++)
+                                <button type="button" onclick="scrollToSummaryMonth({{ $jm }})"
+                                    class="px-2 py-1 rounded text-[11px] font-bold transition {{ $jm == $month && $yearlySummaryReport['year'] == $year ? 'bg-orange-600 text-white shadow-2xs' : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-orange-100' }}">
+                                    T{{ $jm }}
+                                </button>
+                            @endfor
+                        </div>
+
+                        <a href="{{ route('reports.revenue.yearly-summary.export', array_merge(request()->query(), ['summary_year' => $yearlySummaryReport['year']])) }}"
+                            class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs">
+                            <iconify-icon icon="solar:file-download-outline" class="text-sm"></iconify-icon>
+                            <span>Xuất Excel Năm {{ $yearlySummaryReport['year'] }}</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div id="yearly-summary-scroll-wrap" class="table-responsive yearly-sticky-wrap">
+                    <table class="table-excel table-yearly-summary mb-0">
+                        <thead>
+                            <tr>
+                                <th rowspan="2" class="yearly-sticky-col yearly-sticky-col-1 text-center font-extrabold text-[11px] uppercase" style="background-color:#f4b084; color:#1e3a8a;">STT</th>
+                                <th rowspan="2" class="yearly-sticky-col yearly-sticky-col-2 text-center font-extrabold text-[11px] uppercase" style="background-color:#f4b084; color:#1e3a8a;">MÔ TẢ</th>
+                                @for($m = 1; $m <= 12; $m++)
+                                    <th colspan="2" id="ys-month-col-{{ $m }}" class="text-center font-extrabold text-xs uppercase"
+                                        style="background-color: {{ $m == $month && $yearlySummaryReport['year'] == $year ? '#fed7aa' : '#f4b084' }}; color:#c00000;">
+                                        {{ $m }}.{{ $yearlySummaryReport['year'] }}
+                                    </th>
+                                @endfor
+                            </tr>
+                            <tr>
+                                @for($m = 1; $m <= 12; $m++)
+                                    <th class="text-center font-extrabold text-[11px] uppercase" style="background-color:#f4b084; color:#c00000; min-width: 118px;">
+                                        T{{ $m }}
+                                    </th>
+                                    <th class="text-center font-extrabold text-[11px] uppercase" style="background-color:#f4b084; color:#c00000; min-width: 126px;">
+                                        ĐẾN T{{ $m }}
+                                    </th>
+                                @endfor
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($yearlySummaryReport['rows'] as $idx => $rowDef)
+                                @php $rKey = $rowDef['key']; @endphp
+                                <tr class="hover:bg-blue-50/40 transition-colors">
+                                    <td class="yearly-sticky-col yearly-sticky-col-1 text-center font-bold text-xs" style="background-color:#ffffff; color:#1d4ed8;">
+                                        {{ $idx + 1 }}
+                                    </td>
+                                    <td class="yearly-sticky-col yearly-sticky-col-2 text-left font-bold text-xs uppercase" style="background-color:#ffffff; color:#1d4ed8;">
+                                        {{ $rowDef['label'] }}
+                                    </td>
+                                    @for($m = 1; $m <= 12; $m++)
+                                        @php
+                                            $mVal = (float) ($yearlySummaryReport['monthly'][$rKey][$m] ?? 0);
+                                            $cVal = (float) ($yearlySummaryReport['cumulative'][$rKey][$m] ?? 0);
+                                        @endphp
+                                        <td class="text-right font-semibold text-xs tabular-nums" style="color:#1d4ed8;">
+                                            {{ $mVal != 0.0 ? number_format($mVal, 0, '.', ',') : '' }}
+                                        </td>
+                                        <td class="text-right font-semibold text-xs tabular-nums" style="background-color:#f8fafc; color:#1d4ed8;">
+                                            {{ $cVal != 0.0 ? number_format($cVal, 0, '.', ',') : '-' }}
+                                        </td>
+                                    @endfor
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" class="yearly-sticky-col yearly-sticky-col-total text-center font-extrabold text-sm uppercase"
+                                    style="background-color:#f4b084; color:#dc2626; border-top: 2px solid #94a3b8;">
+                                    TỔNG DOANH SỐ
+                                </td>
+                                @for($m = 1; $m <= 12; $m++)
+                                    @php
+                                        $tM = (float) ($yearlySummaryReport['total_month'][$m] ?? 0);
+                                        $tC = (float) ($yearlySummaryReport['total_cumulative'][$m] ?? 0);
+                                    @endphp
+                                    <td class="text-right font-extrabold text-xs sm:text-sm tabular-nums"
+                                        style="background-color:#f4b084; color:#dc2626; border-top: 2px solid #94a3b8;">
+                                        {{ number_format($tM, 0, '.', ',') }}
+                                    </td>
+                                    <td class="text-right font-extrabold text-xs sm:text-sm tabular-nums"
+                                        style="background-color:#f4b084; color:#dc2626; border-top: 2px solid #94a3b8;">
+                                        {{ number_format($tC, 0, '.', ',') }}
+                                    </td>
+                                @endfor
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div class="px-4 py-2.5 bg-neutral-50 border-t border-neutral-200 text-[11px] text-neutral-500 flex flex-wrap items-center justify-between gap-2">
+                    <span>* Dữ liệu khớp tự động với phân loại Sổ Theo Dõi Đơn Hàng (tổng 8 nhóm chỉ tiêu theo từng tháng và lũy kế từ T1).</span>
+                    <span>* Đang tôn trọng bộ lọc nhân viên, nhóm thị trường, khách hàng &amp; loại đơn hiện hành.</span>
+                </div>
+            </div>
+        @endif
+    </div> {{-- end #tab-pane-yearly_summary --}}
+
     {{-- Modal Thiết lập Báo cáo Doanh thu (Chỉ dành cho Admin) --}}
     @if(auth()->user()->hasRole('Admin'))
         <x-modal name="set-target-modal" maxWidth="md">
@@ -966,6 +1100,7 @@
         </div>
         <form method="GET" action="{{ route('reports.revenue') }}" id="revenue-filter-form" onsubmit="return validateFilterForm(event)">
             <input type="hidden" name="tab" id="modal_filter_tab" value="{{ $activeTab }}">
+            <input type="hidden" name="summary_year" value="{{ $summaryYear }}">
             <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
 
                 {{-- 1. Chế độ xem & Thời gian báo cáo --}}
@@ -1209,34 +1344,68 @@
         }
 
         let currentTrackingBlock = 'all';
+        const hasYearlySummaryLoaded = {{ $yearlySummaryReport ? 'true' : 'false' }};
 
         function switchReportTab(tabName) {
+            if (tabName === 'yearly_summary' && !hasYearlySummaryLoaded) {
+                const ysBtn = document.getElementById('tab-btn-yearly_summary');
+                if (ysBtn) {
+                    ysBtn.style.opacity = '0.75';
+                    ysBtn.innerHTML = '<iconify-icon icon="solar:spinner-linear" class="animate-spin text-base"></iconify-icon><span>Đang tải tổng hợp năm {{ $summaryYear }}...</span>';
+                }
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', 'yearly_summary');
+                if (!url.searchParams.get('summary_year')) {
+                    url.searchParams.set('summary_year', '{{ $summaryYear }}');
+                }
+                window.location.href = url.toString();
+                return;
+            }
+
             const trackPane = document.getElementById('tab-pane-tracking');
             const debtPane = document.getElementById('tab-pane-debt');
+            const ysPane = document.getElementById('tab-pane-yearly_summary');
             const trackBtn = document.getElementById('tab-btn-tracking');
             const debtBtn = document.getElementById('tab-btn-debt');
+            const ysBtn = document.getElementById('tab-btn-yearly_summary');
             const hiddenTab = document.getElementById('modal_filter_tab');
 
             const isTrack = (tabName === 'tracking');
+            const isDebt = (tabName === 'debt');
+            const isYs = (tabName === 'yearly_summary');
             if (trackPane) trackPane.classList.toggle('hidden', !isTrack);
-            if (debtPane) debtPane.classList.toggle('hidden', isTrack);
+            if (debtPane) debtPane.classList.toggle('hidden', !isDebt);
+            if (ysPane) ysPane.classList.toggle('hidden', !isYs);
             if (hiddenTab) hiddenTab.value = tabName;
 
-            if (trackBtn && debtBtn) {
-                if (isTrack) {
-                    trackBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
-                    debtBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50';
-                } else {
-                    debtBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
-                    trackBtn.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50';
-                }
-            }
+            const activeCls = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
+            const inactiveCls = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50';
+
+            if (trackBtn) trackBtn.className = isTrack ? activeCls : inactiveCls;
+            if (debtBtn) debtBtn.className = isDebt ? activeCls : inactiveCls;
+            if (ysBtn) ysBtn.className = isYs ? activeCls : inactiveCls;
 
             try {
                 const url = new URL(window.location.href);
                 url.searchParams.set('tab', tabName);
                 window.history.replaceState({}, '', url.toString());
             } catch (e) {}
+        }
+
+        function changeYearlySummaryYear(newYear) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', 'yearly_summary');
+            url.searchParams.set('summary_year', newYear);
+            window.location.href = url.toString();
+        }
+
+        function scrollToSummaryMonth(monthNum) {
+            const wrap = document.getElementById('yearly-summary-scroll-wrap');
+            const targetTh = document.getElementById('ys-month-col-' + monthNum);
+            if (!wrap || !targetTh) return;
+            const stickyOffset = 310;
+            const targetLeft = Math.max(0, targetTh.offsetLeft - stickyOffset);
+            wrap.scrollTo({ left: targetLeft, behavior: 'smooth' });
         }
 
         function selectTrackingBlock(blockKey) {
@@ -1654,6 +1823,46 @@
 
         .revenue-sticky-wrap--tracking {
             max-height: 60vh;
+        }
+
+        .yearly-sticky-wrap {
+            overflow: auto;
+            position: relative;
+        }
+
+        .table-yearly-summary th,
+        .table-yearly-summary td {
+            border-right: 1px solid #94a3b8;
+            border-bottom: 1px solid #94a3b8;
+            padding: 8px 10px;
+        }
+
+        .yearly-sticky-col {
+            position: sticky;
+            z-index: 15;
+        }
+
+        thead .yearly-sticky-col {
+            z-index: 30;
+        }
+
+        .yearly-sticky-col-1 {
+            left: 0;
+            min-width: 44px;
+            width: 44px;
+        }
+
+        .yearly-sticky-col-2 {
+            left: 44px;
+            min-width: 260px;
+            width: 260px;
+            box-shadow: 2px 0 5px rgba(15, 23, 42, 0.08);
+        }
+
+        .yearly-sticky-col-total {
+            left: 0;
+            min-width: 304px;
+            box-shadow: 2px 0 5px rgba(15, 23, 42, 0.08);
         }
 
         .revenue-sticky-wrap .table-excel thead {
