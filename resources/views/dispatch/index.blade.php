@@ -290,10 +290,10 @@
                         <th class="p-3">Mã kiện</th>
                         <th class="p-3">Mã đơn</th>
                         <th class="p-3">Khách hàng</th>
-                        <th class="p-3">SĐT người nhận</th>
-                        <th class="p-3">Địa chỉ công trình</th>
-                        <th class="p-3 text-center">Số tấm</th>
-                        <th class="p-3">Giờ đóng gói</th>
+                        <th class="p-3" title="SĐT người nhận">SĐT nhận</th>
+                        <th class="p-3" title="Địa chỉ công trình">Công trình</th>
+                        <th class="p-3 text-center">Tấm</th>
+                        <th class="p-3" title="Giờ đóng gói">Giờ đóng</th>
                         <th class="p-3 text-center">Thao tác</th>
                     </tr>
                 </thead>
@@ -406,8 +406,8 @@
                         <th class="p-3">Mã kiện</th>
                         <th class="p-3">Mã đơn</th>
                         <th class="p-3">Khách hàng</th>
-                        <th class="p-3 text-center">Số tấm</th>
-                        <th class="p-3">Giờ nhận hàng</th>
+                        <th class="p-3 text-center">Tấm</th>
+                        <th class="p-3" title="Giờ nhận hàng">Giờ nhận</th>
                         <th class="p-3">Ghi chú</th>
                     </tr>
                 </thead>

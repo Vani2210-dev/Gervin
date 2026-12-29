@@ -170,23 +170,23 @@
                     <tr class="header-khaki-row text-center font-bold text-[11px] uppercase text-neutral-900 border-b border-neutral-400 bg-stone-200">
                         <th rowspan="2" class="w-10 border-r border-neutral-400">STT</th>
                         <th rowspan="2" class="w-20 border-r border-neutral-400">Mã KH</th>
-                        <th rowspan="2" class="w-52 border-r border-neutral-400 text-left pl-2">
-                            <div>Khách Hàng</div>
+                        <th rowspan="2" class="w-52 border-r border-neutral-400 text-left pl-2" title="Khách Hàng">
+                            <div>Tên KH</div>
                             @if($selectedStaffUser)
                                 <div class="text-[10px] font-normal italic text-neutral-500 normal-case tracking-normal mt-0.5">
                                     (NV: {{ $selectedStaffUser->user_code ? $selectedStaffUser->user_code . ' - ' : '' }}{{ $selectedStaffUser->name }})
                                 </div>
                             @endif
                         </th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Công nợ<br>đầu kỳ</th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Dư tháng trước<br>chuyển sang (+)</th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Tiền thu<br>trong kỳ</th>
-                        <th rowspan="2" class="w-32 border-r border-neutral-400 font-bold bg-amber-100">
-                            {{ $viewMode === 'month' ? 'Tổng tiền về trong tháng' : ($viewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Công nợ đầu kỳ">Nợ đầu kỳ</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Dư tháng trước chuyển sang (+)">Dư T.trước (+)</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Tiền thu trong kỳ">Thu kỳ</th>
+                        <th rowspan="2" class="w-32 border-r border-neutral-400 font-bold bg-amber-100" title="{{ $viewMode === 'month' ? 'Tổng tiền về trong tháng' : ($viewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}">
+                            Tổng tiền về
                         </th>
                         <th colspan="5" class="border-r border-neutral-400 bg-stone-300">Phân Bổ Tiền Về Theo Thứ Tự Ưu Tiên</th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400">Dư chuyển<br>tháng sau</th>
-                        <th rowspan="2" class="w-28 font-bold">Công nợ<br>cuối kỳ</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400" title="Dư chuyển tháng sau">Dư T.sau</th>
+                        <th rowspan="2" class="w-28 font-bold" title="Công nợ cuối kỳ">Nợ cuối kỳ</th>
                     </tr>
                     <tr class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800 border-b border-neutral-300 bg-stone-200">
                         <th class="w-28 border-r border-neutral-400">1. Min-Late</th>

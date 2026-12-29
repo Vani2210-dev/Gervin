@@ -183,27 +183,27 @@
             <thead>
                 <tr class="bg-neutral-100 text-neutral-700 font-bold border-b border-neutral-200 text-xs">
                     <th style="width: 50px;" class="text-center py-3.5 px-2">STT</th>
-                    <th style="width: 100px;" class="py-3.5 px-3">Mã KH</th>
-                    <th style="min-width: 180px;" class="py-3.5 px-3">Khách hàng</th>
-                    <th style="min-width: 140px;" class="py-3.5 px-3 text-center">Trạng thái</th>
-                    <th style="min-width: 240px;" class="py-3.5 px-3 bg-amber-50/70 border-x border-amber-200 text-neutral-800">
-                        Nhật ký ghé & Cập nhật
+                    <th style="width: 100px;" class="py-3.5 px-3" data-column-key="Mã KH">Mã KH</th>
+                    <th style="min-width: 180px;" class="py-3.5 px-3" data-column-key="Khách hàng" title="Khách hàng">Tên</th>
+                    <th style="min-width: 140px;" class="py-3.5 px-3 text-center" data-column-key="Trạng thái">Trạng thái</th>
+                    <th style="min-width: 240px;" class="py-3.5 px-3 bg-amber-50/70 border-x border-amber-200 text-neutral-800" data-column-key="Nhật ký ghé & Cập nhật" title="Nhật ký ghé & Cập nhật">
+                        Nhật ký ghé
                         <div class="text-[10px] font-normal text-amber-700 capitalize">({{ $dateLabel }})</div>
                     </th>
-                    <th style="min-width: 120px;" class="py-3.5 px-3">Số điện thoại</th>
-                    <th style="min-width: 260px;" class="py-3.5 px-3">Địa chỉ & Bản đồ GPS</th>
-                    <th style="min-width: 140px;" class="py-3.5 px-3 text-center">Ảnh hiện trường</th>
-                    <th style="min-width: 160px;" class="py-3.5 px-3">Đối tác hợp tác</th>
-                    <th style="min-width: 130px;" class="py-3.5 px-3">Quy mô xưởng</th>
-                    <th style="min-width: 140px;" class="py-3.5 px-3">Tính cách KH</th>
-                    <th style="min-width: 220px;" class="py-3.5 px-3">Phản ánh về Gervin</th>
-                    <th style="min-width: 220px;" class="py-3.5 px-3">Đề xuất KH</th>
-                    <th style="min-width: 220px;" class="py-3.5 px-3">Đề xuất Sale</th>
-                    <th style="min-width: 150px;" class="py-3.5 px-3">Chính sách</th>
-                    <th style="min-width: 120px;" class="py-3.5 px-3 text-right">Định mức nợ</th>
-                    <th style="min-width: 130px;" class="py-3.5 px-3 text-right">Công nợ</th>
-                    <th style="min-width: 140px;" class="py-3.5 px-3 text-right">
-                        Đã thanh toán
+                    <th style="min-width: 120px;" class="py-3.5 px-3" data-column-key="Số điện thoại" title="Số điện thoại">SĐT</th>
+                    <th style="min-width: 260px;" class="py-3.5 px-3" data-column-key="Địa chỉ & Bản đồ GPS" title="Địa chỉ & Bản đồ GPS">Địa chỉ</th>
+                    <th style="min-width: 140px;" class="py-3.5 px-3 text-center" data-column-key="Ảnh hiện trường" title="Ảnh hiện trường">Ảnh</th>
+                    <th style="min-width: 160px;" class="py-3.5 px-3" data-column-key="Đối tác hợp tác" title="Đối tác hợp tác">Đối tác</th>
+                    <th style="min-width: 130px;" class="py-3.5 px-3" data-column-key="Quy mô xưởng" title="Quy mô xưởng">Quy mô</th>
+                    <th style="min-width: 140px;" class="py-3.5 px-3" data-column-key="Tính cách KH">Tính cách KH</th>
+                    <th style="min-width: 220px;" class="py-3.5 px-3" data-column-key="Phản ánh về Gervin" title="Phản ánh về Gervin">Phản ánh</th>
+                    <th style="min-width: 220px;" class="py-3.5 px-3" data-column-key="Đề xuất KH">Đề xuất KH</th>
+                    <th style="min-width: 220px;" class="py-3.5 px-3" data-column-key="Đề xuất Sale">Đề xuất Sale</th>
+                    <th style="min-width: 150px;" class="py-3.5 px-3" data-column-key="Chính sách">Chính sách</th>
+                    <th style="min-width: 120px;" class="py-3.5 px-3 text-right" data-column-key="Định mức nợ">Định mức nợ</th>
+                    <th style="min-width: 130px;" class="py-3.5 px-3 text-right" data-column-key="Công nợ">Công nợ</th>
+                    <th style="min-width: 140px;" class="py-3.5 px-3 text-right" data-column-key="Đã thanh toán" data-excel-title="Tiền về" title="Đã thanh toán ({{ $dateLabel }})">
+                        Tiền về
                         <div class="text-[10px] font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
                     </th>
                     <th style="width: 90px;" class="py-3.5 px-3 text-center">Thao tác</th>

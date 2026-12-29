@@ -161,12 +161,12 @@
                                 <th class="py-2.5 px-3 w-36">Số chứng từ</th>
                                 <th class="py-2.5 px-3 w-28 text-center">Loại phiếu</th>
                                 <th class="py-2.5 px-3 w-36">Kho</th>
-                                <th class="py-2.5 px-3 min-w-[200px]">Diễn giải / Lý do</th>
+                                <th class="py-2.5 px-3 min-w-[200px]" title="Diễn giải / Lý do">Diễn giải</th>
                                 <th class="py-2.5 px-3 min-w-[200px]">Đối tượng</th>
-                                <th class="py-2.5 px-3 w-32">Người giao/nhận</th>
+                                <th class="py-2.5 px-3 w-32" title="Người giao/nhận">Giao/nhận</th>
                                 <th class="py-2.5 px-3 w-28 text-center">Đơn hàng</th>
                                 <th class="py-2.5 px-3 w-20 text-center">Số loại VT</th>
-                                <th class="py-2.5 px-3 w-28 text-right">Tổng số lượng</th>
+                                <th class="py-2.5 px-3 w-28 text-right" title="Tổng số lượng">Tổng SL</th>
                                 <th class="py-2.5 px-3 w-32 text-right">Tổng tiền</th>
                                 <th class="py-2.5 px-3 w-28 text-center">Thao tác</th>
                             </tr>

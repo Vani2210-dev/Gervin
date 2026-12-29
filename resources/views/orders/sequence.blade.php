@@ -247,21 +247,21 @@
             <table class="table bordered-table sm-table mb-0 w-full min-w-full no-mobile-cards" id="sequenceTable" data-no-mobile-cards>
                 <thead>
                     <tr class="bg-neutral-50/90 text-neutral-700 border-b border-neutral-200 whitespace-nowrap">
-                        <th class="w-20 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Thứ tự</th>
-                        <th class="seq-col-customer text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Khách hàng</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã đơn</th>
-                        <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Mã màu / Vật tư</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Tổng tấm</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Kính / CNC</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50/60 whitespace-nowrap" title="Số tấm đã hoàn thành trước ngày đang xem">Đã xong trước N</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50/60 whitespace-nowrap">Đang sản xuất</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50/60 whitespace-nowrap" title="Số tấm đã hoàn thành trong ngày đang xem">Đã xong N</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50/60 whitespace-nowrap">Còn lại</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Thời gian chốt</th>
-                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Ngày hẹn</th>
-                        <th class="text-center py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Hạn giao (Deadline)</th>
+                        <th class="w-20 text-center py-2 px-2 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Thứ tự">Thứ tự</th>
+                        <th class="seq-col-customer text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Khách hàng">Khách hàng</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Mã đơn">Mã đơn</th>
+                        <th class="text-left py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Mã màu / Vật tư" title="Mã màu / Vật tư">Mã màu</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Tổng tấm">Tổng tấm</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Kính / CNC">Kính / CNC</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50/60 whitespace-nowrap" data-column-key="Đã xong trước N" title="Số tấm đã hoàn thành trước ngày đang xem">Xong trước</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50/60 whitespace-nowrap" data-column-key="Đang sản xuất" title="Đang sản xuất">Đang SX</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50/60 whitespace-nowrap" data-column-key="Đã xong N" title="Số tấm đã hoàn thành trong ngày đang xem">Xong N</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50/60 whitespace-nowrap" data-column-key="Còn lại">Còn lại</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Thời gian chốt" title="Thời gian chốt">Giờ chốt</th>
+                        <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Ngày hẹn">Ngày hẹn</th>
+                        <th class="text-center py-2 px-4 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Hạn giao (Deadline)" title="Hạn giao (Deadline)">Deadline</th>
                         @if($canEditPriority)
-                            <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap">Ưu tiên</th>
+                            <th class="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-neutral-600 whitespace-nowrap" data-column-key="Ưu tiên">Ưu tiên</th>
                         @endif
                     </tr>
                 </thead>

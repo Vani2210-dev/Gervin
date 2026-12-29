@@ -222,12 +222,12 @@
                                         <th class="py-3 px-3 w-12 text-center">STT</th>
                                         <th class="py-3 px-3 w-28">Mã SKU</th>
                                         <th class="py-3 px-3 w-28">Mã gốc TQ</th>
-                                        <th class="py-3 px-4 min-w-[200px]">Tên vật tư / Quy cách</th>
+                                        <th class="py-3 px-4 min-w-[200px]" title="Tên vật tư / Quy cách">Tên vật tư</th>
                                         <th class="py-3 px-3 w-20 text-center">ĐVT</th>
-                                        <th class="py-3 px-3 w-32 text-right">Tồn đầu kỳ</th>
-                                        <th class="py-3 px-3 w-32 text-right text-emerald-700">Nhận trong kỳ</th>
-                                        <th class="py-3 px-3 w-32 text-right text-rose-700">Tiêu thụ trong kỳ</th>
-                                        <th class="py-3 px-3 w-32 text-right text-primary-700">Tồn cuối kỳ</th>
+                                        <th class="py-3 px-3 w-32 text-right" title="Tồn đầu kỳ">Đầu kỳ</th>
+                                        <th class="py-3 px-3 w-32 text-right text-emerald-700" title="Nhận trong kỳ">Nhập kỳ</th>
+                                        <th class="py-3 px-3 w-32 text-right text-rose-700" title="Tiêu thụ trong kỳ">Xuất kỳ</th>
+                                        <th class="py-3 px-3 w-32 text-right text-primary-700" title="Tồn cuối kỳ">Cuối kỳ</th>
                                         <th class="py-3 px-3 w-24 text-center">Thẻ kho</th>
                                     </tr>
                                 </thead>

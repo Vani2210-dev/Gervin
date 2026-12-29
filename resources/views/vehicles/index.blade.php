@@ -233,14 +233,14 @@
                     <thead>
                         <tr>
                             <th class="text-center w-12">STT</th>
-                            <th class="text-center whitespace-nowrap">Ngày tháng</th>
+                            <th class="text-center whitespace-nowrap" title="Ngày tháng">Ngày</th>
                             <th class="whitespace-nowrap">Loại chi</th>
                             <th class="whitespace-nowrap">Mã KH</th>
                             <th class="whitespace-nowrap">Tên KH</th>
                             <th class="whitespace-nowrap">Địa chỉ</th>
                             <th class="min-w-[220px]">Nội dung</th>
                             <th class="text-center whitespace-nowrap">SĐH</th>
-                            <th class="text-right whitespace-nowrap">Số tiền (₫)</th>
+                            <th class="text-right whitespace-nowrap" title="Số tiền (₫)">Số tiền</th>
                             <th class="whitespace-nowrap">Nhà xe</th>
                             <th class="text-center whitespace-nowrap">Số kiện</th>
                             <th class="whitespace-nowrap">Ghi chú</th>

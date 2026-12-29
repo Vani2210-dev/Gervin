@@ -53,14 +53,8 @@
 @if($standalone)
 <form method="GET" action="{{ $actionUrl }}" id="{{ $actualFormId }}" class="inline-block {{ $class }}">
     {{-- Tự động giữ lại các tham số query params khác (search, status, per_page, tab, v.v.) --}}
-    @foreach(request()->except(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date_val', 'page']) as $k => $v)
-        @if(is_array($v))
-            @foreach($v as $arrV)
-                <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-            @endforeach
-        @elseif($v !== null && $v !== '')
-            <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-        @endif
+    @foreach(\App\Support\ExcelFilterHelper::flattenQueryParams(request()->except(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode', 'date_val', 'page'])) as $qp)
+        <input type="hidden" name="{{ $qp['name'] }}" value="{{ $qp['value'] }}">
     @endforeach
 @endif
 

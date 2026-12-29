@@ -96,14 +96,8 @@
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Search (Bên trái ngoài cùng) --}}
                         <form method="GET" action="{{ route('customers.index') }}" class="navbar-search">
-                            @foreach(request()->except(['search', 'page']) as $k => $v)
-                                @if(is_array($v))
-                                    @foreach($v as $arrV)
-                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-                                    @endforeach
-                                @elseif($v !== null && $v !== '')
-                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-                                @endif
+                            @foreach(\App\Support\ExcelFilterHelper::flattenQueryParams(request()->except(['search', 'page'])) as $qp)
+                                <input type="hidden" name="{{ $qp['name'] }}" value="{{ $qp['value'] }}">
                             @endforeach
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
@@ -116,7 +110,7 @@
                             <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
                             Lọc nâng cao
                         </button>
-                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || request()->filled('filter_no_order_period') || request()->filled('sort') || ($dateMode !== 'all' && request()->filled('date_mode')))
+                        @if(request()->filled('filter_customer_code') || request()->filled('filter_name') || request()->filled('filter_phone') || request()->filled('filter_is_retail') || request()->filled('filter_start_date') || request()->filled('filter_end_date') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || request()->filled('filter_customer_id') || request()->filled('filter_debt_level') || request()->filled('filter_market_group_id') || request()->filled('discount_month') || request()->filled('filter_discount_status') || request()->filled('filter_no_order_period') || request()->filled('sort') || ($dateMode !== 'all' && request()->filled('date_mode')) || !empty(\App\Support\ExcelFilterHelper::parseFilters(request())) || request()->filled('excel_sort_col'))
                         <a href="{{ route('customers.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -170,18 +164,12 @@
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
                         <form method="GET" action="{{ route('customers.index') }}" id="perPageForm">
-                            @foreach(request()->except(['per_page', 'page']) as $k => $v)
-                                @if(is_array($v))
-                                    @foreach($v as $arrV)
-                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-                                    @endforeach
-                                @elseif($v !== null && $v !== '')
-                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-                                @endif
+                            @foreach(\App\Support\ExcelFilterHelper::flattenQueryParams(request()->except(['per_page', 'page'])) as $qp)
+                                <input type="hidden" name="{{ $qp['name'] }}" value="{{ $qp['value'] }}">
                             @endforeach
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
-                                @foreach([10, 25, 50, 100] as $option)
+                                @foreach([10, 25, 50, 100, 200, 500] as $option)
                                 <option value="{{ $option }}" {{ $perPage == $option ? 'selected' : '' }}>{{ $option }}</option>
                                 @endforeach
                             </select>
@@ -205,41 +193,41 @@
             {{-- Table --}}
             <div class="p-1">
                 <div class="table-responsive scroll-sm">
-                    <table class="table bordered-table sm-table mb-0" id="customersTable">
+                    <table class="table bordered-table sm-table mb-0" id="customersTable" data-excel-server-url="{{ route('customers.excel-values') }}">
                         <thead>
                             <tr>
                                 <th scope="col">STT</th>
-                                <th scope="col">Mã khách hàng</th>
-                                <th scope="col">Tên khách hàng</th>
-                                <th scope="col">Số điện thoại</th>
-                                <th scope="col">Địa chỉ</th>
-                                <th scope="col">Chính sách KH</th>
-                                <th scope="col" class="text-center whitespace-nowrap">Khách lẻ</th>
-                                <th scope="col" class="text-center whitespace-nowrap">Khách đặc biệt</th>
-                                <th scope="col">Nhóm thị trường</th>
-                                <th scope="col" class="text-right whitespace-nowrap">
-                                    Doanh thu Acrylic
-                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(Tháng {{ $discountMonthLabel }})</div>
+                                <th scope="col" data-excel-col="customer_code" data-column-key="Mã khách hàng" title="Mã khách hàng">Mã KH</th>
+                                <th scope="col" data-excel-col="name" data-column-key="Tên khách hàng" title="Tên khách hàng">Tên</th>
+                                <th scope="col" data-excel-col="phone" data-column-key="Số điện thoại" title="Số điện thoại">SĐT</th>
+                                <th scope="col" data-excel-col="address" data-column-key="Địa chỉ" title="Địa chỉ">Địa chỉ</th>
+                                <th scope="col" data-excel-col="policy" data-column-key="Chính sách KH" title="Chính sách khách hàng">Chính sách</th>
+                                <th scope="col" class="text-center whitespace-nowrap" data-excel-col="is_retail" data-column-key="Khách lẻ" title="Khách lẻ / Đại lý">Khách lẻ</th>
+                                <th scope="col" class="text-center whitespace-nowrap" data-excel-col="is_special" data-column-key="Khách đặc biệt" title="Khách đặc biệt">Đặc biệt</th>
+                                <th scope="col" data-excel-col="market_groups" data-column-key="Nhóm thị trường" title="Nhóm thị trường">Nhóm TT</th>
+                                <th scope="col" class="text-right whitespace-nowrap" data-excel-col="acrylic_revenue" data-column-key="Doanh thu Acrylic" data-excel-title="DT Acrylic" title="Doanh thu Acrylic tháng {{ $discountMonthLabel }}">
+                                    DT Acrylic
+                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(T{{ $discountMonthLabel }})</div>
                                 </th>
-                                <th scope="col" class="text-right whitespace-nowrap">
-                                    Chiết khấu tháng
-                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(Tháng {{ $discountMonthLabel }})</div>
+                                <th scope="col" class="text-right whitespace-nowrap" data-excel-col="monthly_discount" data-column-key="Chiết khấu tháng" data-excel-title="CK tháng" title="Chiết khấu tháng {{ $discountMonthLabel }}">
+                                    CK tháng
+                                    <div style="font-size: 10px;" class="font-normal text-neutral-400">(T{{ $discountMonthLabel }})</div>
                                 </th>
-                                <th scope="col" class="text-right">
-                                    Đã thanh toán
+                                <th scope="col" class="text-right" data-excel-col="paid_amount" data-column-key="Đã thanh toán" data-excel-title="Tiền về" title="Đã thanh toán ({{ $dateLabel }})">
+                                    Tiền về
                                     <div style="font-size: 10px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
                                 </th>
-                                <th scope="col" class="text-right">
+                                <th scope="col" class="text-right" data-excel-col="debt" data-column-key="Công nợ" data-excel-title="Công nợ" title="Công nợ">
                                     Công nợ
                                     @if(!empty($debtAsOfDateLabel))
                                         <div style="font-size: 10px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</div>
                                     @endif
                                 </th>
-                                <th scope="col" class="text-center whitespace-nowrap">
+                                <th scope="col" class="text-center whitespace-nowrap" data-excel-col="no_order_days" data-column-key="Chưa phát sinh đơn" data-excel-title="Chưa đặt" title="Số ngày chưa phát sinh đơn">
                                     <button type="button" onclick="toggleNoOrderSort()"
                                         class="inline-flex items-center gap-1 font-semibold hover:text-primary-600 transition cursor-pointer bg-transparent border-0 p-0"
                                         title="Bấm để sắp xếp theo số ngày chưa phát sinh đơn">
-                                        <span>Chưa phát sinh đơn</span>
+                                        <span>Chưa đặt</span>
                                         @if(($sortBy ?? '') === 'no_order_desc')
                                             <iconify-icon icon="lucide:arrow-down-wide-narrow" class="text-xs text-primary-600"></iconify-icon>
                                         @elseif(($sortBy ?? '') === 'no_order_asc')
@@ -252,7 +240,7 @@
                                         <div style="font-size: 10px;" class="font-normal text-orange-600">({{ $noOrderLabel }})</div>
                                     @endif
                                 </th>
-                                <th scope="col" class="text-center">Hành động</th>
+                                <th scope="col" class="text-center" data-column-key="Hành động" title="Thao tác">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>

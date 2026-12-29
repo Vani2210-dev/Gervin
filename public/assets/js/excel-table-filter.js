@@ -1,12 +1,14 @@
 /**
  * Excel-style AutoFilter & Sort for all PC data tables (>= 768px).
- * Provides per-column dropdown popup: Sort A->Z, Sort Z->A, Text/Number Filters,
- * Search box, (Select All) + multi-select value checkboxes, Clear Filter, OK / Cancel.
+ * Supports both:
+ *  - Client-side filtering/sorting for non-paginated/report tables.
+ *  - Full-DB Server-side filtering/sorting via `data-excel-server-url` & `th[data-excel-col]`.
  */
 (function (window, document) {
     'use strict';
 
     const DESKTOP_MIN_WIDTH = 768;
+    const EMPTY_TOKEN = '__EMPTY__';
 
     const EXCLUDED_SELECTORS = [
         '#order-form',
@@ -28,8 +30,7 @@
     ].join(',');
 
     let activePopup = null;
-    let activeSubmenu = null;
-    let activeContext = null; // { table, th, state }
+    let activeContext = null; // { table, th, btn, state }
     const tableStates = new WeakMap();
 
     function isDesktopMode() {
@@ -96,11 +97,19 @@
 
     function getCleanHeaderTitle(th) {
         if (!th) return '';
+        if (th.getAttribute('data-excel-title')) {
+            return th.getAttribute('data-excel-title').trim();
+        }
         if (th.getAttribute('data-column-name')) {
             return th.getAttribute('data-column-name').trim();
         }
         const clone = th.cloneNode(true);
-        clone.querySelectorAll('.excel-col-filter-btn, input, button, select, iconify-icon, svg').forEach(el => el.remove());
+        // Remove filter buttons, icons, checkboxes and small sub-labels, but keep sort-button label text
+        clone.querySelectorAll(
+            '.excel-col-filter-btn, input, select, iconify-icon, svg, ' +
+            '[style*="font-size: 9px"], [style*="font-size: 10px"], .excel-sub-label, .badge'
+        ).forEach(el => el.remove());
+
         let text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
         if (!text) {
             text = (th.textContent || '').replace(/\s+/g, ' ').trim();
@@ -148,7 +157,10 @@
         if (!td) return '';
         const explicitVal = td.getAttribute('data-excel-value');
         if (explicitVal !== null) return explicitVal.trim();
-        const raw = (td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim();
+
+        const clone = td.cloneNode(true);
+        clone.querySelectorAll('.excel-ignore, button, iconify-icon, svg').forEach(el => el.remove());
+        const raw = (clone.textContent || '').replace(/\s+/g, ' ').trim();
         if (raw === '' || raw === '-' || raw === '—') {
             return '';
         }
@@ -156,7 +168,7 @@
     }
 
     function getDisplayLabelForValue(val) {
-        return val === '' ? '(Trống)' : val;
+        return (val === '' || val === EMPTY_TOKEN) ? '(Trống)' : val;
     }
 
     function parseSortValue(rawStr) {
@@ -177,7 +189,7 @@
         // Match numeric / Vietnamese currency strings: "15.000.000 đ", "-110,270,000", "5,46 m²", "50 tấm"
         let numCandidate = rawStr
             .replace(/DS:.*$/i, '')
-            .replace(/(VNĐ|VND|₫|đ|m²|m2|tấm|t|%|kh|đơn)/gi, '')
+            .replace(/(VNĐ|VND|₫|đ|m²|m2|tấm|t|%|kh|đơn|ngày)/gi, '')
             .trim();
         if (/^[+\-]?\d[\d.,\s]*$/.test(numCandidate)) {
             const cleaned = parseVietnameseOrCommaNumber(numCandidate);
@@ -191,15 +203,12 @@
 
     function parseVietnameseOrCommaNumber(str) {
         const s = str.replace(/\s+/g, '');
-        // Pattern 1.234.567 or 1.234.567,89
         if (/^[+\-]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
             return parseFloat(s.replace(/\./g, '').replace(',', '.'));
         }
-        // Pattern 1,234,567 or 1,234,567.89
         if (/^[+\-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
             return parseFloat(s.replace(/,/g, ''));
         }
-        // Single decimal comma: 12,5
         if (/^[+\-]?\d+,\d{1,3}$/.test(s)) {
             return parseFloat(s.replace(',', '.'));
         }
@@ -223,13 +232,80 @@
         return dir === 'desc' ? -res : res;
     }
 
+    function getServerUrl(table) {
+        return table ? (table.getAttribute('data-excel-server-url') || '').trim() : '';
+    }
+
+    function isServerColumn(table, th) {
+        return !!(getServerUrl(table) && th && th.getAttribute('data-excel-col'));
+    }
+
+    function parseServerStateFromUrl(table) {
+        const params = new URLSearchParams(window.location.search);
+        const filters = new Map();
+        const leafHeaders = getLeafColumnHeaders(table);
+        const colToTh = new Map();
+        leafHeaders.forEach(({ th }) => {
+            const c = th.getAttribute('data-excel-col');
+            if (c) colToTh.set(c, th);
+        });
+
+        const parsedByCol = {};
+        for (const [k, v] of params.entries()) {
+            const mVals = k.match(/^excel_filters\[([^\]]+)\]\[values\](?:\[\d*\])?$/);
+            if (mVals) {
+                const col = mVals[1];
+                parsedByCol[col] = parsedByCol[col] || { selected: new Set(), textOp: '', textVal: '' };
+                parsedByCol[col].selected.add(v);
+                continue;
+            }
+            const mOp = k.match(/^excel_filters\[([^\]]+)\]\[op\]$/);
+            if (mOp) {
+                const col = mOp[1];
+                parsedByCol[col] = parsedByCol[col] || { selected: null, textOp: '', textVal: '' };
+                parsedByCol[col].textOp = v;
+                continue;
+            }
+            const mTxt = k.match(/^excel_filters\[([^\]]+)\]\[val\]$/);
+            if (mTxt) {
+                const col = mTxt[1];
+                parsedByCol[col] = parsedByCol[col] || { selected: null, textOp: '', textVal: '' };
+                parsedByCol[col].textVal = v;
+            }
+        }
+
+        Object.entries(parsedByCol).forEach(([col, rule]) => {
+            const th = colToTh.get(col);
+            if (!th) return;
+            if (rule.selected && rule.selected.size === 0) {
+                rule.selected = null;
+            }
+            if ((rule.selected && rule.selected.size > 0) || (rule.textOp && rule.textVal !== '')) {
+                filters.set(th, rule);
+            }
+        });
+
+        const sortCol = params.get('excel_sort_col') || '';
+        const sortDir = params.get('excel_sort_dir') || '';
+        let sort = null;
+        if (sortCol && colToTh.has(sortCol) && (sortDir === 'asc' || sortDir === 'desc')) {
+            sort = { th: colToTh.get(sortCol), dir: sortDir };
+        }
+
+        return { filters, sort };
+    }
+
     function getTableState(table) {
         let st = tableStates.get(table);
         if (!st) {
-            st = {
-                filters: new Map(), // th -> { selected: Set|null, textOp: string, textVal: string }
-                sort: null,         // { th, dir: 'asc'|'desc' }
-            };
+            if (getServerUrl(table)) {
+                st = parseServerStateFromUrl(table);
+            } else {
+                st = {
+                    filters: new Map(), // th -> { selected: Set|null, textOp: string, textVal: string }
+                    sort: null,         // { th, dir: 'asc'|'desc' }
+                };
+            }
             tableStates.set(table, st);
         }
         return st;
@@ -256,6 +332,44 @@
         return true;
     }
 
+    function triggerNavigation(url) {
+        try {
+            if (typeof window.showGlobalLoading === 'function') {
+                window.showGlobalLoading();
+            } else {
+                const loader = document.getElementById('global-page-loader');
+                if (loader) loader.classList.remove('hidden');
+            }
+        } catch (_) {}
+        window.location.assign(url);
+    }
+
+    function navigateWithServerState(table, mutatorFn) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('page');
+        mutatorFn(params);
+        const base = window.location.pathname;
+        const qs = params.toString();
+        triggerNavigation(qs ? `${base}?${qs}` : base);
+    }
+
+    function removeServerColFilterParams(params, colKey) {
+        const prefix = `excel_filters[${colKey}]`;
+        Array.from(params.keys()).forEach(k => {
+            if (k === prefix || k.startsWith(prefix + '[')) {
+                params.delete(k);
+            }
+        });
+    }
+
+    function removeAllServerFilterParams(params) {
+        Array.from(params.keys()).forEach(k => {
+            if (k.startsWith('excel_filters[') || k === 'excel_sort_col' || k === 'excel_sort_dir') {
+                params.delete(k);
+            }
+        });
+    }
+
     function applyTableFiltersAndSort(table) {
         const state = getTableState(table);
         const tbody = table.tBodies && table.tBodies[0];
@@ -267,14 +381,12 @@
 
         const rows = Array.from(tbody.rows).filter(r => !r.classList.contains('excel-filter-empty-row'));
 
-        // Assign original index once for stable restoration
         rows.forEach((tr, i) => {
             if (!tr.dataset.excelOrigIdx) {
                 tr.dataset.excelOrigIdx = String(i);
             }
         });
 
-        // Sort non-pinned rows if sort is active (keep pinned rows in place at top/bottom)
         if (state.sort && state.sort.th && thToColIdx.has(state.sort.th)) {
             const sortCol = thToColIdx.get(state.sort.th);
             const sortDir = state.sort.dir;
@@ -305,7 +417,6 @@
             ordered.forEach(tr => tbody.appendChild(tr));
         }
 
-        // Apply column filters
         let visibleDataCount = 0;
         let dataRowCount = 0;
 
@@ -337,7 +448,6 @@
             if (visible) visibleDataCount++;
         });
 
-        // Empty-filter message row
         let emptyRow = tbody.querySelector('tr.excel-filter-empty-row');
         if (dataRowCount > 0 && visibleDataCount === 0) {
             const colCount = Math.max(1, leafHeaders.length);
@@ -359,6 +469,10 @@
     }
 
     function clearAllFilters(table) {
+        if (getServerUrl(table)) {
+            navigateWithServerState(table, params => removeAllServerFilterParams(params));
+            return;
+        }
         const state = getTableState(table);
         state.filters.clear();
         applyTableFiltersAndSort(table);
@@ -378,18 +492,18 @@
             btn.classList.toggle('is-sorted', !!sortDir);
 
             if (isFiltered && sortDir) {
-                btn.innerHTML = sortDir === 'asc' ? '↑▼' : '↓▼';
+                btn.innerHTML = `<span style="font-size:11px;font-weight:800;letter-spacing:-0.5px;">${sortDir === 'asc' ? '↑▼' : '↓▼'}</span>`;
             } else if (isFiltered) {
-                btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .39.812L10 7.298V13.5a.5.5 0 0 1-.757.429l-2.5-1.5A.5.5 0 0 1 6.5 12V7.298L1.61 1.812A.5.5 0 0 1 1.5 1.5z"/></svg>`;
+                btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .39.812L10 7.298V13.5a.5.5 0 0 1-.757.429l-2.5-1.5A.5.5 0 0 1 6.5 12V7.298L1.61 1.812A.5.5 0 0 1 1.5 1.5z"/></svg>`;
             } else if (sortDir) {
-                btn.innerHTML = sortDir === 'asc' ? '↑' : '↓';
+                btn.innerHTML = `<span style="font-size:13px;font-weight:800;line-height:1;">${sortDir === 'asc' ? '↑' : '↓'}</span>`;
             } else {
-                btn.innerHTML = `<svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
+                btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
             }
         });
     }
 
-    function getUniqueColumnValues(table, targetTh, colIndex) {
+    function getUniqueColumnValuesClient(table, targetTh, colIndex) {
         const state = getTableState(table);
         const tbody = table.tBodies && table.tBodies[0];
         if (!tbody) return [];
@@ -402,7 +516,6 @@
         Array.from(tbody.rows).forEach(tr => {
             if (isPinnedRow(tr)) return;
 
-            // Show values available under other active column filters (Excel cascading behavior)
             let matchesOthers = true;
             for (const [th, fRule] of state.filters.entries()) {
                 if (th === targetTh) continue;
@@ -420,26 +533,38 @@
             }
 
             const val = getCellFilterText(getCellAtCol(tr, colIndex));
-            // Always keep currently selected items of targetTh visible even if excluded elsewhere, plus matching rows
             const currRule = state.filters.get(targetTh);
             if (matchesOthers || (currRule && currRule.selected && currRule.selected.has(val))) {
                 uniqueSet.add(val);
             }
         });
 
-        return Array.from(uniqueSet).sort((a, b) => compareCellValues(a, b, 'asc'));
+        return Array.from(uniqueSet)
+            .sort((a, b) => compareCellValues(a, b, 'asc'))
+            .map(v => ({ value: v, label: getDisplayLabelForValue(v) }));
     }
 
     function closePopup() {
-        if (activeSubmenu) {
-            activeSubmenu.remove();
-            activeSubmenu = null;
-        }
         if (activePopup) {
             activePopup.remove();
             activePopup = null;
         }
         activeContext = null;
+    }
+
+    function positionPopupNearButton(popup, btn) {
+        const rect = btn.getBoundingClientRect();
+        const popW = popup.offsetWidth || 286;
+        const popH = popup.offsetHeight || 400;
+        let left = rect.right - popW;
+        if (left < 8) left = Math.max(8, rect.left);
+        if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
+        let top = rect.bottom + 4;
+        if (top + popH > window.innerHeight - 8) {
+            top = Math.max(8, rect.top - popH - 4);
+        }
+        popup.style.left = left + 'px';
+        popup.style.top = top + 'px';
     }
 
     function ensureStyles() {
@@ -448,51 +573,53 @@
         style.id = 'excel-auto-filter-styles';
         style.textContent = `
             th.excel-filter-th {
-                padding-right: 22px !important;
+                padding-right: 30px !important;
             }
             .excel-col-filter-btn {
                 position: absolute;
-                right: 3px;
+                right: 4px;
                 top: 50%;
                 transform: translateY(-50%);
-                width: 16px;
-                height: 16px;
+                width: 22px;
+                height: 22px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                border-radius: 3px;
-                border: 1px solid rgba(100, 116, 139, 0.35);
-                background: rgba(255, 255, 255, 0.85);
-                color: #475569;
-                font-size: 9px;
+                border-radius: 4px;
+                border: 1px solid #94a3b8;
+                background: rgba(255, 255, 255, 0.96);
+                color: #334155;
+                font-size: 11px;
                 font-weight: 700;
                 line-height: 1;
                 cursor: pointer;
                 padding: 0;
-                z-index: 3;
+                z-index: 4;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
                 transition: all 0.15s ease;
             }
             .excel-col-filter-btn:hover {
-                background: #e2e8f0;
-                color: #0f172a;
-                border-color: #64748b;
+                background: #dbeafe;
+                color: #1d4ed8;
+                border-color: #3b82f6;
             }
             .excel-col-filter-btn.is-filtered,
             .excel-col-filter-btn.is-sorted {
                 background: #2563eb;
                 color: #ffffff;
                 border-color: #1d4ed8;
+                box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
             }
             .excel-filter-popup {
                 position: fixed;
                 z-index: 999999;
-                width: 268px;
+                width: 288px;
                 background: #ffffff;
                 border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+                border-radius: 8px;
+                box-shadow: 0 14px 34px rgba(15, 23, 42, 0.24);
                 font-family: inherit;
-                font-size: 12px;
+                font-size: 12.5px;
                 color: #1e293b;
                 user-select: none;
             }
@@ -501,11 +628,11 @@
                 align-items: center;
                 gap: 8px;
                 width: 100%;
-                padding: 6px 12px;
+                padding: 7px 12px;
                 border: none;
                 background: transparent;
                 text-align: left;
-                font-size: 12px;
+                font-size: 12.5px;
                 color: #1e293b;
                 cursor: pointer;
             }
@@ -532,21 +659,29 @@
             }
             .excel-filter-search {
                 width: 100%;
-                padding: 5px 8px;
+                padding: 6px 9px;
                 border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                font-size: 12px;
+                border-radius: 5px;
+                font-size: 12.5px;
                 outline: none;
                 box-sizing: border-box;
             }
             .excel-filter-search:focus {
                 border-color: #2563eb;
+                box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+            }
+            .excel-filter-scope-note {
+                margin: 0 10px 4px;
+                padding: 3px 7px;
+                border-radius: 4px;
+                font-size: 11px;
+                line-height: 1.35;
             }
             .excel-filter-valuelist {
                 margin: 0 10px 8px;
                 border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                max-height: 210px;
+                border-radius: 5px;
+                max-height: 225px;
                 overflow-y: auto;
                 padding: 4px 6px;
                 background: #ffffff;
@@ -555,9 +690,9 @@
                 display: flex;
                 align-items: center;
                 gap: 7px;
-                padding: 3px 4px;
+                padding: 4px 4px;
                 cursor: pointer;
-                border-radius: 3px;
+                border-radius: 4px;
                 font-size: 12px;
                 white-space: nowrap;
                 overflow: hidden;
@@ -567,8 +702,8 @@
                 background: #f1f5f9;
             }
             .excel-filter-val-item input[type="checkbox"] {
-                width: 13px;
-                height: 13px;
+                width: 14px;
+                height: 14px;
                 margin: 0;
                 flex-shrink: 0;
                 accent-color: #2563eb;
@@ -582,16 +717,16 @@
                 padding: 8px 10px;
                 border-top: 1px solid #e2e8f0;
                 background: #f8fafc;
-                border-radius: 0 0 6px 6px;
+                border-radius: 0 0 8px 8px;
             }
             .excel-filter-btn-ok {
-                padding: 4px 16px;
+                padding: 5px 16px;
                 border: 1px solid #0f172a;
                 background: #ffffff;
                 color: #0f172a;
                 font-size: 12px;
                 font-weight: 700;
-                border-radius: 4px;
+                border-radius: 5px;
                 cursor: pointer;
             }
             .excel-filter-btn-ok:hover {
@@ -599,13 +734,13 @@
                 color: #ffffff;
             }
             .excel-filter-btn-cancel {
-                padding: 4px 12px;
+                padding: 5px 12px;
                 border: 1px solid #cbd5e1;
                 background: #ffffff;
                 color: #475569;
                 font-size: 12px;
                 font-weight: 600;
-                border-radius: 4px;
+                border-radius: 5px;
                 cursor: pointer;
             }
             .excel-filter-btn-cancel:hover {
@@ -616,7 +751,7 @@
                 padding: 6px;
                 background: #f8fafc;
                 border: 1px solid #cbd5e1;
-                border-radius: 4px;
+                border-radius: 5px;
                 display: flex;
                 flex-direction: column;
                 gap: 5px;
@@ -628,7 +763,6 @@
     function openFilterPopup(btn, table, th) {
         if (!isDesktopMode()) return;
 
-        // Clicking same button again closes popup
         if (activePopup && activeContext && activeContext.th === th) {
             closePopup();
             return;
@@ -640,17 +774,15 @@
         const matchLeaf = leafHeaders.find(item => item.th === th);
         if (!matchLeaf) return;
 
+        const serverMode = isServerColumn(table, th);
+        const serverUrl = getServerUrl(table);
+        const colKey = th.getAttribute('data-excel-col') || '';
         const colIndex = matchLeaf.colIndex;
         const colTitle = getCleanHeaderTitle(th);
         const state = getTableState(table);
         const existingFilter = state.filters.get(th);
         const isSortedAsc = state.sort && state.sort.th === th && state.sort.dir === 'asc';
         const isSortedDesc = state.sort && state.sort.th === th && state.sort.dir === 'desc';
-
-        const allValues = getUniqueColumnValues(table, th, colIndex);
-        let tempSelected = existingFilter && existingFilter.selected !== null
-            ? new Set(existingFilter.selected)
-            : new Set(allValues);
 
         let textOp = existingFilter ? (existingFilter.textOp || '') : '';
         let textVal = existingFilter ? (existingFilter.textVal || '') : '';
@@ -660,28 +792,28 @@
         popup.innerHTML = `
             <div style="padding: 4px 0;">
                 <button type="button" class="excel-filter-menu-item ${isSortedAsc ? 'is-active' : ''}" data-action="sort-asc">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;font-weight:800;color:#1d4ed8;">A↓Z</span>
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;font-weight:800;color:#1d4ed8;">A↓Z</span>
                     <span>Sort A to Z</span>
                 </button>
                 <button type="button" class="excel-filter-menu-item ${isSortedDesc ? 'is-active' : ''}" data-action="sort-desc">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;font-weight:800;color:#1d4ed8;">Z↓A</span>
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;font-weight:800;color:#1d4ed8;">Z↓A</span>
                     <span>Sort Z to A</span>
                 </button>
             </div>
             <div class="excel-filter-sep"></div>
             <div style="padding: 2px 0;">
                 <button type="button" class="excel-filter-menu-item" data-action="clear-col" ${existingFilter ? '' : 'disabled'}>
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;">✕</span>
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;">✕</span>
                     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Clear Filter From "${escapeHtml(colTitle)}"</span>
                 </button>
                 <button type="button" class="excel-filter-menu-item ${textOp ? 'is-active' : ''}" data-action="toggle-text-filter">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;">☰</span>
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;">☰</span>
                     <span style="flex:1;">Text / Number Filters</span>
                     <span style="font-size:10px;color:#64748b;">▸</span>
                 </button>
             </div>
             <div class="excel-filter-text-box" style="${textOp ? '' : 'display:none;'}">
-                <select class="excel-text-op" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;background:#fff;">
+                <select class="excel-text-op" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;">
                     <option value="">-- Điều kiện --</option>
                     <option value="contains" ${textOp === 'contains' ? 'selected' : ''}>Contains (Chứa)</option>
                     <option value="not_contains" ${textOp === 'not_contains' ? 'selected' : ''}>Does Not Contain (Không chứa)</option>
@@ -692,12 +824,13 @@
                     <option value="lt" ${textOp === 'lt' ? 'selected' : ''}>Less Than (&lt; Số/Ngày)</option>
                 </select>
                 <input type="text" class="excel-text-val" value="${escapeHtml(textVal)}" placeholder="Nhập giá trị lọc..."
-                    style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;box-sizing:border-box;">
+                    style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;box-sizing:border-box;">
             </div>
             <div class="excel-filter-sep"></div>
             <div class="excel-filter-search-wrap">
-                <input type="text" class="excel-filter-search" placeholder="Search">
+                <input type="text" class="excel-filter-search" placeholder="${serverMode ? 'Tìm trong toàn bộ dữ liệu...' : 'Search'}">
             </div>
+            <div class="excel-filter-scope-note" style="display:none;"></div>
             <div class="excel-filter-valuelist">
                 <label class="excel-filter-val-item" style="font-weight:700; border-bottom:1px solid #f1f5f9; margin-bottom:2px; padding-bottom:4px;">
                     <input type="checkbox" class="excel-select-all">
@@ -706,7 +839,7 @@
                 <div class="excel-filter-items-container"></div>
             </div>
             <div class="excel-filter-footer">
-                ${state.filters.size > 0 ? '<button type="button" class="excel-filter-btn-cancel" data-action="clear-all" style="margin-right:auto;color:#dc2626;border-color:#fecaca;">Xóa hết</button>' : ''}
+                ${(state.filters.size > 0 || state.sort) ? '<button type="button" class="excel-filter-btn-cancel" data-action="clear-all" style="margin-right:auto;color:#dc2626;border-color:#fecaca;">Xóa hết</button>' : ''}
                 <button type="button" class="excel-filter-btn-ok">OK</button>
                 <button type="button" class="excel-filter-btn-cancel" data-action="cancel">Cancel</button>
             </div>
@@ -714,111 +847,256 @@
 
         document.body.appendChild(popup);
         activePopup = popup;
-        activeContext = { table, th, state };
-
-        // Position near button, clamped within viewport
-        const rect = btn.getBoundingClientRect();
-        const popW = popup.offsetWidth || 268;
-        const popH = popup.offsetHeight || 380;
-        let left = rect.right - popW;
-        if (left < 8) left = Math.max(8, rect.left);
-        if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
-        let top = rect.bottom + 4;
-        if (top + popH > window.innerHeight - 8) {
-            top = Math.max(8, rect.top - popH - 4);
-        }
-        popup.style.left = left + 'px';
-        popup.style.top = top + 'px';
+        activeContext = { table, th, btn, state };
+        positionPopupNearButton(popup, btn);
 
         const itemsContainer = popup.querySelector('.excel-filter-items-container');
         const selectAllCb = popup.querySelector('.excel-select-all');
         const searchInput = popup.querySelector('.excel-filter-search');
+        const scopeNote = popup.querySelector('.excel-filter-scope-note');
         const textBox = popup.querySelector('.excel-filter-text-box');
         const textOpSel = popup.querySelector('.excel-text-op');
         const textValInp = popup.querySelector('.excel-text-val');
 
-        let visibleValues = [...allValues];
+        let allItems = []; // [{ value, label }]
+        let visibleItems = [];
+        let serverHasMore = false;
+        let serverTotal = 0;
+        let tempSelected = existingFilter && existingFilter.selected !== null
+            ? new Set(existingFilter.selected)
+            : null; // null means "all currently checked by default"
+        let hasExistingSelection = !!(existingFilter && existingFilter.selected !== null);
+        let searchTimer = null;
+        let activeFetchId = 0;
+
+        function isValueChecked(val) {
+            if (tempSelected === null) return true;
+            return tempSelected.has(val);
+        }
+
+        function ensureTempSelectedInitialized() {
+            if (tempSelected === null) {
+                tempSelected = new Set(allItems.map(it => it.value));
+            }
+        }
 
         function syncSelectAllState() {
             if (!selectAllCb) return;
-            const totalVis = visibleValues.length;
-            const checkedVis = visibleValues.filter(v => tempSelected.has(v)).length;
+            const totalVis = visibleItems.length;
+            const checkedVis = visibleItems.filter(it => isValueChecked(it.value)).length;
             selectAllCb.checked = totalVis > 0 && checkedVis === totalVis;
             selectAllCb.indeterminate = checkedVis > 0 && checkedVis < totalVis;
         }
 
-        function renderValueItems(filterQuery = '') {
-            const q = filterQuery.trim().toLowerCase();
-            visibleValues = q
-                ? allValues.filter(v => getDisplayLabelForValue(v).toLowerCase().includes(q))
-                : [...allValues];
-
+        function renderVisibleItems() {
             itemsContainer.innerHTML = '';
-            visibleValues.forEach(val => {
+            visibleItems.forEach(item => {
                 const lbl = document.createElement('label');
                 lbl.className = 'excel-filter-val-item';
-                lbl.title = getDisplayLabelForValue(val);
+                lbl.title = item.label;
 
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
-                cb.checked = tempSelected.has(val);
+                cb.checked = isValueChecked(item.value);
                 cb.addEventListener('change', () => {
-                    if (cb.checked) tempSelected.add(val);
-                    else tempSelected.delete(val);
+                    ensureTempSelectedInitialized();
+                    if (cb.checked) tempSelected.add(item.value);
+                    else tempSelected.delete(item.value);
                     syncSelectAllState();
                 });
 
                 const span = document.createElement('span');
-                span.textContent = getDisplayLabelForValue(val);
-                if (val === '') span.style.color = '#64748b';
+                span.textContent = item.label;
+                if (item.value === '' || item.value === EMPTY_TOKEN) {
+                    span.style.color = '#64748b';
+                }
 
                 lbl.appendChild(cb);
                 lbl.appendChild(span);
                 itemsContainer.appendChild(lbl);
             });
 
-            if (visibleValues.length === 0) {
-                itemsContainer.innerHTML = '<div style="padding:8px;text-align:center;color:#94a3b8;font-size:11px;">Không tìm thấy giá trị</div>';
+            if (visibleItems.length === 0) {
+                itemsContainer.innerHTML = '<div style="padding:10px;text-align:center;color:#94a3b8;font-size:11.5px;">Không tìm thấy giá trị</div>';
             }
             syncSelectAllState();
         }
 
-        renderValueItems();
+        function filterLocalAndRender(filterQuery = '') {
+            const q = filterQuery.trim().toLowerCase();
+            visibleItems = q
+                ? allItems.filter(it => (it.label || '').toLowerCase().includes(q))
+                : [...allItems];
+            renderVisibleItems();
+        }
+
+        function updateScopeNote(html, bg, color) {
+            if (!scopeNote) return;
+            if (!html) {
+                scopeNote.style.display = 'none';
+                scopeNote.innerHTML = '';
+                return;
+            }
+            scopeNote.style.display = 'block';
+            scopeNote.style.background = bg;
+            scopeNote.style.color = color;
+            scopeNote.innerHTML = html;
+        }
+
+        async function fetchServerValues(queryStr = '') {
+            const fetchId = ++activeFetchId;
+            itemsContainer.innerHTML = '<div style="padding:12px;text-align:center;color:#64748b;font-size:11.5px;">Đang tải toàn bộ dữ liệu...</div>';
+
+            const params = new URLSearchParams(window.location.search);
+            params.delete('page');
+            removeServerColFilterParams(params, colKey);
+            params.set('col', colKey);
+            if (queryStr.trim() !== '') {
+                params.set('q', queryStr.trim());
+            } else {
+                params.delete('q');
+            }
+
+            // Ensure currently selected values stay included when no search query
+            if (hasExistingSelection && existingFilter?.selected) {
+                Array.from(existingFilter.selected).forEach(sv => {
+                    params.append('include_values[]', sv);
+                });
+            }
+
+            try {
+                const resp = await fetch(`${serverUrl}?${params.toString()}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+                if (fetchId !== activeFetchId || activePopup !== popup) return;
+
+                allItems = Array.isArray(data.values) ? data.values.map(item => ({
+                    value: String(item.value ?? ''),
+                    label: String(item.label ?? getDisplayLabelForValue(item.value ?? ''))
+                })) : [];
+                serverHasMore = !!data.has_more;
+                serverTotal = Number(data.total || allItems.length);
+                visibleItems = [...allItems];
+
+                if (tempSelected === null && !hasExistingSelection) {
+                    // Fresh unfiltered popup: all checked conceptually
+                    tempSelected = null;
+                } else if (tempSelected !== null) {
+                    // Keep previously known checked set + check newly searched matches if user hasn't explicitly unchecked
+                }
+
+                if (serverHasMore) {
+                    updateScopeNote(
+                        `Đang hiện <strong>${allItems.length}</strong>/${serverTotal} giá trị. Gõ ô tìm để lọc thêm toàn DB.`,
+                        '#eff6ff',
+                        '#1d4ed8'
+                    );
+                } else {
+                    updateScopeNote(
+                        `Toàn bộ <strong>${allItems.length}</strong> giá trị trong dữ liệu đang lọc.`,
+                        '#f0fdf4',
+                        '#15803d'
+                    );
+                }
+
+                renderVisibleItems();
+            } catch (err) {
+                if (fetchId !== activeFetchId || activePopup !== popup) return;
+                itemsContainer.innerHTML = `<div style="padding:10px;text-align:center;color:#dc2626;font-size:11.5px;">Lỗi tải dữ liệu lọc (${escapeHtml(err.message)}).</div>`;
+            }
+        }
+
+        if (serverMode) {
+            fetchServerValues('');
+        } else {
+            allItems = getUniqueColumnValuesClient(table, th, colIndex);
+            tempSelected = existingFilter && existingFilter.selected !== null
+                ? new Set(existingFilter.selected)
+                : new Set(allItems.map(it => it.value));
+            filterLocalAndRender('');
+        }
 
         popup.addEventListener('click', e => e.stopPropagation());
 
         selectAllCb?.addEventListener('change', () => {
+            ensureTempSelectedInitialized();
             if (selectAllCb.checked) {
-                visibleValues.forEach(v => tempSelected.add(v));
+                visibleItems.forEach(it => tempSelected.add(it.value));
             } else {
-                visibleValues.forEach(v => tempSelected.delete(v));
+                visibleItems.forEach(it => tempSelected.delete(it.value));
             }
-            renderValueItems(searchInput.value);
+            renderVisibleItems();
         });
 
         searchInput?.addEventListener('input', () => {
-            renderValueItems(searchInput.value);
+            const q = searchInput.value;
+            if (serverMode && (serverHasMore || q.trim() === '')) {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    // When searching a fresh query in server mode, reset tempSelected if not yet explicitly customized
+                    if (!hasExistingSelection) {
+                        tempSelected = null;
+                    }
+                    fetchServerValues(q);
+                }, 250);
+            } else {
+                filterLocalAndRender(q);
+            }
+        });
+
+        searchInput?.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                popup.querySelector('.excel-filter-btn-ok')?.click();
+            }
         });
 
         popup.querySelector('[data-action="sort-asc"]')?.addEventListener('click', () => {
+            if (serverMode) {
+                navigateWithServerState(table, params => {
+                    params.set('excel_sort_col', colKey);
+                    params.set('excel_sort_dir', 'asc');
+                });
+                return;
+            }
             state.sort = { th, dir: 'asc' };
             applyTableFiltersAndSort(table);
             closePopup();
         });
 
         popup.querySelector('[data-action="sort-desc"]')?.addEventListener('click', () => {
+            if (serverMode) {
+                navigateWithServerState(table, params => {
+                    params.set('excel_sort_col', colKey);
+                    params.set('excel_sort_dir', 'desc');
+                });
+                return;
+            }
             state.sort = { th, dir: 'desc' };
             applyTableFiltersAndSort(table);
             closePopup();
         });
 
         popup.querySelector('[data-action="clear-col"]')?.addEventListener('click', () => {
+            if (serverMode) {
+                navigateWithServerState(table, params => {
+                    removeServerColFilterParams(params, colKey);
+                });
+                return;
+            }
             state.filters.delete(th);
             applyTableFiltersAndSort(table);
             closePopup();
         });
 
         popup.querySelector('[data-action="clear-all"]')?.addEventListener('click', () => {
+            if (serverMode) {
+                navigateWithServerState(table, params => removeAllServerFilterParams(params));
+                return;
+            }
+            state.sort = null;
             clearAllFilters(table);
             closePopup();
         });
@@ -838,16 +1116,58 @@
             const opVal = (textOpSel?.value || '').trim();
             const txtVal = (textValInp?.value || '').trim();
             const searchQ = (searchInput?.value || '').trim();
-
-            // If user typed in Search box and left Select All checked, Excel filters to visible searched items!
-            let effectiveSelected = tempSelected;
-            if (searchQ !== '' && visibleValues.length < allValues.length) {
-                effectiveSelected = new Set(visibleValues.filter(v => tempSelected.has(v)));
-            }
-
-            const allChecked = effectiveSelected.size === allValues.length;
             const hasTextRule = opVal !== '' && txtVal !== '';
 
+            if (serverMode) {
+                navigateWithServerState(table, params => {
+                    removeServerColFilterParams(params, colKey);
+
+                    // If searched with all visible items still checked and server truncated (>limit),
+                    // apply a DB-wide "contains" text filter so records beyond top-N also match!
+                    const allVisibleChecked = visibleItems.length > 0 && visibleItems.every(it => isValueChecked(it.value));
+                    if (searchQ !== '' && serverHasMore && allVisibleChecked && !hasTextRule) {
+                        params.set(`excel_filters[${colKey}][op]`, 'contains');
+                        params.set(`excel_filters[${colKey}][val]`, searchQ);
+                        return;
+                    }
+
+                    const selectedVisible = visibleItems.filter(it => isValueChecked(it.value)).map(it => it.value);
+                    const isUnfilteredAll = searchQ === '' && !serverHasMore && selectedVisible.length === allItems.length && allItems.length > 0;
+
+                    if (isUnfilteredAll && !hasTextRule) {
+                        return;
+                    }
+
+                    if (!isUnfilteredAll && !(tempSelected === null && searchQ === '')) {
+                        if (selectedVisible.length === 0 && !hasTextRule) {
+                            params.append(`excel_filters[${colKey}][values][]`, '__NONE__');
+                        } else {
+                            selectedVisible.forEach(val => {
+                                params.append(`excel_filters[${colKey}][values][]`, val === '' ? EMPTY_TOKEN : val);
+                            });
+                        }
+                    } else if (searchQ !== '' && visibleItems.length === 0 && !hasTextRule) {
+                        params.append(`excel_filters[${colKey}][values][]`, '__NONE__');
+                    }
+
+                    if (hasTextRule) {
+                        params.set(`excel_filters[${colKey}][op]`, opVal);
+                        params.set(`excel_filters[${colKey}][val]`, txtVal);
+                    }
+                });
+                return;
+            }
+
+            // Client-side OK apply
+            ensureTempSelectedInitialized();
+            let effectiveSelected = tempSelected;
+            if (searchQ !== '' && visibleItems.length < allItems.length) {
+                effectiveSelected = new Set(
+                    visibleItems.map(it => it.value).filter(v => tempSelected.has(v))
+                );
+            }
+
+            const allChecked = effectiveSelected.size === allItems.length;
             if (allChecked && !hasTextRule) {
                 state.filters.delete(th);
             } else {
@@ -892,7 +1212,7 @@
             btn.className = 'excel-col-filter-btn ledger-no-capture';
             btn.title = `Lọc & Sắp xếp cột "${title}"`;
             btn.setAttribute('draggable', 'false');
-            btn.innerHTML = `<svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
+            btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
 
             btn.addEventListener('mousedown', e => e.stopPropagation());
             btn.addEventListener('dragstart', e => { e.preventDefault(); e.stopPropagation(); });
@@ -913,7 +1233,6 @@
         document.querySelectorAll('table').forEach(enhanceTable);
     }
 
-    // Global close listeners
     document.addEventListener('click', e => {
         if (activePopup && !e.target.closest('.excel-filter-popup') && !e.target.closest('.excel-col-filter-btn')) {
             closePopup();
@@ -926,12 +1245,18 @@
         }
     });
 
+    // Reposition popup cleanly on scroll; only close if trigger button scrolls out of view
     window.addEventListener('scroll', e => {
-        if (!activePopup) return;
+        if (!activePopup || !activeContext || !activeContext.btn) return;
         if (e.target && e.target.closest && e.target.closest('.excel-filter-popup')) {
             return;
         }
-        closePopup();
+        const rect = activeContext.btn.getBoundingClientRect();
+        if (rect.width === 0 || rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+            closePopup();
+        } else {
+            positionPopupNearButton(activePopup, activeContext.btn);
+        }
     }, true);
 
     window.addEventListener('resize', () => {
@@ -945,7 +1270,6 @@
         if (!isDesktopMode()) return;
         enhanceAllTables();
 
-        // Watch for dynamically rendered tables (e.g., AJAX modals/tabs)
         const observer = new MutationObserver(mutations => {
             if (!isDesktopMode()) return;
             let foundNewTable = false;

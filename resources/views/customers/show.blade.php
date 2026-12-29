@@ -644,15 +644,15 @@
                         <table class="w-full text-xs" id="customerMergedLedgerTable" style="border-collapse: collapse; width: 100%;">
                             <thead>
                                 <tr style="background-color: #f1f5f9; color: #334155;">
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Ngày / Tháng</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em;">Khách Hàng / Nội Dung</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Số Đơn Hàng</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Tổng Tiền Đơn Hàng</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Thanh Toán</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #fefce8; color: #854d0e;">CK Tháng</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Ngày / Tháng">Ngày</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em;" title="Khách Hàng / Nội Dung">Nội dung</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Số Đơn Hàng">Số ĐH</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Tổng Tiền Đơn Hàng">Tiền đơn</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Thanh Toán">Tiền về</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #fefce8; color: #854d0e;" title="Chiết khấu tháng">CK Tháng</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #fff7ed; color: #9a3412;">Đối Trừ</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Thời Gian TT</th>
-                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #e2e8f0; color: #0f172a;">Công Nợ (Lũy Kế)</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Thời Gian Thanh Toán">Ngày TT</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #e2e8f0; color: #0f172a;" title="Công Nợ (Lũy Kế)">Công nợ</th>
                                     <th class="ledger-no-capture" style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">Thao tác</th>
                                 </tr>
                             </thead>
@@ -1174,12 +1174,12 @@
                             <tr class="bg-neutral-50 text-neutral-600 font-bold">
                                 <th class="w-12 text-center py-2.5">STT</th>
                                 <th class="py-2.5">Mã đơn</th>
-                                <th class="py-2.5">Tên công trình</th>
-                                <th class="py-2.5 text-center">Mã tấm (GV)</th>
+                                <th class="py-2.5" title="Tên công trình">Công trình</th>
+                                <th class="py-2.5 text-center" title="Mã tấm (GV)">Mã GV</th>
                                 <th class="w-32 text-center py-2.5">Ngày chốt</th>
                                 <th class="w-28 text-center py-2.5">Phân loại</th>
                                 <th class="w-32 text-center py-2.5">Trạng thái</th>
-                                <th class="w-36 text-right py-2.5">Tiền hàng (₫)</th>
+                                <th class="w-36 text-right py-2.5" title="Tiền hàng (₫)">Thành tiền</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1275,11 +1275,11 @@
                         <tr class="bg-neutral-50 text-neutral-600 font-bold">
                             <th class="w-12 text-center py-2.5">STT</th>
                             <th class="w-28 text-center py-2.5">Tháng</th>
-                            <th class="w-36 text-right py-2.5">Doanh số Acrylic (₫)</th>
+                            <th class="w-36 text-right py-2.5" title="Doanh số Acrylic (₫)">DT Acrylic</th>
                             <th class="w-24 text-center py-2.5">Mức CK</th>
-                            <th class="w-36 text-right py-2.5">Tiền giảm công nợ (₫)</th>
-                            <th class="py-2.5">Nội dung ghi chú</th>
-                            <th class="w-36 text-center py-2.5">Ngày cập nhật</th>
+                            <th class="w-36 text-right py-2.5" title="Tiền giảm công nợ (₫)">Tiền CK</th>
+                            <th class="py-2.5" title="Nội dung ghi chú">Ghi chú</th>
+                            <th class="w-36 text-center py-2.5" title="Ngày cập nhật">Cập nhật</th>
                             <th class="w-32 text-center py-2.5">Thao tác</th>
                         </tr>
                     </thead>
@@ -1402,12 +1402,12 @@
                     <thead>
                         <tr class="bg-neutral-50 text-neutral-600 font-bold border-b border-neutral-200">
                             <th class="w-12 text-center py-3">STT</th>
-                            <th class="w-32 text-center py-3">Ngày</th>
-                            <th class="w-40 text-right py-3">Nợ đầu ngày (₫)</th>
-                            <th class="w-44 text-right py-3">Phát sinh đơn (₫)</th>
-                            <th class="w-44 text-right py-3">Đã thanh toán (₫)</th>
-                            <th class="w-44 text-right py-3">Nợ cuối ngày (₫)</th>
-                            <th class="text-center py-3">Chi tiết trong ngày</th>
+                            <th class="w-32 text-center py-3" data-column-key="Ngày">Ngày</th>
+                            <th class="w-40 text-right py-3" data-column-key="Nợ đầu ngày (₫)" title="Nợ đầu ngày (₫)">Đầu ngày</th>
+                            <th class="w-44 text-right py-3" data-column-key="Phát sinh đơn (₫)" title="Phát sinh đơn (₫)">Phát sinh</th>
+                            <th class="w-44 text-right py-3" data-column-key="Đã thanh toán (₫)" title="Đã thanh toán (₫)">Tiền về</th>
+                            <th class="w-44 text-right py-3" data-column-key="Nợ cuối ngày (₫)" title="Nợ cuối ngày (₫)">Cuối ngày</th>
+                            <th class="text-center py-3" data-column-key="Chi tiết trong ngày" title="Chi tiết trong ngày">Chi tiết</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100">

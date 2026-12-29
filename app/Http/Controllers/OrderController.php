@@ -14,6 +14,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use App\Services\ServiceOrderService;
+use App\Support\ExcelFilterHelper;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
@@ -38,7 +39,7 @@ class OrderController extends Controller
         $this->glassOrderService = $glassOrderService;
         $this->serviceOrderService = $serviceOrderService;
 
-        $this->middleware('permission:view order',   ['only' => ['index', 'show', 'exportExcel', 'printLabels']]);
+        $this->middleware('permission:view order',   ['only' => ['index', 'show', 'exportExcel', 'printLabels', 'excelValues']]);
         $this->middleware('permission:add order',    ['only' => ['create', 'createByType', 'store']]);
         $this->middleware('permission:edit order',   ['only' => ['edit', 'update']]);
         $this->middleware(function ($request, $next) {
@@ -71,7 +72,7 @@ class OrderController extends Controller
 
     public function index(Request $request)
     {
-        $perPage = $request->input('per_page', 10);
+        $perPage = max(1, min(500, (int) $request->input('per_page', 10)));
         $search  = $request->input('search', '');
 
         $user = auth()->user();
@@ -95,6 +96,7 @@ class OrderController extends Controller
 
         $dateFilterData = [];
         $this->applyDateFilter($query, $request, 'order_date', $dateFilterData);
+        $this->applyOrderExcelFilters($query, $request, $isViewingNhapKho);
         $startDate = $dateFilterData['start_date'];
         $endDate = $dateFilterData['end_date'];
         $dateLabel = $dateFilterData['label'];
@@ -105,6 +107,7 @@ class OrderController extends Controller
         $baseTotalsQuery = Order::query();
         $this->applyOrderIndexFilters($baseTotalsQuery, $request, $isViewingNhapKho, $user);
         $this->applyDateFilter($baseTotalsQuery, $request, 'order_date');
+        $this->applyOrderExcelFilters($baseTotalsQuery, $request, $isViewingNhapKho);
 
         $totalOrdersCount = (int) (clone $baseTotalsQuery)->count();
         $totalAmountSum = $isViewingNhapKho ? 0.0 : (float) (clone $baseTotalsQuery)->sum('total_amount');
@@ -181,36 +184,42 @@ class OrderController extends Controller
             $totalAreaSum = round($totalAreaSum, 2);
         }
 
-        $deadlineThreshold = (int) \Illuminate\Support\Facades\Cache::get('deadline_warning_days', 0);
-        
-        if ($deadlineThreshold > 0) {
-            // Đưa các đơn bị cảnh báo lên đầu (true = 1, false = 0 -> xếp DESC để 1 lên trước)
-            $query->orderByRaw("
-                CASE 
-                    WHEN status NOT IN ('completed', 'cancelled', 'draft') 
-                     AND deadline IS NOT NULL 
-                     AND order_date <= NOW()
-                     AND deadline <= DATE_ADD(NOW(), INTERVAL ? HOUR)
-                    THEN 1
-                    ELSE 0
-                END DESC
-            ", [$deadlineThreshold * 24])
-            // Trong nhóm các đơn cảnh báo, đơn nào hạn gần nhất (hoặc quá hạn nhiều nhất) sẽ lên trước
-            ->orderByRaw("
-                CASE 
-                    WHEN status NOT IN ('completed', 'cancelled', 'draft') 
-                     AND deadline IS NOT NULL 
-                     AND order_date <= NOW()
-                     AND deadline <= DATE_ADD(NOW(), INTERVAL ? HOUR)
-                    THEN deadline
-                    ELSE NULL
-                END ASC
-            ", [$deadlineThreshold * 24]);
+        $excelSort = ExcelFilterHelper::parseSort($request);
+        if ($excelSort) {
+            $this->applyOrderExcelSort($query, $excelSort['col'], $excelSort['dir']);
+        } else {
+            $deadlineThreshold = (int) \Illuminate\Support\Facades\Cache::get('deadline_warning_days', 0);
+
+            if ($deadlineThreshold > 0) {
+                // Đưa các đơn bị cảnh báo lên đầu (true = 1, false = 0 -> xếp DESC để 1 lên trước)
+                $query->orderByRaw("
+                    CASE 
+                        WHEN status NOT IN ('completed', 'cancelled', 'draft') 
+                         AND deadline IS NOT NULL 
+                         AND order_date <= NOW()
+                         AND deadline <= DATE_ADD(NOW(), INTERVAL ? HOUR)
+                        THEN 1
+                        ELSE 0
+                    END DESC
+                ", [$deadlineThreshold * 24])
+                // Trong nhóm các đơn cảnh báo, đơn nào hạn gần nhất (hoặc quá hạn nhiều nhất) sẽ lên trước
+                ->orderByRaw("
+                    CASE 
+                        WHEN status NOT IN ('completed', 'cancelled', 'draft') 
+                         AND deadline IS NOT NULL 
+                         AND order_date <= NOW()
+                         AND deadline <= DATE_ADD(NOW(), INTERVAL ? HOUR)
+                        THEN deadline
+                        ELSE NULL
+                    END ASC
+                ", [$deadlineThreshold * 24]);
+            }
+
+            $query->orderByRaw('COALESCE(order_date, created_at) DESC')
+                ->orderBy('id', 'desc');
         }
 
-        $orders = $query->orderByRaw('COALESCE(order_date, created_at) DESC')
-            ->orderBy('id', 'desc')
-            ->paginate($perPage)
+        $orders = $query->paginate($perPage)
             ->withQueryString();
 
         if ($user && !$user->canViewAllMarketGroups()) {
@@ -3905,5 +3914,553 @@ class OrderController extends Controller
             'success',
             "Đã hoàn thành trọn vẹn {$stats['orders_completed']} đơn từ ngày {$cutoffLabel} trở xuống (cập nhật {$stats['updated_codes']} mã tấm, tạo {$stats['created_packages']} kiện mới, hoàn tất {$stats['completed_packages']} kiện & xác nhận giao hàng)."
         );
+    }
+
+    /**
+     * AJAX endpoint: trả về toàn bộ danh sách giá trị duy nhất cho bộ lọc Excel theo cột trên /orders.
+     */
+    public function excelValues(Request $request)
+    {
+        $col = trim((string) $request->input('col', ''));
+        $q = trim((string) $request->input('q', ''));
+        $includeValues = array_values(array_map('strval', (array) $request->input('include_values', [])));
+
+        $user = auth()->user();
+        $isViewingNhapKho = $request->input('filter_nhap_kho') == '1';
+
+        $baseQuery = Order::query();
+        $this->applyOrderIndexFilters($baseQuery, $request, $isViewingNhapKho, $user);
+        $this->applyDateFilter($baseQuery, $request, 'order_date');
+        $this->applyOrderExcelFilters($baseQuery, $request, $isViewingNhapKho, $col);
+
+        $items = [];
+        switch ($col) {
+            case 'order_code':
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(order_code), ''), CONCAT('Đơn nháp #', id)) as val")
+                    ->orderBy('val', 'asc')
+                    ->get();
+                foreach ($rows as $r) {
+                    $items[] = ['value' => (string) $r->val, 'label' => (string) $r->val];
+                }
+                break;
+
+            case 'type':
+                $typeLabels = [
+                    'acrylic' => 'Acrylic', 'min_late' => 'Min-Late', 'min_late_bm' => 'Min-Late BM',
+                    'glass' => 'Glass', 'Flywood' => 'Flywood', 'lic' => 'Gia công lic', 'service' => 'Dịch vụ & Vật tư',
+                ];
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT CASE WHEN relation_type = 'rework' THEN 'rework' ELSE COALESCE(NULLIF(TRIM(type), ''), '__EMPTY__') END as val")
+                    ->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $lbl = $tok === 'rework' ? 'Sửa tấm' : ($tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : ($typeLabels[$tok] ?? $tok));
+                    $items[] = ['value' => $tok, 'label' => $lbl];
+                }
+                usort($items, fn ($a, $b) => strcmp($a['label'], $b['label']));
+                break;
+
+            case 'status':
+                $statusLabels = [
+                    'sale_edit' => 'Chờ KT mở sửa', 'edit_requested' => 'Yêu cầu sửa',
+                    'pending' => 'Chờ xử lý', 'transferred' => 'Chuyển sản xuất',
+                    'in_production' => 'Đang sản xuất', 'completed' => 'Hoàn thành',
+                    'cancelled' => 'Đã hủy', 'draft' => 'Nháp',
+                ];
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT CASE
+                        WHEN rejected_step = 'sale_pending' AND edit_reason IS NOT NULL AND edit_reason != '' THEN 'sale_edit'
+                        WHEN edit_reason IS NOT NULL AND edit_reason != '' THEN 'edit_requested'
+                        ELSE status END as val")
+                    ->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $statusLabels[$tok] ?? $tok];
+                }
+                usort($items, fn ($a, $b) => strcmp($a['label'], $b['label']));
+                break;
+
+            case 'warehouse':
+                $hasIss = (clone $baseQuery)->whereHas('issues')->whereDoesntHave('receipts')->exists();
+                $hasRec = (clone $baseQuery)->whereDoesntHave('issues')->whereHas('receipts')->exists();
+                $hasBoth = (clone $baseQuery)->whereHas('issues')->whereHas('receipts')->exists();
+                $hasNone = (clone $baseQuery)->whereDoesntHave('issues')->whereDoesntHave('receipts')->exists();
+                if ($hasBoth) $items[] = ['value' => 'completed_both', 'label' => 'Đã đủ PXK & PNK'];
+                if ($hasIss)  $items[] = ['value' => 'issue_only', 'label' => 'Đã có PXK (chưa PNK)'];
+                if ($hasRec)  $items[] = ['value' => 'receipt_only', 'label' => 'Đã có PNK (chưa PXK)'];
+                if ($hasNone) $items[] = ['value' => 'none', 'label' => 'Chưa có PXK & PNK'];
+                break;
+
+            case 'construction_name':
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(customer_name), ''), '__EMPTY__') as val")
+                    ->orderByRaw("val = '__EMPTY__', val ASC")
+                    ->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'customer_name':
+                if ($isViewingNhapKho) {
+                    $items[] = ['value' => '__nhap_kho__', 'label' => 'Sản xuất nội bộ Gervin'];
+                } else {
+                    $custIds = (clone $baseQuery)->distinct()->pluck('customer_id')->all();
+                    if (in_array(null, $custIds, true)) {
+                        $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => '(Trống)'];
+                    }
+                    $nonNullIds = array_values(array_filter($custIds));
+                    if (!empty($nonNullIds)) {
+                        $custRows = \App\Models\Customer::whereIn('id', $nonNullIds)
+                            ->orderBy('name')
+                            ->get(['id', 'name', 'customer_code']);
+                        foreach ($custRows as $c) {
+                            $codePart = $c->customer_code ? " ({$c->customer_code})" : '';
+                            $items[] = ['value' => (string) $c->id, 'label' => "{$c->name}{$codePart}"];
+                        }
+                    }
+                }
+                break;
+
+            case 'sheets':
+            case 'area':
+                $orderMeta = (clone $baseQuery)->get(['id', 'relation_type']);
+                $nonReworkIds = $orderMeta->where('relation_type', '!=', 'rework')->pluck('id')->all();
+                $statsMap = $this->computeOrderSheetsAndAreaMap($nonReworkIds);
+                $distinct = [];
+                foreach ($orderMeta as $om) {
+                    $val = $om->relation_type === 'rework'
+                        ? 0.0
+                        : (float) ($statsMap[$om->id][$col] ?? 0.0);
+                    if ($col === 'area') $val = round($val, 2);
+                    else $val = round($val, 1);
+
+                    if ($val <= 0) {
+                        $distinct[ExcelFilterHelper::EMPTY_TOKEN] = ['num' => -1, 'label' => '(Trống)'];
+                    } else {
+                        $tok = (string) $val;
+                        $lbl = $col === 'area'
+                            ? number_format($val, 2, ',', '.') . ' m²'
+                            : (floor($val) == $val ? number_format($val, 0, ',', '.') : number_format($val, 1, ',', '.'));
+                        $distinct[$tok] = ['num' => $val, 'label' => $lbl];
+                    }
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+
+            case 'total_amount':
+                if ($isViewingNhapKho) {
+                    $items[] = ['value' => '0', 'label' => 'Không tính tiền'];
+                } else {
+                    $rows = (clone $baseQuery)
+                        ->selectRaw("DISTINCT ROUND(COALESCE(total_amount, 0), -3) as val")
+                        ->orderBy('val', 'asc')
+                        ->get();
+                    foreach ($rows as $r) {
+                        $num = (float) $r->val;
+                        $items[] = ['value' => (string) (int) $num, 'label' => number_format($num, 0, ',', '.') . '₫'];
+                    }
+                }
+                break;
+
+            case 'approval':
+                $appLabels = [
+                    'sale_edit' => 'Chờ KT mở sửa',
+                    'edit_req'  => 'Cần sửa đơn',
+                    'both'      => 'Đã duyệt (2/2)',
+                    'acc_only'  => 'KT đã duyệt (1/2)',
+                    'none'      => 'Chờ duyệt (0/2)',
+                ];
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT CASE
+                        WHEN rejected_step = 'sale_pending' AND edit_reason IS NOT NULL AND edit_reason != '' THEN 'sale_edit'
+                        WHEN edit_reason IS NOT NULL AND edit_reason != '' THEN 'edit_req'
+                        WHEN accountant_approved_by IS NOT NULL AND technical_approved_by IS NOT NULL THEN 'both'
+                        WHEN accountant_approved_by IS NOT NULL THEN 'acc_only'
+                        ELSE 'none' END as val")
+                    ->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $appLabels[$tok] ?? $tok];
+                }
+                break;
+
+            case 'phone':
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(phone), ''), '__EMPTY__') as val")
+                    ->orderByRaw("val = '__EMPTY__', val ASC")
+                    ->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'order_date':
+            case 'updated_at':
+            case 'deadline':
+                $expr = $col === 'order_date' ? 'COALESCE(order_date, created_at)' : $col;
+                $rows = (clone $baseQuery)
+                    ->selectRaw("DISTINCT DATE({$expr}) as d")
+                    ->orderByRaw("d IS NULL ASC, d DESC")
+                    ->get();
+                foreach ($rows as $r) {
+                    if (!$r->d) {
+                        $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => '(Trống)'];
+                    } else {
+                        $fmt = \Carbon\Carbon::parse($r->d)->format('d/m/Y');
+                        $items[] = ['value' => $fmt, 'label' => $fmt];
+                    }
+                }
+                break;
+        }
+
+        return response()->json(ExcelFilterHelper::buildJsonPayload($items, $q, 250, $includeValues));
+    }
+
+    /**
+     * Tính nhanh tổng tấm & m² theo order_id cho danh sách đơn không phải sửa tấm.
+     */
+    protected function computeOrderSheetsAndAreaMap(array $orderIds): array
+    {
+        $map = [];
+        if (empty($orderIds)) return $map;
+
+        foreach (array_chunk($orderIds, 1000) as $idChunk) {
+            $acRows = DB::table('acrylic_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->where(function ($q) {
+                    $q->whereNull('i.product_name')->orWhere('i.product_name', '!=', 'Công giả dày');
+                })
+                ->groupBy('s.order_id')
+                ->selectRaw("
+                    s.order_id,
+                    COALESCE(SUM(i.quantity), 0) as sheets,
+                    COALESCE(SUM(
+                        CASE
+                            WHEN COALESCE(i.wing_area, 0) > 0 THEN i.wing_area
+                            WHEN COALESCE(i.molding_length, 0) <= 0 AND COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 55
+                                THEN (i.height * i.width * GREATEST(1, COALESCE(i.quantity, 1))) / 1000000
+                            ELSE 0
+                        END
+                    ), 0) as area
+                ")
+                ->get();
+            foreach ($acRows as $r) {
+                $oid = (int) $r->order_id;
+                $map[$oid]['sheets'] = ($map[$oid]['sheets'] ?? 0) + (float) $r->sheets;
+                $map[$oid]['area']   = ($map[$oid]['area'] ?? 0) + (float) $r->area;
+            }
+
+            $glRows = DB::table('glass_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->groupBy('s.order_id')
+                ->selectRaw("
+                    s.order_id,
+                    COALESCE(SUM(i.wing_quantity), 0) as sheets,
+                    COALESCE(SUM(
+                        CASE
+                            WHEN COALESCE(i.area_m2, 0) > 0 THEN i.area_m2
+                            WHEN COALESCE(i.height, 0) > 0 AND COALESCE(i.width, 0) > 0
+                                THEN (i.height * i.width * GREATEST(1, COALESCE(i.wing_quantity, 1))) / 1000000
+                            ELSE 0
+                        END
+                    ), 0) as area
+                ")
+                ->get();
+            foreach ($glRows as $r) {
+                $oid = (int) $r->order_id;
+                $map[$oid]['sheets'] = ($map[$oid]['sheets'] ?? 0) + (float) $r->sheets;
+                $map[$oid]['area']   = ($map[$oid]['area'] ?? 0) + (float) $r->area;
+            }
+
+            $mlRows = DB::table('min_late_order_items as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $idChunk)
+                ->get(['s.order_id', 'i.quantity', 'i.size']);
+            foreach ($mlRows as $mlr) {
+                $oid = (int) $mlr->order_id;
+                $qty = (float) ($mlr->quantity ?? 0);
+                $map[$oid]['sheets'] = ($map[$oid]['sheets'] ?? 0) + $qty;
+                $size = is_string($mlr->size ?? null) ? (json_decode($mlr->size, true) ?? []) : [];
+                $h = (float) ($size['height'] ?? $size['dai'] ?? 0);
+                $w = (float) ($size['width'] ?? $size['rong'] ?? 0);
+                if ($h > 0 && $w > 0) {
+                    $map[$oid]['area'] = ($map[$oid]['area'] ?? 0) + ($h * $w * max(1, $qty)) / 1000000;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Áp dụng các bộ lọc Excel theo cột từ query params excel_filters[...] lên Order query.
+     */
+    protected function applyOrderExcelFilters($query, Request $request, bool $isViewingNhapKho, ?string $excludeCol = null): void
+    {
+        $filters = ExcelFilterHelper::parseFilters($request, $excludeCol);
+        if (empty($filters)) return;
+
+        foreach ($filters as $col => $rule) {
+            switch ($col) {
+                case 'order_code':
+                    ExcelFilterHelper::applyStringSqlFilter(
+                        $query,
+                        "COALESCE(NULLIF(TRIM(orders.order_code), ''), CONCAT('Đơn nháp #', orders.id))",
+                        $rule
+                    );
+                    break;
+
+                case 'type':
+                    $typeSql = "CASE WHEN orders.relation_type = 'rework' THEN 'rework' ELSE COALESCE(NULLIF(TRIM(orders.type), ''), '__EMPTY__') END";
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $placeholders = implode(',', array_fill(0, count($vals), '?'));
+                            $query->whereRaw("({$typeSql}) IN ({$placeholders})", $vals);
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $labelSql = "CASE
+                            WHEN orders.relation_type = 'rework' THEN 'Sửa tấm'
+                            WHEN orders.type = 'acrylic' THEN 'Acrylic'
+                            WHEN orders.type = 'min_late' THEN 'Min-Late'
+                            WHEN orders.type = 'min_late_bm' THEN 'Min-Late BM'
+                            WHEN orders.type = 'glass' THEN 'Glass'
+                            WHEN orders.type = 'Flywood' THEN 'Flywood'
+                            WHEN orders.type = 'lic' THEN 'Gia công lic'
+                            WHEN orders.type = 'service' THEN 'Dịch vụ & Vật tư'
+                            ELSE COALESCE(orders.type, '') END";
+                        ExcelFilterHelper::applyStringSqlOp($query, $labelSql, $rule['op'], $rule['val']);
+                    }
+                    break;
+
+                case 'status':
+                    $statusSql = "CASE
+                        WHEN orders.rejected_step = 'sale_pending' AND orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'sale_edit'
+                        WHEN orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'edit_requested'
+                        ELSE orders.status END";
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $placeholders = implode(',', array_fill(0, count($vals), '?'));
+                            $query->whereRaw("({$statusSql}) IN ({$placeholders})", $vals);
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $labelSql = "CASE
+                            WHEN orders.rejected_step = 'sale_pending' AND orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'Chờ KT mở sửa'
+                            WHEN orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'Yêu cầu sửa'
+                            WHEN orders.status = 'pending' THEN 'Chờ xử lý'
+                            WHEN orders.status = 'transferred' THEN 'Chuyển sản xuất'
+                            WHEN orders.status = 'in_production' THEN 'Đang sản xuất'
+                            WHEN orders.status = 'completed' THEN 'Hoàn thành'
+                            WHEN orders.status = 'cancelled' THEN 'Đã hủy'
+                            WHEN orders.status = 'draft' THEN 'Nháp'
+                            ELSE COALESCE(orders.status, '') END";
+                        ExcelFilterHelper::applyStringSqlOp($query, $labelSql, $rule['op'], $rule['val']);
+                    }
+                    break;
+
+                case 'warehouse':
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $query->where(function ($sub) use ($vals) {
+                                foreach ($vals as $v) {
+                                    if ($v === 'completed_both') {
+                                        $sub->orWhere(fn ($q) => $q->whereHas('issues')->whereHas('receipts'));
+                                    } elseif ($v === 'issue_only') {
+                                        $sub->orWhere(fn ($q) => $q->whereHas('issues')->whereDoesntHave('receipts'));
+                                    } elseif ($v === 'receipt_only') {
+                                        $sub->orWhere(fn ($q) => $q->whereDoesntHave('issues')->whereHas('receipts'));
+                                    } elseif ($v === 'none') {
+                                        $sub->orWhere(fn ($q) => $q->whereDoesntHave('issues')->whereDoesntHave('receipts'));
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $vTxt = $rule['val'];
+                        if ($rule['op'] === 'contains') {
+                            $query->where(function ($sub) use ($vTxt) {
+                                $sub->whereHas('issues', fn ($iq) => $iq->where('code', 'like', "%{$vTxt}%"))
+                                    ->orWhereHas('receipts', fn ($rq) => $rq->where('code', 'like', "%{$vTxt}%"));
+                            });
+                        }
+                    }
+                    break;
+
+                case 'construction_name':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'orders.customer_name', $rule);
+                    break;
+
+                case 'customer_name':
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } elseif (!$isViewingNhapKho) {
+                            $wantEmpty = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $ids = array_values(array_filter($vals, fn ($v) => is_numeric($v)));
+                            $query->where(function ($sub) use ($wantEmpty, $ids) {
+                                if ($wantEmpty) $sub->whereNull('orders.customer_id');
+                                if (!empty($ids)) $sub->orWhereIn('orders.customer_id', $ids);
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $vTxt = $rule['val'];
+                        $op = $rule['op'];
+                        $query->whereHas('customer', function ($cq) use ($op, $vTxt) {
+                            ExcelFilterHelper::applyStringSqlOp(
+                                $cq,
+                                "CONCAT(COALESCE(customers.name, ''), ' ', COALESCE(customers.customer_code, ''))",
+                                $op,
+                                $vTxt
+                            );
+                        });
+                    }
+                    break;
+
+                case 'sheets':
+                case 'area':
+                    $candidateRows = (clone $query)->get(['orders.id', 'orders.relation_type']);
+                    $nonReworkIds = $candidateRows->where('relation_type', '!=', 'rework')->pluck('id')->all();
+                    $statsMap = $this->computeOrderSheetsAndAreaMap($nonReworkIds);
+                    $matchedIds = [];
+                    foreach ($candidateRows as $cr) {
+                        $num = $cr->relation_type === 'rework' ? 0.0 : (float) ($statsMap[$cr->id][$col] ?? 0.0);
+                        $num = $col === 'area' ? round($num, 2) : round($num, 1);
+                        $tok = $num <= 0 ? ExcelFilterHelper::EMPTY_TOKEN : (string) $num;
+                        $lbl = $num <= 0 ? '(Trống)' : ($col === 'area' ? number_format($num, 2, ',', '.') : (string) $num);
+                        if (ExcelFilterHelper::matchesRule($tok === ExcelFilterHelper::EMPTY_TOKEN ? '' : (string) $num, $lbl, $rule, true)) {
+                            $matchedIds[] = $cr->id;
+                        }
+                    }
+                    $query->whereIn('orders.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    break;
+
+                case 'total_amount':
+                    ExcelFilterHelper::applyNumericSqlFilter($query, 'orders.total_amount', $rule, -3);
+                    break;
+
+                case 'approval':
+                    $appSql = "CASE
+                        WHEN orders.rejected_step = 'sale_pending' AND orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'sale_edit'
+                        WHEN orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'edit_req'
+                        WHEN orders.accountant_approved_by IS NOT NULL AND orders.technical_approved_by IS NOT NULL THEN 'both'
+                        WHEN orders.accountant_approved_by IS NOT NULL THEN 'acc_only'
+                        ELSE 'none' END";
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $placeholders = implode(',', array_fill(0, count($vals), '?'));
+                            $query->whereRaw("({$appSql}) IN ({$placeholders})", $vals);
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $labelSql = "CASE
+                            WHEN orders.rejected_step = 'sale_pending' AND orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'Chờ KT mở sửa'
+                            WHEN orders.edit_reason IS NOT NULL AND orders.edit_reason != '' THEN 'Cần sửa đơn'
+                            WHEN orders.accountant_approved_by IS NOT NULL AND orders.technical_approved_by IS NOT NULL THEN 'Đã duyệt (2/2)'
+                            WHEN orders.accountant_approved_by IS NOT NULL THEN 'KT đã duyệt (1/2)'
+                            ELSE 'Chờ duyệt (0/2)' END";
+                        ExcelFilterHelper::applyStringSqlOp($query, $labelSql, $rule['op'], $rule['val']);
+                    }
+                    break;
+
+                case 'phone':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'orders.phone', $rule);
+                    break;
+
+                case 'order_date':
+                case 'updated_at':
+                case 'deadline':
+                    $expr = $col === 'order_date' ? 'COALESCE(orders.order_date, orders.created_at)' : "orders.{$col}";
+                    ExcelFilterHelper::applyDateSqlFilter($query, $expr, $rule);
+                    break;
+            }
+        }
+    }
+
+    /**
+     * Sắp xếp toàn bộ bảng /orders theo cột Excel người dùng chọn.
+     */
+    protected function applyOrderExcelSort($query, string $col, string $dir): void
+    {
+        $direction = strtoupper($dir) === 'DESC' ? 'DESC' : 'ASC';
+
+        switch ($col) {
+            case 'order_code':
+                $query->orderByRaw("COALESCE(NULLIF(TRIM(orders.order_code), ''), CONCAT('Đơn nháp #', orders.id)) {$direction}");
+                break;
+            case 'type':
+                $query->orderByRaw("CASE WHEN orders.relation_type = 'rework' THEN 'Sửa tấm' ELSE COALESCE(orders.type, '') END {$direction}");
+                break;
+            case 'status':
+                $query->orderByRaw("COALESCE(orders.status, '') {$direction}");
+                break;
+            case 'warehouse':
+                $query->orderByRaw("((SELECT COUNT(*) FROM inventory_issues WHERE inventory_issues.order_id = orders.id) > 0) {$direction}, ((SELECT COUNT(*) FROM inventory_receipts WHERE inventory_receipts.order_id = orders.id) > 0) {$direction}");
+                break;
+            case 'construction_name':
+                $query->orderByRaw("COALESCE(orders.customer_name, '') {$direction}");
+                break;
+            case 'customer_name':
+                $query->orderByRaw("COALESCE((SELECT name FROM customers WHERE customers.id = orders.customer_id LIMIT 1), '') {$direction}");
+                break;
+            case 'sheets':
+            case 'area':
+                $rows = (clone $query)->get(['orders.id', 'orders.relation_type']);
+                $nonReworkIds = $rows->where('relation_type', '!=', 'rework')->pluck('id')->all();
+                $statsMap = $this->computeOrderSheetsAndAreaMap($nonReworkIds);
+                $ids = $rows->pluck('id')->all();
+                usort($ids, function ($a, $b) use ($statsMap, $col, $direction) {
+                    $va = (float) ($statsMap[$a][$col] ?? 0.0);
+                    $vb = (float) ($statsMap[$b][$col] ?? 0.0);
+                    return $direction === 'DESC' ? ($vb <=> $va) : ($va <=> $vb);
+                });
+                if (!empty($ids)) {
+                    $query->orderByRaw('FIELD(orders.id, ' . implode(',', array_map('intval', $ids)) . ')');
+                }
+                break;
+            case 'total_amount':
+                $query->orderByRaw("COALESCE(orders.total_amount, 0) {$direction}");
+                break;
+            case 'approval':
+                $query->orderByRaw("(CASE WHEN orders.accountant_approved_by IS NOT NULL AND orders.technical_approved_by IS NOT NULL THEN 3 WHEN orders.accountant_approved_by IS NOT NULL THEN 2 WHEN orders.rejected_step = 'sale_pending' THEN 1 ELSE 0 END) {$direction}");
+                break;
+            case 'phone':
+                $query->orderByRaw("COALESCE(orders.phone, '') {$direction}");
+                break;
+            case 'order_date':
+                $query->orderByRaw("COALESCE(orders.order_date, orders.created_at) {$direction}");
+                break;
+            case 'updated_at':
+                $query->orderByRaw("orders.updated_at {$direction}");
+                break;
+            case 'deadline':
+                $query->orderByRaw("orders.deadline IS NULL ASC, orders.deadline {$direction}");
+                break;
+        }
+        $query->orderBy('orders.id', 'desc');
     }
 }

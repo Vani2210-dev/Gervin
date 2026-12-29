@@ -406,21 +406,21 @@
                         <tr class="bg-neutral-100 text-neutral-700 font-bold border-b border-neutral-200 text-xs">
                             <th style="width: 50px;" class="text-center py-3 px-2 sticky left-0 bg-neutral-100 z-10">STT</th>
                             <th style="width: 100px;" class="py-3 px-3 sticky left-[50px] bg-neutral-100 z-10">Mã KH</th>
-                            <th style="min-width: 180px;" class="py-3 px-3 sticky left-[150px] bg-neutral-100 z-10 border-r border-neutral-200">Khách hàng</th>
+                            <th style="min-width: 180px;" class="py-3 px-3 sticky left-[150px] bg-neutral-100 z-10 border-r border-neutral-200" title="Khách hàng">Tên</th>
                             <th style="min-width: 140px;" class="py-3 px-3 text-center">Trạng thái</th>
-                            <th style="min-width: 120px;" class="py-3 px-3">Số điện thoại</th>
-                            <th style="min-width: 260px;" class="py-3 px-3">Địa chỉ & Bản đồ GPS</th>
-                            <th style="min-width: 140px;" class="py-3 px-3 text-center">Ảnh hiện trường</th>
-                            <th style="min-width: 160px;" class="py-3 px-3">Đối tác hợp tác</th>
-                            <th style="min-width: 130px;" class="py-3 px-3">Quy mô xưởng</th>
+                            <th style="min-width: 120px;" class="py-3 px-3" title="Số điện thoại">SĐT</th>
+                            <th style="min-width: 260px;" class="py-3 px-3" title="Địa chỉ & Bản đồ GPS">Địa chỉ</th>
+                            <th style="min-width: 140px;" class="py-3 px-3 text-center" title="Ảnh hiện trường">Ảnh</th>
+                            <th style="min-width: 160px;" class="py-3 px-3" title="Đối tác hợp tác">Đối tác</th>
+                            <th style="min-width: 130px;" class="py-3 px-3" title="Quy mô xưởng">Quy mô</th>
                             <th style="min-width: 140px;" class="py-3 px-3">Tính cách KH</th>
-                            <th style="min-width: 220px;" class="py-3 px-3">Phản ánh về Gervin</th>
+                            <th style="min-width: 220px;" class="py-3 px-3" title="Phản ánh về Gervin">Phản ánh</th>
                             <th style="min-width: 220px;" class="py-3 px-3">Đề xuất KH</th>
                             <th style="min-width: 220px;" class="py-3 px-3">Đề xuất Sale</th>
                             <th style="min-width: 150px;" class="py-3 px-3">Chính sách</th>
                             <th style="min-width: 120px;" class="py-3 px-3 text-right">Định mức nợ</th>
                             <th style="min-width: 130px;" class="py-3 px-3 text-right">Công nợ</th>
-                            <th style="min-width: 130px;" class="py-3 px-3 text-right">Đã thanh toán</th>
+                            <th style="min-width: 130px;" class="py-3 px-3 text-right" title="Đã thanh toán">Tiền về</th>
                             <th style="width: 80px;" class="py-3 px-3 text-center">Bỏ nhóm</th>
                         </tr>
                     </thead>

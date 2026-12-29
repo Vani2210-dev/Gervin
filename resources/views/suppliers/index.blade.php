@@ -175,13 +175,13 @@
                             <tr class="bg-neutral-50 text-neutral-700">
                                 <th scope="col" class="w-12 text-center">STT</th>
                                 <th scope="col" class="w-28 text-left">Mã NCC</th>
-                                <th scope="col" class="min-w-[200px] text-left">Tên nhà cung cấp</th>
-                                <th scope="col" class="w-32 text-left">Người liên hệ</th>
-                                <th scope="col" class="w-32 text-left">Số điện thoại</th>
-                                <th scope="col" class="min-w-[180px] text-left">Địa chỉ / MST</th>
-                                <th scope="col" class="w-32 text-end">Tổng tiền nhập</th>
-                                <th scope="col" class="w-32 text-end">Đã thanh toán</th>
-                                <th scope="col" class="w-36 text-end">Công nợ hiện tại</th>
+                                <th scope="col" class="min-w-[200px] text-left" data-column-key="Tên nhà cung cấp" title="Tên nhà cung cấp">Tên NCC</th>
+                                <th scope="col" class="w-32 text-left" data-column-key="Người liên hệ" title="Người liên hệ">Liên hệ</th>
+                                <th scope="col" class="w-32 text-left" data-column-key="Số điện thoại" title="Số điện thoại">SĐT</th>
+                                <th scope="col" class="min-w-[180px] text-left" data-column-key="Địa chỉ / MST" title="Địa chỉ / MST">Địa chỉ</th>
+                                <th scope="col" class="w-32 text-end" data-column-key="Tổng tiền nhập" title="Tổng tiền nhập">Tổng nhập</th>
+                                <th scope="col" class="w-32 text-end" data-column-key="Đã thanh toán" title="Đã thanh toán">Đã trả</th>
+                                <th scope="col" class="w-36 text-end" data-column-key="Công nợ hiện tại" title="Công nợ hiện tại">Công nợ</th>
                                 <th scope="col" class="w-28 text-center">Trạng thái</th>
                                 <th scope="col" class="w-36 text-center">Thao tác</th>
                             </tr>

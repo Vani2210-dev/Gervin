@@ -200,16 +200,16 @@
                                 <th class="py-3 px-3 text-center whitespace-nowrap" style="width: 50px; min-width: 50px;" data-column-name="STT">STT</th>
                                 <th class="py-3 px-3 whitespace-nowrap" style="min-width: 140px;" data-column-name="Mã SKU">Mã SKU</th>
                                 <th class="py-3 px-3 text-center whitespace-nowrap" style="min-width: 100px;" data-column-name="Mã gốc TQ">Mã gốc TQ</th>
-                                <th class="py-3 px-4" style="min-width: 380px; width: 420px;" data-column-name="Tên vật tư / Quy cách">Tên vật tư / Quy cách</th>
-                                <th class="py-3 px-3 whitespace-nowrap" style="min-width: 150px;" data-column-name="Kho lưu trữ">Kho lưu trữ</th>
-                                <th class="py-3 px-3 whitespace-nowrap" style="min-width: 130px;" data-column-name="Nhóm hàng">Nhóm hàng</th>
+                                <th class="py-3 px-4" style="min-width: 340px; width: 400px;" data-column-name="Tên vật tư" data-column-key="Tên vật tư / Quy cách" title="Tên vật tư / Quy cách">Tên vật tư</th>
+                                <th class="py-3 px-3 whitespace-nowrap" style="min-width: 120px;" data-column-name="Kho" data-column-key="Kho lưu trữ" title="Kho lưu trữ">Kho</th>
+                                <th class="py-3 px-3 whitespace-nowrap" style="min-width: 120px;" data-column-name="Nhóm hàng" data-column-key="Nhóm hàng">Nhóm hàng</th>
                                 <th class="py-3 px-3 text-center whitespace-nowrap" style="min-width: 65px;" data-column-name="ĐVT">ĐVT</th>
-                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 100px;" data-column-name="Tồn đầu kỳ">Tồn đầu kỳ</th>
-                                <th class="py-3 px-3 text-right text-emerald-700 whitespace-nowrap" style="min-width: 105px;" data-column-name="Nhận trong kỳ">Nhận trong kỳ</th>
-                                <th class="py-3 px-3 text-right text-rose-700 whitespace-nowrap" style="min-width: 105px;" data-column-name="Tiêu thụ trong kỳ">Tiêu thụ trong kỳ</th>
-                                <th class="py-3 px-3 text-right text-neutral-900 whitespace-nowrap" style="min-width: 105px;" data-column-name="Tồn cuối kỳ">Tồn cuối kỳ</th>
-                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 110px;" data-column-name="Giá mua">Giá mua</th>
-                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 120px;" data-column-name="Giá trị tồn">Giá trị tồn</th>
+                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 90px;" data-column-name="Đầu kỳ" data-column-key="Tồn đầu kỳ" title="Tồn đầu kỳ">Đầu kỳ</th>
+                                <th class="py-3 px-3 text-right text-emerald-700 whitespace-nowrap" style="min-width: 90px;" data-column-name="Nhập kỳ" data-column-key="Nhận trong kỳ" title="Nhận trong kỳ">Nhập kỳ</th>
+                                <th class="py-3 px-3 text-right text-rose-700 whitespace-nowrap" style="min-width: 90px;" data-column-name="Xuất kỳ" data-column-key="Tiêu thụ trong kỳ" title="Tiêu thụ trong kỳ">Xuất kỳ</th>
+                                <th class="py-3 px-3 text-right text-neutral-900 whitespace-nowrap" style="min-width: 90px;" data-column-name="Cuối kỳ" data-column-key="Tồn cuối kỳ" title="Tồn cuối kỳ">Cuối kỳ</th>
+                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 105px;" data-column-name="Giá mua">Giá mua</th>
+                                <th class="py-3 px-3 text-right whitespace-nowrap" style="min-width: 105px;" data-column-name="GT tồn" data-column-key="Giá trị tồn" title="Giá trị tồn">GT tồn</th>
                                 <th class="py-3 px-3 text-center whitespace-nowrap" style="min-width: 95px;" data-column-name="Trạng thái">Trạng thái</th>
                                 <th class="py-3 px-3 text-center whitespace-nowrap" style="width: 100px; min-width: 100px;" data-column-name="Thao tác">Thao tác</th>
                             </tr>

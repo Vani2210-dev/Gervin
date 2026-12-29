@@ -98,14 +98,8 @@
                     <div class="flex items-center flex-wrap gap-2">
                         {{-- Search --}}
                         <form method="GET" action="{{ route('orders.index') }}" class="navbar-search">
-                            @foreach(request()->except(['search', 'page']) as $k => $v)
-                                @if(is_array($v))
-                                    @foreach($v as $arrV)
-                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-                                    @endforeach
-                                @elseif($v !== null && $v !== '')
-                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-                                @endif
+                            @foreach(\App\Support\ExcelFilterHelper::flattenQueryParams(request()->except(['search', 'page'])) as $qp)
+                                <input type="hidden" name="{{ $qp['name'] }}" value="{{ $qp['value'] }}">
                             @endforeach
                             <div class="relative">
                                 <iconify-icon icon="solar:magnifer-linear" class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-base"></iconify-icon>
@@ -163,7 +157,8 @@
                             if ($hasActiveDateFilter) {
                                 $activeFilterCount++;
                             }
-                            $hasAnyFilter = $activeFilterCount > 0 || trim((string)$search) !== '';
+                            $hasExcelColFilter = !empty(\App\Support\ExcelFilterHelper::parseFilters(request())) || request()->filled('excel_sort_col');
+                            $hasAnyFilter = $activeFilterCount > 0 || trim((string)$search) !== '' || $hasExcelColFilter;
                         @endphp
 
                         <button type="button" onclick="openModal('filter-modal')"
@@ -234,18 +229,12 @@
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-medium text-secondary-light mb-0">Hiển thị</span>
                         <form method="GET" action="{{ route('orders.index') }}" id="perPageForm">
-                            @foreach(request()->except(['per_page', 'page']) as $k => $v)
-                                @if(is_array($v))
-                                    @foreach($v as $arrV)
-                                        <input type="hidden" name="{{ $k }}[]" value="{{ $arrV }}">
-                                    @endforeach
-                                @elseif($v !== null && $v !== '')
-                                    <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-                                @endif
+                            @foreach(\App\Support\ExcelFilterHelper::flattenQueryParams(request()->except(['per_page', 'page'])) as $qp)
+                                <input type="hidden" name="{{ $qp['name'] }}" value="{{ $qp['value'] }}">
                             @endforeach
                             <select name="per_page" class="form-select form-select-sm w-auto border-neutral-200 rounded-lg py-1 px-2 text-xs"
                                 onchange="document.getElementById('perPageForm').submit()">
-                                @foreach([10, 25, 50, 100] as $option)
+                                @foreach([10, 25, 50, 100, 200, 500] as $option)
                                 <option value="{{ $option }}" {{ $perPage == $option ? 'selected' : '' }}>{{ $option }}</option>
                                 @endforeach
                             </select>
@@ -367,7 +356,7 @@
                 @endif
 
                 <div class="table-responsive scroll-sm">
-                    <table class="table bordered-table sm-table mb-0 min-w-[1380px]" id="ordersTable">
+                    <table class="table bordered-table sm-table mb-0 min-w-[1380px]" id="ordersTable" data-excel-server-url="{{ route('orders.excel-values') }}">
                         <thead>
                             <tr>
                                 @if($canBulkDeleteOrders)
@@ -376,21 +365,21 @@
                                 </th>
                                 @endif
                                 <th scope="col" class="text-center px-3 whitespace-nowrap" style="width: 50px;">STT</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 120px;">Mã đơn</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 90px;">Loại đơn</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 110px;">Trạng thái</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 155px;">Phiếu kho (PXK / PNK)</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 130px;">Tên công trình</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 140px;">Tên khách hàng</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 85px;">Số tấm</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 110px;">Tổng diện tích</th>
-                                <th scope="col" class="text-end whitespace-nowrap px-3" style="min-width: 110px;">{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 140px;">Tiến trình duyệt</th>
-                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 105px;">Số điện thoại</th>
-                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 125px;">Ngày tạo đơn</th>
-                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 125px;">Ngày cập nhật</th>
-                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;">Hạn đơn</th>
-                                <th scope="col" class="text-center whitespace-nowrap px-3" style="width: 125px; min-width: 125px;">Hành động</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 115px;" data-excel-col="order_code" data-column-key="Mã đơn" title="Mã đơn hàng">Mã đơn</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 90px;" data-excel-col="type" data-column-key="Loại đơn" title="Loại đơn hàng">Loại</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 105px;" data-excel-col="status" data-column-key="Trạng thái" title="Trạng thái đơn hàng">Trạng thái</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 145px;" data-excel-col="warehouse" data-column-key="Phiếu kho (PXK / PNK)" title="Phiếu xuất kho / Phiếu nhập kho">PXK / PNK</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 120px;" data-excel-col="construction_name" data-column-key="Tên công trình" title="Tên công trình">Công trình</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 130px;" data-excel-col="customer_name" data-column-key="Tên khách hàng" title="Tên khách hàng">Tên</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 78px;" data-excel-col="sheets" data-column-key="Số tấm" title="Số tấm">Tấm</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 88px;" data-excel-col="area" data-column-key="Tổng diện tích" title="Tổng diện tích (m²)">m²</th>
+                                <th scope="col" class="text-end whitespace-nowrap px-3" style="min-width: 110px;" data-excel-col="total_amount" data-column-key="{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}" title="Tổng tiền đơn hàng">{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 120px;" data-excel-col="approval" data-column-key="Tiến trình duyệt" title="Tiến trình phê duyệt">Duyệt</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 100px;" data-excel-col="phone" data-column-key="Số điện thoại" title="Số điện thoại">SĐT</th>
+                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;" data-excel-col="order_date" data-column-key="Ngày tạo đơn" title="Ngày tạo đơn">Ngày tạo</th>
+                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;" data-excel-col="updated_at" data-column-key="Ngày cập nhật" title="Ngày cập nhật">Cập nhật</th>
+                                <th scope="col" class="whitespace-nowrap px-3" style="min-width: 105px;" data-excel-col="deadline" data-column-key="Hạn đơn" title="Hạn giao đơn">Hạn</th>
+                                <th scope="col" class="text-center whitespace-nowrap px-3" style="width: 120px; min-width: 120px;" data-column-key="Hành động" title="Thao tác">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>

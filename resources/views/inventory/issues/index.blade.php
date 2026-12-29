@@ -45,10 +45,10 @@
                                 <th class="py-3 px-4 w-12 text-center">STT</th>
                                 <th class="py-3 px-4 w-32">Mã phiếu</th>
                                 <th class="py-3 px-4 w-28">Ngày xuất</th>
-                                <th class="py-3 px-4 min-w-[180px]">Người / Bộ phận nhận</th>
+                                <th class="py-3 px-4 min-w-[180px]" title="Người / Bộ phận nhận">Người nhận</th>
                                 <th class="py-3 px-4 w-36">Kho xuất</th>
                                 <th class="py-3 px-4 w-24 text-center">Số loại VT</th>
-                                <th class="py-3 px-4 w-32 text-right">Tổng số lượng</th>
+                                <th class="py-3 px-4 w-32 text-right" title="Tổng số lượng">Tổng SL</th>
                                 <th class="py-3 px-4 w-36 text-right">Tổng tiền</th>
                                 <th class="py-3 px-4 min-w-[160px]">Ghi chú</th>
                                 <th class="py-3 px-4 w-28 text-center">Thao tác</th>

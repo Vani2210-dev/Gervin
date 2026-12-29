@@ -291,18 +291,18 @@
                     <thead>
                         <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap">
                             <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 w-10 text-center">STT</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">MÃ VÁN / SKU</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400">MÃ MÀU</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">LOẠI VÁN (CỐT VÁN)</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-center">ĐỘ DÀY</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right">CAO (mm)</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right">RỘNG (mm)</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-right">DT (m²)</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-center">SL</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400">VỊ TRÍ</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400">TRẠNG THÁI</th>
-                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400">GHI CHÚ</th>
-                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-right">THAO TÁC</th>
+                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="MÃ VÁN / SKU" title="Mã ván / SKU">Mã SKU</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="MÃ MÀU">Mã màu</th>
+                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="LOẠI VÁN (CỐT VÁN)" title="Loại ván (Cốt ván)">Cốt ván</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-center" data-column-key="ĐỘ DÀY">Độ dày</th>
+                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right" data-column-key="CAO (mm)" title="Cao (mm)">Cao</th>
+                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400 text-right" data-column-key="RỘNG (mm)" title="Rộng (mm)">Rộng</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-right" data-column-key="DT (m²)" title="Diện tích (m²)">m²</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-center" data-column-key="SL">SL</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="VỊ TRÍ">Vị trí</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="TRẠNG THÁI">Trạng thái</th>
+                            <th class="py-3 px-4 font-semibold text-neutral-600 dark:text-neutral-400" data-column-key="GHI CHÚ">Ghi chú</th>
+                            <th class="py-3 px-3 font-semibold text-neutral-600 dark:text-neutral-400 text-right">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800" id="stockTableBody">

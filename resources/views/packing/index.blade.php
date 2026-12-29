@@ -242,10 +242,10 @@
                             <tr class="packing-page__draft-head-row">
                                 <th scope="col" class="packing-page__draft-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
-                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
-                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--created-at border-r border-neutral-200 last:border-r-0">Thời gian tạo</th>
+                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0" title="Người đóng gói">Người đóng</th>
+                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--created-at border-r border-neutral-200 last:border-r-0" title="Thời gian tạo">Ngày tạo</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--count border-r border-neutral-200 last:border-r-0 text-center">Tiến độ</th>
-                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--action border-r border-neutral-200 last:border-r-0 text-end">Hành động</th>
+                                <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--action border-r border-neutral-200 last:border-r-0 text-end">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody class="packing-page__draft-tbody">
@@ -442,10 +442,10 @@
                             <tr class="packing-page__completed-head-row">
                                 <th scope="col" class="packing-page__completed-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
-                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--packer border-r border-neutral-200 last:border-r-0">Người đóng gói</th>
-                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--created-at border-r border-neutral-200 last:border-r-0">Thời gian tạo</th>
-                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--count border-r border-neutral-200 last:border-r-0 text-center">Số linh kiện</th>
-                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--action border-r border-neutral-200 last:border-r-0 text-end">Hành động</th>
+                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--packer border-r border-neutral-200 last:border-r-0" title="Người đóng gói">Người đóng</th>
+                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--created-at border-r border-neutral-200 last:border-r-0" title="Thời gian tạo">Ngày tạo</th>
+                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--count border-r border-neutral-200 last:border-r-0 text-center" title="Số linh kiện">SL tấm</th>
+                                <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--action border-r border-neutral-200 last:border-r-0 text-end">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody class="packing-page__completed-tbody">

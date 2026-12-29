@@ -346,19 +346,19 @@
                     <table class="table-excel mb-0">
                         <thead>
                             <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
-                                <th rowspan="2" class="w-24">Ngày đặt hàng</th>
+                                <th rowspan="2" class="w-24" title="Ngày đặt hàng">Ngày</th>
                                 <th rowspan="2" class="w-20">Mã KH</th>
                                 <th rowspan="2" class="w-44 text-left">Tên xưởng</th>
                                 <th rowspan="2" class="w-24">{{ $licBlock['codeLabel'] }}</th>
                                 <th rowspan="2" class="w-32">{{ $licBlock['mainColLabel'] }}</th>
-                                <th rowspan="2" class="w-20">Tổng số cánh</th>
+                                <th rowspan="2" class="w-20" title="Tổng số cánh">SL cánh</th>
                                 <th rowspan="2" class="w-20">m²</th>
                                 <th rowspan="2" class="w-24">Đơn Flywood</th>
                                 <th rowspan="2" class="w-28">{{ $licBlock['lateLabel'] }}</th>
-                                <th rowspan="2" class="w-28">Doanh số Min/Late K tính cho KD</th>
+                                <th rowspan="2" class="w-28" title="Doanh số Min/Late K tính cho KD">Min/Late K KD</th>
                                 <th rowspan="2" class="w-28">{{ $licBlock['discountLabel'] }}</th>
                                 <th rowspan="2" class="w-24">{{ $licBlock['warrantyLabel'] }}</th>
-                                <th colspan="2" class="bg-blue-100">Gia công cho May House</th>
+                                <th colspan="2" class="bg-blue-100" title="Gia công cho May House">May House</th>
                             </tr>
                             <tr class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800">
                                 <th class="w-24 bg-blue-50">LIC</th>
@@ -433,14 +433,14 @@
                     <table class="table-excel mb-0">
                         <thead>
                             <tr class="header-khaki-row text-center font-bold text-[10.5px] uppercase text-neutral-900">
-                                <th class="w-24">Ngày đặt hàng</th>
+                                <th class="w-24" title="Ngày đặt hàng">Ngày</th>
                                 <th class="w-20">Mã KH</th>
                                 <th class="w-48 text-left">Tên xưởng</th>
                                 <th class="w-24">{{ $glassBlock['codeLabel'] }}</th>
                                 <th class="w-32">Kính</th>
-                                <th class="w-24">Tổng số cánh</th>
-                                <th class="w-32">Gia công cho May House</th>
-                                <th class="w-28">ĐH Bảo hành</th>
+                                <th class="w-24" title="Tổng số cánh">SL cánh</th>
+                                <th class="w-32" title="Gia công cho May House">May House</th>
+                                <th class="w-28" title="Đơn hàng bảo hành">Bảo hành</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-200 text-[11px] text-neutral-800">
@@ -549,39 +549,37 @@
                         class="header-khaki-row text-center font-bold text-[11px] uppercase text-neutral-900 border-b border-neutral-400 bg-stone-200">
                         <th rowspan="2" class="w-10 border-r border-neutral-400">STT</th>
                         <th rowspan="2" class="w-20 border-r border-neutral-400">Mã KH</th>
-                        <th rowspan="2" class="w-48 border-r border-neutral-400 text-left pl-2">
-                            <div>Khách Hàng</div>
+                        <th rowspan="2" class="w-48 border-r border-neutral-400 text-left pl-2" title="Khách Hàng">
+                            <div>Tên KH</div>
                             @if($selectedStaffUser)
                                 <div class="text-[10px] font-normal italic text-neutral-500 normal-case tracking-normal mt-0.5">
                                     (NV: {{ $selectedStaffUser->user_code ? $selectedStaffUser->user_code . ' - ' : '' }}{{ $selectedStaffUser->name }})
                                 </div>
                             @endif
                         </th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Công nợ<br>tháng
-                            {{ $month - 1 > 0 ? $month - 1 : 12 }}</th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center">Định mức<br>công nợ</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Công nợ tháng {{ $month - 1 > 0 ? $month - 1 : 12 }}">Nợ T{{ $month - 1 > 0 ? $month - 1 : 12 }}</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Định mức công nợ">Định mức</th>
 
                         {{-- Gộp cột Acrylic --}}
-                        <th colspan="2" class="border-r border-neutral-400 bg-stone-300">Tổng doanh số Acrylic</th>
+                        <th colspan="2" class="border-r border-neutral-400 bg-stone-300" title="Tổng doanh số Acrylic">DT Acrylic</th>
 
-                        <th rowspan="2" class="w-28 border-r border-neutral-400">Doanh số<br>Cánh Kính</th>
-                        <th rowspan="2" class="w-32 border-r border-neutral-400">Doanh số đơn Melamin,<br>Laminate gia công
+                        <th rowspan="2" class="w-28 border-r border-neutral-400" title="Doanh số Cánh Kính">DS Kính</th>
+                        <th rowspan="2" class="w-32 border-r border-neutral-400" title="Doanh số đơn Melamin, Laminate gia công">DS Min/Late GC</th>
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 font-bold bg-amber-100" title="{{ $viewMode === 'month' ? 'Tổng tiền về trong tháng' : ($viewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}">
+                            Tiền về
                         </th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 font-bold bg-amber-100">
-                            {{ $viewMode === 'month' ? 'Tổng tiền về trong tháng' : ($viewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}
+                        <th rowspan="2" class="w-28 border-r border-neutral-400 font-bold" title="{{ $viewMode === 'month' ? 'Công nợ cuối tháng' : ($viewMode === 'range' ? 'Công nợ cuối kỳ' : 'Công nợ cuối ngày') }}">
+                            Nợ cuối
                         </th>
-                        <th rowspan="2" class="w-28 border-r border-neutral-400 font-bold">
-                            {{ $viewMode === 'month' ? 'Công nợ cuối tháng' : ($viewMode === 'range' ? 'Công nợ cuối kỳ' : 'Công nợ cuối ngày') }}
-                        </th>
-                        <th class="w-28 border-r border-neutral-400">So sánh với<br>công nợ định mức</th>
-                        <th rowspan="2" class="w-24 border-r border-neutral-400">Doanh thu<br>Laminate TM</th>
-                        <th rowspan="2" class="w-24">Doanh thu<br>Flywood</th>
+                        <th class="w-28 border-r border-neutral-400" title="So sánh với công nợ định mức">So định mức</th>
+                        <th rowspan="2" class="w-24 border-r border-neutral-400" title="Doanh thu Laminate TM">DT Late TM</th>
+                        <th rowspan="2" class="w-24" title="Doanh thu Flywood">DT Flywood</th>
                     </tr>
 
                     <tr
                         class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800 border-b border-neutral-300 bg-stone-200">
-                        <th class="w-28 border-r border-neutral-400">Đơn chính, foil, chỉ, BS</th>
-                        <th class="w-24 border-r border-neutral-400">Đơn bảo hành</th>
+                        <th class="w-28 border-r border-neutral-400" title="Đơn chính, foil, chỉ, BS">Đơn chính</th>
+                        <th class="w-24 border-r border-neutral-400" title="Đơn bảo hành">Bảo hành</th>
                         <th class="w-28 border-r border-neutral-400 font-black text-emerald-900 bg-stone-300">
                             {{ number_format($debtVsPolicyPercent, 0) }}%</th>
                     </tr>

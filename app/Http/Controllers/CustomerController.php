@@ -6,7 +6,9 @@ use App\Models\Customer;
 use App\Models\CustomerDebtSnapshot;
 use App\Models\MarketGroup;
 use App\Services\CustomerDebtImportService;
+use App\Support\ExcelFilterHelper;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -17,7 +19,7 @@ class CustomerController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:view customer',   ['only' => ['index', 'show', 'exportExcel', 'exportLedgerExcel', 'exportOrdersExcel', 'exportPaymentsExcel']]);
+        $this->middleware('permission:view customer',   ['only' => ['index', 'show', 'exportExcel', 'exportLedgerExcel', 'exportOrdersExcel', 'exportPaymentsExcel', 'excelValues']]);
         $this->middleware('permission:add customer',    ['only' => ['store']]);
         $this->middleware('permission:edit customer',   ['only' => ['update', 'syncMonthlyDiscountPreview', 'syncMonthlyDiscountApply']]);
         $this->middleware('permission:delete customer', ['only' => ['destroy']]);
@@ -25,7 +27,7 @@ class CustomerController extends Controller
 
     public function index(Request $request)
     {
-        $perPage = $request->input('per_page', 10);
+        $perPage = max(1, min(500, (int) $request->input('per_page', 10)));
         $search  = $request->input('search', '');
         
         // Unified Date Filter
@@ -223,6 +225,26 @@ class CustomerController extends Controller
             }
         }
 
+        // Áp dụng bộ lọc Excel theo cột từ query params (toàn bộ DB)
+        $this->applyCustomerExcelFilters($customersQuery, $request, [
+            'start_date'                     => $startDate,
+            'end_date'                       => $endDate,
+            'discount_month'                 => $discountMonth,
+            'discount_month_start'           => $discountMonthStart,
+            'discount_month_end'             => $discountMonthEnd,
+            'debt_as_of_by_customer'         => $debtAsOfByCustomer,
+            'policy_customers_by_id'         => $policyCustomers->keyBy('id'),
+            'policy_acrylic_orders_by_cust'  => $policyAcrylicOrdersByCustomer,
+        ]);
+
+        // Đồng bộ lại tập ID khớp sau khi lọc Excel để các thẻ KPI tổng đếm chuẩn xác
+        if (!empty(ExcelFilterHelper::parseFilters($request))) {
+            $matchingCustomerDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+            if ($endDate) {
+                $debtAsOfByCustomer = array_intersect_key($debtAsOfByCustomer, $matchingCustomerDebts);
+            }
+        }
+
         $matchingCustomerIds = collect(array_keys($matchingCustomerDebts));
         $totalCustomersCount = $matchingCustomerIds->count();
         $totalDebtSum = $endDate
@@ -231,7 +253,22 @@ class CustomerController extends Controller
 
         $customersQuery->with(['marketGroup', 'marketGroups', 'users'])
             ->withLastOrderDate();
-        $this->applyCustomerSort($customersQuery, $sortBy);
+
+        $excelSort = ExcelFilterHelper::parseSort($request);
+        if ($excelSort) {
+            $this->applyCustomerExcelSort($customersQuery, $excelSort['col'], $excelSort['dir'], [
+                'start_date'                     => $startDate,
+                'end_date'                       => $endDate,
+                'discount_month'                 => $discountMonth,
+                'discount_month_start'           => $discountMonthStart,
+                'discount_month_end'             => $discountMonthEnd,
+                'debt_as_of_by_customer'         => $debtAsOfByCustomer,
+                'policy_customers_by_id'         => $policyCustomers->keyBy('id'),
+                'policy_acrylic_orders_by_cust'  => $policyAcrylicOrdersByCustomer,
+            ]);
+        } else {
+            $this->applyCustomerSort($customersQuery, $sortBy);
+        }
 
         $customers = $customersQuery
             ->paginate($perPage)
@@ -3053,6 +3090,574 @@ class CustomerController extends Controller
                 $c->days_since_last_order = null;
             }
         }
+    }
+
+    /**
+     * AJAX endpoint: trả về toàn bộ danh sách giá trị duy nhất cho bộ lọc Excel theo cột trên /customers.
+     */
+    public function excelValues(Request $request)
+    {
+        $col = trim((string) $request->input('col', ''));
+        $q = trim((string) $request->input('q', ''));
+        $includeValues = array_values(array_map('strval', (array) $request->input('include_values', [])));
+
+        $dateFilter = $this->getDateFilterParams($request);
+        $startDate = $dateFilter['start_date'];
+        $endDate = $dateFilter['end_date'];
+        $dateMode = $dateFilter['preset'];
+
+        $user = auth()->user();
+        $customersQuery = Customer::query();
+        if ($user && !$user->canViewAllMarketGroups()) {
+            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $customersQuery->whereInMarketGroups($userMarketGroupIds);
+        }
+        if ($request->filled('filter_market_group_id')) {
+            $customersQuery->whereInMarketGroups([$request->filter_market_group_id]);
+        }
+        if ($request->filled('filter_customer_id')) {
+            $customersQuery->where('id', $request->filter_customer_id);
+        }
+        $debtLevel = $request->input('filter_debt_level');
+        if ($debtLevel && !$endDate) {
+            match ($debtLevel) {
+                '0-10'    => $customersQuery->whereBetween('debt', [0, 10000000]),
+                '10-30'   => $customersQuery->whereBetween('debt', [10000000, 30000000]),
+                '30-50'   => $customersQuery->whereBetween('debt', [30000000, 50000000]),
+                '50-100'  => $customersQuery->whereBetween('debt', [50000000, 100000000]),
+                '100-150' => $customersQuery->whereBetween('debt', [100000000, 150000000]),
+                '150+'    => $customersQuery->where('debt', '>', 150000000),
+                default   => null,
+            };
+        }
+        if ($request->filled('filter_is_retail')) {
+            if ($request->filter_is_retail === '1' || $request->filter_is_retail === 'retail') {
+                $customersQuery->where('is_retail', true);
+            } elseif ($request->filter_is_retail === '0' || $request->filter_is_retail === 'agency') {
+                $customersQuery->where('is_retail', false);
+            }
+        }
+        $search = $request->input('search', '');
+        $customersQuery->when($search, function ($qSub) use ($search) {
+                $qSub->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%$search%")
+                        ->orWhere('customer_code', 'like', "%$search%")
+                        ->orWhere('phone', 'like', "%$search%");
+                });
+            })
+            ->when($request->filled('filter_customer_code'), fn ($qs) => $qs->where('customer_code', 'like', "%{$request->filter_customer_code}%"))
+            ->when($request->filled('filter_name'), fn ($qs) => $qs->where('name', 'like', "%{$request->filter_name}%"))
+            ->when($request->filled('filter_phone'), fn ($qs) => $qs->where('phone', 'like', "%{$request->filter_phone}%"));
+
+        $this->applyNoOrderFilter($customersQuery, $request);
+
+        $discountMonth = now()->format('Y-m');
+        if ($request->filled('discount_month')) {
+            $discountMonth = $request->input('discount_month');
+        } elseif ($dateMode === 'last_month') {
+            $discountMonth = now()->subMonth()->format('Y-m');
+        } elseif ($dateMode === 'this_month') {
+            $discountMonth = now()->format('Y-m');
+        } elseif ($startDate && $endDate) {
+            try {
+                $sYm = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eYm = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                if ($sYm === $eYm) $discountMonth = $sYm;
+            } catch (\Throwable $e) {}
+        }
+        $discountDate = \Carbon\Carbon::parse($discountMonth . '-01');
+        $discountMonthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
+        $discountMonthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
+
+        $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
+        if ($user && !$user->canViewAllMarketGroups()) {
+            $policyScopeQuery->whereInMarketGroups($user->marketGroups()->pluck('market_groups.id'));
+        }
+        $policyCustomers = $policyScopeQuery->get();
+        $policyCustomerIds = $policyCustomers->pluck('id')->all();
+        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
+                ->with('supplies')
+                ->get()
+                ->filter(fn ($order) => $order->hasGvSupplies())
+                ->groupBy('customer_id');
+
+        $debtAsOfByCustomer = [];
+        if ($endDate) {
+            $matchingCustomerDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+            if (!empty($matchingCustomerDebts)) {
+                $reconcileAtEnd = app(CustomerDebtImportService::class)->getReconciliationMap(
+                    array_keys($matchingCustomerDebts),
+                    $matchingCustomerDebts,
+                    $endDate
+                );
+                foreach ($reconcileAtEnd as $cid => $rec) {
+                    $debtAsOfByCustomer[$cid] = (float) ($rec['pm_debt_at_snapshot'] ?? 0);
+                }
+                if ($debtLevel) {
+                    $filteredIdsByDebt = [];
+                    foreach ($debtAsOfByCustomer as $cid => $val) {
+                        $pass = match ($debtLevel) {
+                            '0-10'    => $val >= 0 && $val <= 10000000,
+                            '10-30'   => $val >= 10000000 && $val <= 30000000,
+                            '30-50'   => $val >= 30000000 && $val <= 50000000,
+                            '50-100'  => $val >= 50000000 && $val <= 100000000,
+                            '100-150' => $val >= 100000000 && $val <= 150000000,
+                            '150+'    => $val > 150000000,
+                            default   => true,
+                        };
+                        if ($pass) $filteredIdsByDebt[] = $cid;
+                    }
+                    $customersQuery->whereIn('id', empty($filteredIdsByDebt) ? [-1] : $filteredIdsByDebt);
+                }
+            }
+        }
+
+        $ctx = [
+            'start_date'                    => $startDate,
+            'end_date'                      => $endDate,
+            'discount_month'                => $discountMonth,
+            'discount_month_start'          => $discountMonthStart,
+            'discount_month_end'            => $discountMonthEnd,
+            'debt_as_of_by_customer'        => $debtAsOfByCustomer,
+            'policy_customers_by_id'        => $policyCustomers->keyBy('id'),
+            'policy_acrylic_orders_by_cust' => $policyAcrylicOrdersByCustomer,
+        ];
+        $this->applyCustomerExcelFilters($customersQuery, $request, $ctx, $col);
+
+        $items = [];
+        $addrSql = "TRIM(BOTH ', ' FROM CONCAT_WS(', ', NULLIF(TRIM(address), ''), NULLIF(TRIM(ward), ''), NULLIF(TRIM(province), '')))";
+
+        switch ($col) {
+            case 'customer_code':
+                $rows = (clone $customersQuery)->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(customer_code), ''), '__EMPTY__') as val")->orderByRaw("val = '__EMPTY__', val ASC")->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'name':
+                $rows = (clone $customersQuery)->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(name), ''), '__EMPTY__') as val")->orderBy('val', 'asc')->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'phone':
+                $rows = (clone $customersQuery)->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(phone), ''), '__EMPTY__') as val")->orderByRaw("val = '__EMPTY__', val ASC")->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'address':
+                $rows = (clone $customersQuery)->selectRaw("DISTINCT COALESCE(NULLIF({$addrSql}, ''), '__EMPTY__') as val")->orderByRaw("val = '__EMPTY__', val ASC")->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'policy':
+                $rows = (clone $customersQuery)->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(policy), ''), '__EMPTY__') as val")->orderByRaw("val = '__EMPTY__', val ASC")->get();
+                foreach ($rows as $r) {
+                    $tok = (string) $r->val;
+                    $items[] = ['value' => $tok, 'label' => $tok === ExcelFilterHelper::EMPTY_TOKEN ? '(Trống)' : $tok];
+                }
+                break;
+
+            case 'is_retail':
+                $has1 = (clone $customersQuery)->where('is_retail', true)->exists();
+                $has0 = (clone $customersQuery)->where(fn ($sq) => $sq->where('is_retail', false)->orWhereNull('is_retail'))->exists();
+                if ($has1) $items[] = ['value' => '1', 'label' => 'Khách lẻ'];
+                if ($has0) $items[] = ['value' => '0', 'label' => 'Đại lý'];
+                break;
+
+            case 'is_special':
+                $has1 = (clone $customersQuery)->where('is_special', true)->exists();
+                $has0 = (clone $customersQuery)->where(fn ($sq) => $sq->where('is_special', false)->orWhereNull('is_special'))->exists();
+                if ($has1) $items[] = ['value' => '1', 'label' => 'Đặc biệt'];
+                if ($has0) $items[] = ['value' => '0', 'label' => 'Thường'];
+                break;
+
+            case 'market_groups':
+                $custList = (clone $customersQuery)->with(['marketGroup', 'marketGroups'])->get(['id', 'market_group_id']);
+                $groupMap = [];
+                $hasUnassigned = false;
+                foreach ($custList as $c) {
+                    $groups = $c->effective_market_groups;
+                    if ($groups->isEmpty()) {
+                        $hasUnassigned = true;
+                    } else {
+                        foreach ($groups as $mg) {
+                            $groupMap[(string) $mg->id] = $mg->name;
+                        }
+                    }
+                }
+                asort($groupMap);
+                if ($hasUnassigned) $items[] = ['value' => '__EMPTY__', 'label' => 'Chưa phân nhóm'];
+                foreach ($groupMap as $gid => $gname) {
+                    $items[] = ['value' => (string) $gid, 'label' => $gname];
+                }
+                break;
+
+            case 'acrylic_revenue':
+            case 'monthly_discount':
+                $custIds = (clone $customersQuery)->pluck('id')->all();
+                $metricMap = $this->computeCustomerDiscountMetricMap($custIds, $ctx);
+                $distinct = [];
+                foreach ($custIds as $cid) {
+                    $val = round((float) ($metricMap[$cid][$col] ?? 0.0), 0);
+                    $tok = (string) (int) $val;
+                    $distinct[$tok] = ['num' => $val, 'label' => number_format($val, 0, ',', '.') . ' đ'];
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+
+            case 'paid_amount':
+                $custIds = (clone $customersQuery)->pluck('id')->all();
+                $paidMap = $this->computeCustomerPaidMap($custIds, $startDate, $endDate);
+                $distinct = [];
+                foreach ($custIds as $cid) {
+                    $val = round((float) ($paidMap[$cid] ?? 0.0), 0);
+                    $tok = (string) (int) $val;
+                    $distinct[$tok] = ['num' => $val, 'label' => number_format($val, 0, ',', '.') . ' đ'];
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+
+            case 'debt':
+                $custDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+                $distinct = [];
+                foreach ($custDebts as $cid => $rawDebt) {
+                    $val = round((float) ($endDate ? ($debtAsOfByCustomer[$cid] ?? $rawDebt) : $rawDebt), 0);
+                    $tok = (string) (int) $val;
+                    $distinct[$tok] = ['num' => $val, 'label' => number_format($val, 0, ',', '.') . ' đ'];
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+
+            case 'no_order_days':
+                $rows = (clone $customersQuery)->withLastOrderDate()->get();
+                $today = now()->startOfDay();
+                $distinct = [];
+                foreach ($rows as $c) {
+                    if (empty($c->last_order_date)) {
+                        $distinct[ExcelFilterHelper::EMPTY_TOKEN] = ['num' => -1, 'label' => 'Chưa có đơn'];
+                    } else {
+                        $days = max(0, (int) \Carbon\Carbon::parse($c->last_order_date)->startOfDay()->diffInDays($today, false));
+                        $tok = (string) $days;
+                        $lbl = $days === 0 ? 'Hôm nay (0 ngày)' : "{$days} ngày";
+                        $distinct[$tok] = ['num' => $days, 'label' => $lbl];
+                    }
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+        }
+
+        return response()->json(ExcelFilterHelper::buildJsonPayload($items, $q, 250, $includeValues));
+    }
+
+    protected function computeCustomerPaidMap(array $customerIds, ?string $startDate, ?string $endDate): array
+    {
+        if (empty($customerIds)) return [];
+        $q = DB::table('customer_payments')
+            ->whereIn('customer_id', $customerIds);
+        if ($startDate) $q->where('payment_date', '>=', $startDate);
+        if ($endDate)   $q->where('payment_date', '<=', $endDate);
+        return $q->groupBy('customer_id')
+            ->selectRaw('customer_id, COALESCE(SUM(amount), 0) as total_paid')
+            ->pluck('total_paid', 'customer_id')
+            ->map(fn ($v) => (float) $v)
+            ->all();
+    }
+
+    protected function computeCustomerDiscountMetricMap(array $customerIds, array $ctx): array
+    {
+        $map = [];
+        if (empty($customerIds)) return $map;
+
+        $policyCustomersById = $ctx['policy_customers_by_id'];
+        $policyOrdersByCust  = $ctx['policy_acrylic_orders_by_cust'];
+        $discountMonth       = $ctx['discount_month'];
+
+        $missingIds = array_values(array_diff($customerIds, $policyCustomersById->keys()->all()));
+        $extraOrdersByCust = empty($missingIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $missingIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$ctx['discount_month_start'], $ctx['discount_month_end']])
+                ->with('supplies')
+                ->get()
+                ->filter(fn ($o) => $o->hasGvSupplies())
+                ->groupBy('customer_id');
+
+        $customers = Customer::whereIn('id', $customerIds)->get()->keyBy('id');
+        foreach ($customerIds as $cid) {
+            $cust = $policyCustomersById->get($cid) ?? $customers->get($cid);
+            if (!$cust) continue;
+            $orders = $policyOrdersByCust->has($cid)
+                ? $policyOrdersByCust->get($cid)
+                : $extraOrdersByCust->get($cid, collect());
+            $calc = $cust->calculateMonthlyDiscount($discountMonth, $orders);
+            $map[$cid] = [
+                'acrylic_revenue'  => (float) ($calc['acrylic_revenue'] ?? 0.0),
+                'monthly_discount' => ($calc['has_policy'] && $calc['is_policy_active']) ? (float) ($calc['discount_amount'] ?? 0.0) : 0.0,
+            ];
+        }
+
+        return $map;
+    }
+
+    protected function applyCustomerExcelFilters($query, Request $request, array $ctx, ?string $excludeCol = null): void
+    {
+        $filters = ExcelFilterHelper::parseFilters($request, $excludeCol);
+        if (empty($filters)) return;
+
+        $addrSql = "TRIM(BOTH ', ' FROM CONCAT_WS(', ', NULLIF(TRIM(customers.address), ''), NULLIF(TRIM(customers.ward), ''), NULLIF(TRIM(customers.province), '')))";
+
+        foreach ($filters as $col => $rule) {
+            switch ($col) {
+                case 'customer_code':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'customers.customer_code', $rule);
+                    break;
+                case 'name':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'customers.name', $rule);
+                    break;
+                case 'phone':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'customers.phone', $rule);
+                    break;
+                case 'address':
+                    ExcelFilterHelper::applyStringSqlFilter($query, $addrSql, $rule);
+                    break;
+                case 'policy':
+                    ExcelFilterHelper::applyStringSqlFilter($query, 'customers.policy', $rule);
+                    break;
+                case 'is_retail':
+                case 'is_special':
+                    $dbCol = "customers.{$col}";
+                    $labelYes = $col === 'is_retail' ? 'Khách lẻ' : 'Đặc biệt';
+                    $labelNo  = $col === 'is_retail' ? 'Đại lý' : 'Thường';
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $want1 = in_array('1', $vals, true);
+                            $want0 = in_array('0', $vals, true);
+                            if ($want1 && !$want0) {
+                                $query->where($dbCol, true);
+                            } elseif ($want0 && !$want1) {
+                                $query->where(fn ($q) => $q->where($dbCol, false)->orWhereNull($dbCol));
+                            }
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $lblSql = "CASE WHEN {$dbCol} = 1 THEN '{$labelYes}' ELSE '{$labelNo}' END";
+                        ExcelFilterHelper::applyStringSqlOp($query, $lblSql, $rule['op'], $rule['val']);
+                    }
+                    break;
+                case 'market_groups':
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $wantEmpty = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $gIds = array_values(array_filter($vals, fn ($v) => is_numeric($v)));
+                            $query->where(function ($sub) use ($wantEmpty, $gIds) {
+                                if ($wantEmpty) {
+                                    $sub->where(function ($uq) {
+                                        $uq->whereNull('customers.market_group_id')
+                                           ->whereDoesntHave('marketGroups');
+                                    });
+                                }
+                                if (!empty($gIds)) {
+                                    $sub->orWhere(function ($gq) use ($gIds) {
+                                        $gq->whereIn('customers.market_group_id', $gIds)
+                                           ->orWhereHas('marketGroups', fn ($mq) => $mq->whereIn('market_groups.id', $gIds));
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $txt = $rule['val'];
+                        $query->where(function ($sub) use ($txt) {
+                            $sub->whereHas('marketGroup', fn ($mq) => $mq->where('name', 'like', "%{$txt}%"))
+                                ->orWhereHas('marketGroups', fn ($mq) => $mq->where('name', 'like', "%{$txt}%"));
+                        });
+                    }
+                    break;
+                case 'acrylic_revenue':
+                case 'monthly_discount':
+                    $cIds = (clone $query)->pluck('customers.id')->all();
+                    $metricMap = $this->computeCustomerDiscountMetricMap($cIds, $ctx);
+                    $matchedIds = [];
+                    foreach ($cIds as $cid) {
+                        $num = round((float) ($metricMap[$cid][$col] ?? 0.0), 0);
+                        $lbl = number_format($num, 0, ',', '.') . ' đ';
+                        if (ExcelFilterHelper::matchesRule((string) (int) $num, $lbl, $rule, true)) {
+                            $matchedIds[] = $cid;
+                        }
+                    }
+                    $query->whereIn('customers.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    break;
+                case 'paid_amount':
+                    $cIds = (clone $query)->pluck('customers.id')->all();
+                    $paidMap = $this->computeCustomerPaidMap($cIds, $ctx['start_date'], $ctx['end_date']);
+                    $matchedIds = [];
+                    foreach ($cIds as $cid) {
+                        $num = round((float) ($paidMap[$cid] ?? 0.0), 0);
+                        $lbl = number_format($num, 0, ',', '.') . ' đ';
+                        if (ExcelFilterHelper::matchesRule((string) (int) $num, $lbl, $rule, true)) {
+                            $matchedIds[] = $cid;
+                        }
+                    }
+                    $query->whereIn('customers.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    break;
+                case 'debt':
+                    if (!empty($ctx['end_date'])) {
+                        $cDebts = (clone $query)->pluck('customers.debt', 'customers.id')->all();
+                        $matchedIds = [];
+                        foreach ($cDebts as $cid => $rawD) {
+                            $num = round((float) ($ctx['debt_as_of_by_customer'][$cid] ?? $rawD), 0);
+                            $lbl = number_format($num, 0, ',', '.') . ' đ';
+                            if (ExcelFilterHelper::matchesRule((string) (int) $num, $lbl, $rule, true)) {
+                                $matchedIds[] = $cid;
+                            }
+                        }
+                        $query->whereIn('customers.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    } else {
+                        ExcelFilterHelper::applyNumericSqlFilter($query, 'customers.debt', $rule);
+                    }
+                    break;
+                case 'no_order_days':
+                    $rows = (clone $query)->withLastOrderDate()->get();
+                    $today = now()->startOfDay();
+                    $matchedIds = [];
+                    foreach ($rows as $c) {
+                        if (empty($c->last_order_date)) {
+                            $tok = '';
+                            $lbl = 'Chưa có đơn';
+                        } else {
+                            $days = max(0, (int) \Carbon\Carbon::parse($c->last_order_date)->startOfDay()->diffInDays($today, false));
+                            $tok = (string) $days;
+                            $lbl = $days === 0 ? 'Hôm nay (0 ngày)' : "{$days} ngày";
+                        }
+                        if (ExcelFilterHelper::matchesRule($tok, $lbl, $rule, $tok !== '')) {
+                            $matchedIds[] = $c->id;
+                        }
+                    }
+                    $query->whereIn('customers.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    break;
+            }
+        }
+    }
+
+    protected function applyCustomerExcelSort($query, string $col, string $dir, array $ctx): void
+    {
+        $direction = strtoupper($dir) === 'DESC' ? 'DESC' : 'ASC';
+        $addrSql = "TRIM(BOTH ', ' FROM CONCAT_WS(', ', NULLIF(TRIM(customers.address), ''), NULLIF(TRIM(customers.ward), ''), NULLIF(TRIM(customers.province), '')))";
+
+        switch ($col) {
+            case 'customer_code':
+                $query->orderByRaw("COALESCE(customers.customer_code, '') {$direction}");
+                break;
+            case 'name':
+                $query->orderByRaw("COALESCE(customers.name, '') {$direction}");
+                break;
+            case 'phone':
+                $query->orderByRaw("COALESCE(customers.phone, '') {$direction}");
+                break;
+            case 'address':
+                $query->orderByRaw("COALESCE({$addrSql}, '') {$direction}");
+                break;
+            case 'policy':
+                $query->orderByRaw("COALESCE(customers.policy, '') {$direction}");
+                break;
+            case 'is_retail':
+                $query->orderByRaw("COALESCE(customers.is_retail, 0) {$direction}");
+                break;
+            case 'is_special':
+                $query->orderByRaw("COALESCE(customers.is_special, 0) {$direction}");
+                break;
+            case 'market_groups':
+                $query->orderByRaw("COALESCE((SELECT mg.name FROM market_groups mg WHERE mg.id = customers.market_group_id LIMIT 1), '') {$direction}");
+                break;
+            case 'acrylic_revenue':
+            case 'monthly_discount':
+                $cIds = (clone $query)->pluck('customers.id')->all();
+                $metricMap = $this->computeCustomerDiscountMetricMap($cIds, $ctx);
+                usort($cIds, function ($a, $b) use ($metricMap, $col, $direction) {
+                    $va = (float) ($metricMap[$a][$col] ?? 0.0);
+                    $vb = (float) ($metricMap[$b][$col] ?? 0.0);
+                    return $direction === 'DESC' ? ($vb <=> $va) : ($va <=> $vb);
+                });
+                if (!empty($cIds)) {
+                    $query->orderByRaw('FIELD(customers.id, ' . implode(',', array_map('intval', $cIds)) . ')');
+                }
+                break;
+            case 'paid_amount':
+                $cIds = (clone $query)->pluck('customers.id')->all();
+                $paidMap = $this->computeCustomerPaidMap($cIds, $ctx['start_date'], $ctx['end_date']);
+                usort($cIds, function ($a, $b) use ($paidMap, $direction) {
+                    $va = (float) ($paidMap[$a] ?? 0.0);
+                    $vb = (float) ($paidMap[$b] ?? 0.0);
+                    return $direction === 'DESC' ? ($vb <=> $va) : ($va <=> $vb);
+                });
+                if (!empty($cIds)) {
+                    $query->orderByRaw('FIELD(customers.id, ' . implode(',', array_map('intval', $cIds)) . ')');
+                }
+                break;
+            case 'debt':
+                if (!empty($ctx['end_date'])) {
+                    $cDebts = (clone $query)->pluck('customers.debt', 'customers.id')->all();
+                    $cIds = array_keys($cDebts);
+                    usort($cIds, function ($a, $b) use ($cDebts, $ctx, $direction) {
+                        $va = (float) ($ctx['debt_as_of_by_customer'][$a] ?? $cDebts[$a] ?? 0.0);
+                        $vb = (float) ($ctx['debt_as_of_by_customer'][$b] ?? $cDebts[$b] ?? 0.0);
+                        return $direction === 'DESC' ? ($vb <=> $va) : ($va <=> $vb);
+                    });
+                    if (!empty($cIds)) {
+                        $query->orderByRaw('FIELD(customers.id, ' . implode(',', array_map('intval', $cIds)) . ')');
+                    }
+                } else {
+                    $query->orderByRaw("COALESCE(customers.debt, 0) {$direction}");
+                }
+                break;
+            case 'no_order_days':
+                // Note: fewer days since last order = more recent last_order_date; NULL stays at bottom
+                if ($direction === 'ASC') {
+                    $query->orderByRaw('last_order_date IS NULL ASC, last_order_date DESC');
+                } else {
+                    $query->orderByRaw('last_order_date IS NULL ASC, last_order_date ASC');
+                }
+                break;
+        }
+        $query->orderBy('customers.id', 'asc');
     }
 }
 

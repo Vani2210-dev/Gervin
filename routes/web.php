@@ -393,6 +393,7 @@ Route::middleware(['auth'])->group(function () {
 // Customers
 Route::middleware(['auth'])->group(function () {
     Route::get('customers/check-code', [CustomerController::class, 'checkCode'])->name('customers.check-code');
+    Route::get('customers/excel-values', [CustomerController::class, 'excelValues'])->name('customers.excel-values');
     Route::get('customers/export', [CustomerController::class, 'exportExcel'])->name('customers.export');
     Route::get('customers/import-template', [CustomerController::class, 'downloadImportTemplate'])->name('customers.import-template');
     Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
@@ -446,6 +447,7 @@ Route::middleware(['auth'])->group(function () {
     })->name('manufactures.sequence.export');
 
     Route::get('orders/export', [OrderController::class, 'exportExcel'])->name('orders.export');
+    Route::get('orders/excel-values', [OrderController::class, 'excelValues'])->name('orders.excel-values');
     Route::get('orders/check-code', [OrderController::class, 'checkCode'])->name('orders.check-code');
     Route::match(['POST', 'PUT'], 'orders/preview-live', [OrderController::class, 'previewLive'])->name('orders.preview-live');
     Route::get('orders/bulk-complete/preview', [OrderController::class, 'bulkCompletePreview'])->name('orders.bulk-complete.preview');
