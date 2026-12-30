@@ -263,14 +263,21 @@
             </a>
             @endcan
 
-            {{-- 2. CNC --}}
+            {{-- 2. CNC Đơn & CNC Đôi --}}
             @can('view cnc')
-            <a href="{{ route('processes.cnc') }}" class="card border border-neutral-200 rounded-xl hover:border-orange-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
-                <div class="w-12 h-12 mx-auto bg-orange-50 text-orange-600 group-hover:bg-orange-600 group-hover:text-white rounded-xl flex justify-center items-center mb-3 transition-colors">
+            <a href="{{ route('processes.cnc-don') }}" class="card border border-neutral-200 rounded-xl hover:border-cyan-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
+                <div class="w-12 h-12 mx-auto bg-cyan-50 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white rounded-xl flex justify-center items-center mb-3 transition-colors">
                     <iconify-icon icon="lucide:scissors" class="text-2xl"></iconify-icon>
                 </div>
-                <h6 class="text-xs font-bold text-neutral-800 mb-1">2. Cắt CNC</h6>
-                <span class="text-xs text-neutral-400">Quét CNC</span>
+                <h6 class="text-xs font-bold text-neutral-800 mb-1">2. Cắt CNC Đơn</h6>
+                <span class="text-xs text-neutral-400">Quét CNC Đơn</span>
+            </a>
+            <a href="{{ route('processes.cnc-doi') }}" class="card border border-neutral-200 rounded-xl hover:border-indigo-500 hover:shadow-md transition-all bg-white group text-center block" style="padding: 16px; margin: 0;">
+                <div class="w-12 h-12 mx-auto bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white rounded-xl flex justify-center items-center mb-3 transition-colors">
+                    <iconify-icon icon="lucide:scissors" class="text-2xl"></iconify-icon>
+                </div>
+                <h6 class="text-xs font-bold text-neutral-800 mb-1">2. Cắt CNC Đôi</h6>
+                <span class="text-xs text-neutral-400">Quét CNC Đôi</span>
             </a>
             @endcan
 

@@ -34,8 +34,13 @@ class RevenueReportController extends Controller
         $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
         $isAdmin = $currentUser && $currentUser->hasRole('Admin');
 
-        // 1. Chế độ xem: 'day' (theo từng ngày), 'range' (khoảng ngày từ... đến...), hoặc 'month' (tổng của tháng)
-        $viewMode = $request->input('view_mode', 'day');
+        $activeTab = $request->input('tab', 'tracking');
+        if (!in_array($activeTab, ['tracking', 'debt', 'yearly_summary', 'collections'], true)) {
+            $activeTab = 'tracking';
+        }
+
+        // 1. Chế độ xem: 'day' (theo từng ngày), 'range' (khoảng ngày từ... đến...), hoặc 'month' (tổng của tháng; mặc định 'month' khi mở tab Tiền về)
+        $viewMode = $request->input('view_mode', $activeTab === 'collections' ? 'month' : 'day');
         $todayDate = now()->toDateString();
         $selectedDate = $request->input('date', $todayDate);
         if ($selectedDate > $todayDate) {
@@ -565,10 +570,6 @@ class RevenueReportController extends Controller
         $dateMode = $viewMode === 'month' ? 'month' : 'day';
         $dateVal = $dateMode === 'month' ? sprintf('%04d-%02d', $year, $month) : $selectedDate;
 
-        $activeTab = $request->input('tab', 'tracking');
-        if (!in_array($activeTab, ['tracking', 'debt', 'yearly_summary'], true)) {
-            $activeTab = 'tracking';
-        }
         $trackingReport = $this->buildOrderTrackingReport($trackingOrders, (float) $dayTotalRevenue);
 
         $summaryYear = (int) $request->input('summary_year', $year);
@@ -577,6 +578,9 @@ class RevenueReportController extends Controller
         }
         $yearlySummaryReport = ($activeTab === 'yearly_summary')
             ? $this->buildYearlyRevenueSummary($summaryYear, $customerIds, $reportFilters)
+            : null;
+        $collectionsReport = ($activeTab === 'collections')
+            ? $this->buildCollectionsReportData($request)
             : null;
 
         return view('reports.revenue', compact(
@@ -594,7 +598,7 @@ class RevenueReportController extends Controller
             'staffUsers', 'filterUserId', 'selectedStaffUser', 'search', 'orderTypeFilter',
             'filterCustomers', 'marketGroups', 'reportFilters',
             'dateMode', 'dateVal', 'activeTab', 'trackingReport',
-            'summaryYear', 'yearlySummaryReport'
+            'summaryYear', 'yearlySummaryReport', 'collectionsReport'
         ));
     }
 
@@ -2476,14 +2480,17 @@ class RevenueReportController extends Controller
     }
 
     /**
-     * Báo cáo Tiền Về & Phân bổ tiền về theo thứ tự ưu tiên:
-     * 1. Min-Late -> 2. Flywood -> 3. Late BM -> 4. Kính -> 5. Acrylic -> 6. Trả nợ cũ / Dư
-     * Mặc định xem theo Tháng (giống cấu trúc bảng Công nợ & Doanh số theo KH).
+     * Báo cáo Tiền Về & Phân bổ tiền về theo thứ tự ưu tiên (chuyển hướng vào tab trong Báo cáo doanh thu)
      */
     public function collections(Request $request)
     {
-        $data = $this->buildCollectionsReportData($request);
-        return view('reports.collections', $data);
+        $query = $request->query();
+        if (isset($query['segment']) && !isset($query['col_segment'])) {
+            $query['col_segment'] = $query['segment'];
+            unset($query['segment']);
+        }
+        $query['tab'] = 'collections';
+        return redirect()->route('reports.revenue', $query);
     }
 
     /**
@@ -3024,7 +3031,7 @@ class RevenueReportController extends Controller
             return strcmp((string) $a['customer_code'], (string) $b['customer_code']);
         });
 
-        $segment = $request->input('segment', 'has_payment');
+        $segment = $request->input('col_segment', $request->input('segment', 'has_payment'));
         if (!in_array($segment, ['has_payment', 'special', 'active', 'excess', 'all'], true)) {
             $segment = 'has_payment';
         }

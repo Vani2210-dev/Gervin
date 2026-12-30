@@ -54,11 +54,8 @@
                 </a>
                 <ul class="sidebar-submenu">
                     @if(auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin') || auth()->user()->can('view order'))
-                    <li class="{{ request()->routeIs('reports.revenue*') ? 'active-page' : '' }}">
+                    <li class="{{ request()->routeIs('reports.revenue*', 'reports.collections*') ? 'active-page' : '' }}">
                         <a href="{{ route('reports.revenue') }}"><i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Báo cáo doanh thu</a>
-                    </li>
-                    <li class="{{ request()->routeIs('reports.collections*') ? 'active-page' : '' }}">
-                        <a href="{{ route('reports.collections') }}"><i class="ri-circle-fill circle-icon text-emerald-600 w-auto"></i> Báo cáo tiền về</a>
                     </li>
                     @endif
                     @can('view sequence')
@@ -124,10 +121,16 @@
             @endcan
 
             @can('view cnc')
-            <li>
-                <a href="{{ route('processes.cnc') }}">
+            <li class="{{ request()->routeIs('processes.cnc-don', 'processes.cnc') ? 'active-page' : '' }}">
+                <a href="{{ route('processes.cnc-don') }}">
                     <iconify-icon icon="lucide:scissors" class="menu-icon"></iconify-icon>
-                    <span>Cắt CNC</span>
+                    <span>Cắt CNC Đơn</span>
+                </a>
+            </li>
+            <li class="{{ request()->routeIs('processes.cnc-doi') ? 'active-page' : '' }}">
+                <a href="{{ route('processes.cnc-doi') }}">
+                    <iconify-icon icon="lucide:scissors" class="menu-icon"></iconify-icon>
+                    <span>Cắt CNC Đôi</span>
                 </a>
             </li>
             @endcan

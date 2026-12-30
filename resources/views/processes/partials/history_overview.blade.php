@@ -95,7 +95,14 @@
     </div>
 
     <div class="flex items-center justify-end gap-2 shrink-0 flex-wrap">
-        @if(in_array($stepSlug, ['pressing', 'cnc'], true))
+        <button type="button"
+            onclick='openProcessTvMode({ tableSelector: "#orderSummaryTable", title: @json($summaryTitle), subtitle: "Thứ tự ưu tiên theo bảng Sắp xếp đơn hàng", hideActionCol: true })'
+            class="btn bg-slate-900 hover:bg-slate-800 text-white w-full sm:w-auto px-3.5 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
+            title="Mở bảng toàn màn hình TV chữ to">
+            <iconify-icon icon="lucide:tv-2" class="text-lg"></iconify-icon>
+            <span>Màn hình TV</span>
+        </button>
+        @if(in_array($stepSlug, ['pressing', 'cnc', 'cnc-don', 'cnc-doi'], true))
             <button type="button" onclick="openDailyInventoryModal()"
                 class="btn w-full sm:w-auto px-4 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
                 style="background-color: #4f46e5; color: #ffffff; border: none;"
@@ -215,11 +222,9 @@
                                 @endif
                             </div>
                             <div class="text-xs font-medium text-neutral-700 dark:text-neutral-300 mt-0.5 truncate">{{ $order->customer_name }}</div>
-                            @if(!empty($order->formatted_deadline))
-                                <div class="text-[11px] mt-0.5 {{ !empty($order->is_overdue) ? 'text-danger-600 font-bold' : (!empty($order->is_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
-                                    Hạn: {{ $order->formatted_deadline }}
-                                </div>
-                            @endif
+                            <div class="text-[11px] mt-0.5 {{ !empty($order->is_overdue) ? 'text-danger-600 font-bold' : (!empty($order->is_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                Hạn: {{ $order->formatted_deadline ?: '—' }}
+                            </div>
                         </div>
                         <span class="text-xs font-bold text-neutral-500 shrink-0">{{ $order->progress_pct }}%</span>
                     </div>
@@ -264,6 +269,7 @@
                     <tr class="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 whitespace-nowrap text-[11px] text-neutral-500 uppercase">
                         <th class="py-2.5 px-4 font-bold">Mã đơn hàng</th>
                         <th class="py-2.5 px-4 font-bold">Khách hàng</th>
+                        <th class="py-2.5 px-4 font-bold text-center">Hạn giao</th>
                         <th class="py-2.5 px-4 font-bold text-center">Tổng tấm</th>
                         <th class="py-2.5 px-4 font-bold text-center">Đã quét</th>
                         <th class="py-2.5 px-4 font-bold text-center">Chưa quét</th>
@@ -295,15 +301,20 @@
                                         <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 font-sans">Ưu tiên</span>
                                     @endif
                                 </div>
-                                @if(!empty($order->formatted_deadline))
-                                    <div class="text-[11px] font-sans mt-1 {{ !empty($order->is_overdue) ? 'text-danger-600 font-bold' : (!empty($order->is_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
-                                        Hạn: {{ $order->formatted_deadline }}
-                                    </div>
-                                @endif
                             </td>
 
                             <td class="py-3 px-4">
                                 <span class="font-semibold text-neutral-900 dark:text-neutral-100">{{ $order->customer_name }}</span>
+                            </td>
+
+                            <td class="py-3 px-4 text-center whitespace-nowrap" data-role="deadline">
+                                @if(!empty($order->formatted_deadline))
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold {{ !empty($order->is_overdue) ? 'bg-danger-50 text-danger-700 border border-danger-200 font-bold' : (!empty($order->is_urgent) ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold' : 'bg-neutral-100 text-neutral-700 border border-neutral-200') }}">
+                                        {{ $order->formatted_deadline }}
+                                    </span>
+                                @else
+                                    <span class="text-neutral-400">—</span>
+                                @endif
                             </td>
 
                             <td class="py-3 px-4 text-center">
@@ -355,7 +366,7 @@
                         </tr>
                     @empty
                         <tr id="noOrderSummaryRow">
-                            <td colspan="7" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
+                            <td colspan="8" class="py-8 text-center text-neutral-400 dark:text-neutral-500">
                                 {{ $emptyMessage }}
                             </td>
                         </tr>
@@ -371,6 +382,8 @@
         @endif
     </div>
 </div>
+
+@include('processes.partials.tv_fullscreen_overlay')
 
 {{-- Order Plates Detail Modal --}}
 <div id="stepOrderPlatesModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-0 sm:p-4" style="z-index: 9999999 !important;">
@@ -643,6 +656,11 @@
                                 class="inline-block bg-primary-50 text-primary-700 border border-primary-200 px-2.5 py-0.5 rounded font-bold text-xs hover:underline">${escHtml(summary.order_code)}</a>
                         </td>
                         <td class="py-3 px-4"><span class="font-semibold text-neutral-900 dark:text-neutral-100">${escHtml(summary.customer_name || '—')}</span></td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap" data-role="deadline">
+                            ${summary.formatted_deadline
+                                ? `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${summary.is_overdue ? 'bg-danger-50 text-danger-700 border border-danger-200 font-bold' : (summary.is_urgent ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold' : 'bg-neutral-100 text-neutral-700 border border-neutral-200')}">${escHtml(summary.formatted_deadline)}</span>`
+                                : '<span class="text-neutral-400">—</span>'}
+                        </td>
                         <td class="py-3 px-4 text-center"><span class="inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-full font-bold bg-neutral-100 text-neutral-700" data-role="total">${total}</span></td>
                         <td class="py-3 px-4 text-center"><span class="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" data-role="scanned">${scanned}</span></td>
                         <td class="py-3 px-4 text-center"><span class="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-0.5 rounded-full font-bold ${unscanned > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-neutral-100 text-neutral-400'}" data-role="unscanned">${unscanned}</span></td>

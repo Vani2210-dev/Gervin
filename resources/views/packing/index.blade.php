@@ -102,7 +102,9 @@
                 <iconify-icon icon="lucide:user" class="packing-page__current-user-icon text-lg text-secondary-light"></iconify-icon>
                 <span class="packing-page__current-user-name font-semibold text-neutral-900">{{ $currentUser?->name ?? 'Người đóng gói' }}</span>
             </div>
-            @can('add packing')
+            @include('processes.partials.tv_fullscreen_overlay')
+
+    @can('add packing')
                 <button type="button"
                     onclick="openScanOrderModal()"
                     class="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex-1 sm:flex-initial flex items-center justify-center gap-1.5 sm:gap-2 font-semibold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap"
@@ -134,13 +136,22 @@
 
     <div class="packing-page__sections space-y-6">
         <div class="packing-page__draft-card card border-0 overflow-hidden shadow-sm">
-            <div class="packing-page__draft-card-header card-header bg-white border-b border-neutral-200 px-3.5 py-2.5 sm:px-6 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
-                <div class="packing-page__draft-title-group flex items-center gap-2">
+            <div class="packing-page__draft-card-header card-header bg-white border-b border-neutral-200 px-3.5 py-2.5 sm:px-6 sm:py-4 flex items-center justify-between gap-2 sm:gap-3 flex-wrap">
+                <div class="packing-page__draft-title-group flex items-center gap-2 flex-wrap">
                     <span class="packing-page__draft-status-dot w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-warning-400 border-4 border-warning-100"></span>
                     <h6 class="packing-page__draft-title text-sm sm:text-lg font-bold mb-0 text-neutral-900">Đang đóng gói ({{ $draftPackages->total() }})</h6>
+                    <span class="hidden sm:inline-block text-[11px] font-medium text-neutral-500">· Xếp ưu tiên theo <a href="{{ route('orders.sequence') }}" class="text-primary-600 hover:underline font-semibold">Sắp xếp đơn hàng</a></span>
                 </div>
                 <!-- Chọn số lượng hiển thị cho bảng đang đóng gói -->
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button type="button"
+                        onclick='openProcessTvMode({ tableSelector: ".packing-page__draft-table", title: "Đang đóng gói ({{ $draftPackages->total() }})", subtitle: "Ưu tiên theo bảng Sắp xếp đơn hàng", hideActionCol: true })'
+                        class="btn bg-slate-900 hover:bg-slate-800 text-white text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-semibold shadow-2xs transition-colors whitespace-nowrap"
+                        title="Mở bảng Đang đóng gói toàn màn hình TV chữ to">
+                        <iconify-icon icon="lucide:tv-2" class="text-sm"></iconify-icon>
+                        <span class="hidden sm:inline">Màn hình TV</span>
+                        <span class="sm:hidden">TV</span>
+                    </button>
                     <span class="text-sm font-medium text-secondary-light mb-0">Hiển thị</span>
                     <form method="GET" action="{{ route('processes.packing') }}" id="draftPerPageForm">
                         @foreach(request()->except(['draft_per_page', 'draft_page']) as $k => $v)
@@ -168,11 +179,17 @@
                             $isAllScanned = $pkgTotal > 0 && $pkgDone >= $pkgTotal;
                         @endphp
                         <div onclick="openPackagePackingModal({{ $package->id }})"
-                            class="border border-neutral-200 rounded-xl p-3 bg-white hover:border-primary-300 active:bg-neutral-50 transition-colors cursor-pointer space-y-2.5 shadow-2xs">
+                            class="border {{ !empty($package->is_prioritized) ? 'border-amber-300 bg-amber-50/40' : 'border-neutral-200 bg-white' }} rounded-xl p-3 hover:border-primary-300 active:bg-neutral-50 transition-colors cursor-pointer space-y-2.5 shadow-2xs">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-2 flex-wrap">
+                                        @if(!empty($package->plan_position))
+                                            <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold {{ !empty($package->is_prioritized) ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">#{{ $package->plan_position }}</span>
+                                        @endif
                                         <span class="font-bold text-sm text-neutral-900">{{ $package->name }}</span>
+                                        @if(!empty($package->is_prioritized))
+                                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Ưu tiên</span>
+                                        @endif
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border {{ $isAllScanned ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}">
                                             {{ $pkgTotal > 0 ? "{$pkgDone}/{$pkgTotal}" : $pkgDone }} tấm
                                         </span>
@@ -181,6 +198,18 @@
                                         <span>{{ $package->packer?->name ?? '—' }}</span>
                                         <span>·</span>
                                         <span>{{ $package->created_at->format('H:i d/m') }}</span>
+                                    </div>
+                                    <div class="text-[11px] mt-0.5 flex items-center flex-wrap gap-x-2 gap-y-0.5">
+                                        <span class="{{ !empty($package->is_deadline_overdue) ? 'text-danger-600 font-bold' : (!empty($package->is_deadline_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                            Hạn: {{ $package->formatted_deadline ?: '—' }}
+                                        </span>
+                                        @if(!empty($package->order_codes))
+                                            @php $firstOrd = $package->order_codes[0]; @endphp
+                                            <span class="text-neutral-300">·</span>
+                                            <span class="text-neutral-700 font-semibold">Đơn: {{ $firstOrd['packed_plates'] ?? 0 }}/{{ $firstOrd['total_plates'] ?? 0 }} tấm</span>
+                                            <span class="text-neutral-300">·</span>
+                                            <span class="text-emerald-700 font-semibold">{{ $firstOrd['completed_packages'] ?? 0 }}/{{ $firstOrd['total_packages'] ?? 0 }} gói xong</span>
+                                        @endif
                                     </div>
                                 </div>
                                 @if(!empty($package->order_codes))
@@ -241,6 +270,9 @@
                         <thead class="packing-page__draft-thead">
                             <tr class="packing-page__draft-head-row">
                                 <th scope="col" class="packing-page__draft-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
+                                <th scope="col" class="packing-page__draft-head-cell border-r border-neutral-200 last:border-r-0 text-center">Hạn đơn</th>
+                                <th scope="col" class="packing-page__draft-head-cell border-r border-neutral-200 last:border-r-0 text-center">Tổng tấm đơn</th>
+                                <th scope="col" class="packing-page__draft-head-cell border-r border-neutral-200 last:border-r-0 text-center">Số gói đơn</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--packer border-r border-neutral-200 last:border-r-0" title="Người đóng gói">Người đóng</th>
                                 <th scope="col" class="packing-page__draft-head-cell packing-page__draft-head-cell--created-at border-r border-neutral-200 last:border-r-0" title="Thời gian tạo">Ngày tạo</th>
@@ -255,16 +287,61 @@
                                     $pkgDone = (int) ($package->items_count ?? 0);
                                     $isAllScanned = $pkgTotal > 0 && $pkgDone >= $pkgTotal;
                                 @endphp
-                                <tr class="packing-page__draft-row cursor-pointer hover:bg-neutral-50" onclick="openPackagePackingModal({{ $package->id }})">
+                                <tr class="packing-page__draft-row cursor-pointer {{ !empty($package->is_prioritized) ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-neutral-50' }}"
+                                    @if(!empty($package->is_prioritized)) style="box-shadow: inset 4px 0 0 #f59e0b;" @endif
+                                    onclick="openPackagePackingModal({{ $package->id }})">
                                     <td class="packing-page__draft-cell col-order-code border-r border-neutral-200 last:border-r-0">
                                         @if(!empty($package->order_codes))
-                                            <div class="flex flex-wrap gap-1" onclick="event.stopPropagation()">
+                                            <div class="flex flex-wrap items-center gap-1" onclick="event.stopPropagation()">
                                                 @foreach($package->order_codes as $ord)
+                                                    @if(!empty($ord['plan_position']))
+                                                        <span class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[10.5px] font-mono font-bold {{ !empty($ord['is_prioritized']) ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">#{{ $ord['plan_position'] }}</span>
+                                                    @endif
                                                     <a href="{{ route('orders.show', $ord['id']) }}"
                                                        class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 transition-colors"
                                                        title="Xem đơn hàng {{ $ord['order_code'] }}">
                                                         {{ $ord['order_code'] }}
                                                     </a>
+                                                    @if(!empty($ord['is_prioritized']))
+                                                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Ưu tiên</span>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__draft-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->formatted_deadline))
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold {{ !empty($package->is_deadline_overdue) ? 'bg-danger-50 text-danger-700 border border-danger-200 font-bold' : (!empty($package->is_deadline_urgent) ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold' : 'bg-neutral-100 text-neutral-700 border border-neutral-200') }}">
+                                                {{ $package->formatted_deadline }}
+                                            </span>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__draft-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-col items-center gap-0.5">
+                                                @foreach($package->order_codes as $ord)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-neutral-100 text-neutral-800 border border-neutral-200"
+                                                          title="Đã đóng {{ $ord['packed_plates'] ?? 0 }} / Tổng {{ $ord['total_plates'] ?? 0 }} tấm của đơn {{ $ord['order_code'] }}">
+                                                        @if(count($package->order_codes) > 1){{ $ord['order_code'] }}: @endif{{ $ord['packed_plates'] ?? 0 }}/{{ $ord['total_plates'] ?? 0 }} tấm
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__draft-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-col items-center gap-0.5">
+                                                @foreach($package->order_codes as $ord)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                          title="Đơn {{ $ord['order_code'] }}: {{ $ord['completed_packages'] ?? 0 }} gói đã đóng xong / Tổng {{ $ord['total_packages'] ?? 0 }} gói">
+                                                        {{ $ord['completed_packages'] ?? 0 }}/{{ $ord['total_packages'] ?? 0 }} gói xong
+                                                    </span>
                                                 @endforeach
                                             </div>
                                         @else
@@ -318,7 +395,9 @@
                                             </button>
 
                                             <!-- Nút Sửa tên kiện -->
-                                            @can('add packing')
+                                            @include('processes.partials.tv_fullscreen_overlay')
+
+    @can('add packing')
                                                 <button type="button"
                                                     onclick="openEditPackageModal({{ $package->id }}, '{{ addslashes($package->name) }}')"
                                                     class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-colors inline-flex items-center justify-center shadow-sm"
@@ -344,7 +423,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__draft-empty-row">
-                                    <td colspan="6" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
+                                    <td colspan="9" class="packing-page__draft-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đang đóng gói.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -369,7 +448,15 @@
                     <h6 class="packing-page__completed-title text-sm sm:text-lg font-bold mb-0 text-neutral-900">Đã hoàn tất ({{ $completedPackages->total() }})</h6>
                 </div>
                 <!-- Chọn số lượng hiển thị cho bảng đã hoàn tất -->
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button type="button"
+                        onclick='openProcessTvMode({ tableSelector: ".packing-page__completed-table", title: "Đóng gói đã hoàn tất ({{ $completedPackages->total() }})", subtitle: "Danh sách kiện đã đóng hoàn tất", hideActionCol: true })'
+                        class="btn bg-slate-900 hover:bg-slate-800 text-white text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-semibold shadow-2xs transition-colors whitespace-nowrap"
+                        title="Mở bảng Đã hoàn tất toàn màn hình TV chữ to">
+                        <iconify-icon icon="lucide:tv-2" class="text-sm"></iconify-icon>
+                        <span class="hidden sm:inline">Màn hình TV</span>
+                        <span class="sm:hidden">TV</span>
+                    </button>
                     <span class="text-sm font-medium text-secondary-light mb-0">Hiển thị</span>
                     <form method="GET" action="{{ route('processes.packing') }}" id="completedPerPageForm">
                         @foreach(request()->except(['completed_per_page', 'completed_page']) as $k => $v)
@@ -403,6 +490,18 @@
                                     </div>
                                     <div class="text-[11px] text-neutral-500 mt-0.5">
                                         {{ $package->packer?->name ?? '—' }} · {{ $package->created_at->format('H:i d/m') }}
+                                    </div>
+                                    <div class="text-[11px] mt-0.5 flex items-center flex-wrap gap-x-2 gap-y-0.5">
+                                        <span class="{{ !empty($package->is_deadline_overdue) ? 'text-danger-600 font-bold' : (!empty($package->is_deadline_urgent) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                            Hạn: {{ $package->formatted_deadline ?: '—' }}
+                                        </span>
+                                        @if(!empty($package->order_codes))
+                                            @php $firstOrd = $package->order_codes[0]; @endphp
+                                            <span class="text-neutral-300">·</span>
+                                            <span class="text-neutral-700 font-semibold">Đơn: {{ $firstOrd['packed_plates'] ?? 0 }}/{{ $firstOrd['total_plates'] ?? 0 }} tấm</span>
+                                            <span class="text-neutral-300">·</span>
+                                            <span class="text-emerald-700 font-semibold">{{ $firstOrd['completed_packages'] ?? 0 }}/{{ $firstOrd['total_packages'] ?? 0 }} gói xong</span>
+                                        @endif
                                     </div>
                                 </div>
                                 @if(!empty($package->order_codes))
@@ -441,6 +540,9 @@
                         <thead class="packing-page__completed-thead">
                             <tr class="packing-page__completed-head-row">
                                 <th scope="col" class="packing-page__completed-head-cell col-order-code border-r border-neutral-200 last:border-r-0">Mã đơn</th>
+                                <th scope="col" class="packing-page__completed-head-cell border-r border-neutral-200 last:border-r-0 text-center">Hạn đơn</th>
+                                <th scope="col" class="packing-page__completed-head-cell border-r border-neutral-200 last:border-r-0 text-center">Tổng tấm đơn</th>
+                                <th scope="col" class="packing-page__completed-head-cell border-r border-neutral-200 last:border-r-0 text-center">Số gói đơn</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--name border-r border-neutral-200 last:border-r-0">Tên kiện</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--packer border-r border-neutral-200 last:border-r-0" title="Người đóng gói">Người đóng</th>
                                 <th scope="col" class="packing-page__completed-head-cell packing-page__completed-head-cell--created-at border-r border-neutral-200 last:border-r-0" title="Thời gian tạo">Ngày tạo</th>
@@ -460,6 +562,43 @@
                                                        title="Xem đơn hàng {{ $ord['order_code'] }}">
                                                         {{ $ord['order_code'] }}
                                                     </a>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__completed-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->formatted_deadline))
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold {{ !empty($package->is_deadline_overdue) ? 'bg-danger-50 text-danger-700 border border-danger-200 font-bold' : (!empty($package->is_deadline_urgent) ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold' : 'bg-neutral-100 text-neutral-700 border border-neutral-200') }}">
+                                                {{ $package->formatted_deadline }}
+                                            </span>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__completed-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-col items-center gap-0.5">
+                                                @foreach($package->order_codes as $ord)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-neutral-100 text-neutral-800 border border-neutral-200"
+                                                          title="Đã đóng {{ $ord['packed_plates'] ?? 0 }} / Tổng {{ $ord['total_plates'] ?? 0 }} tấm của đơn {{ $ord['order_code'] }}">
+                                                        @if(count($package->order_codes) > 1){{ $ord['order_code'] }}: @endif{{ $ord['packed_plates'] ?? 0 }}/{{ $ord['total_plates'] ?? 0 }} tấm
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-neutral-400 text-xs">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="packing-page__completed-cell border-r border-neutral-200 last:border-r-0 text-center whitespace-nowrap">
+                                        @if(!empty($package->order_codes))
+                                            <div class="flex flex-col items-center gap-0.5">
+                                                @foreach($package->order_codes as $ord)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                          title="Đơn {{ $ord['order_code'] }}: {{ $ord['completed_packages'] ?? 0 }} gói đã đóng xong / Tổng {{ $ord['total_packages'] ?? 0 }} gói">
+                                                        {{ $ord['completed_packages'] ?? 0 }}/{{ $ord['total_packages'] ?? 0 }} gói xong
+                                                    </span>
                                                 @endforeach
                                             </div>
                                         @else
@@ -497,7 +636,9 @@
 
                                             @if(!$package->delivered_at)
                                                 <!-- Nút Sửa tên kiện -->
-                                                @can('add packing')
+                                                @include('processes.partials.tv_fullscreen_overlay')
+
+    @can('add packing')
                                                     <button type="button"
                                                         onclick="openEditPackageModal({{ $package->id }}, '{{ addslashes($package->name) }}')"
                                                         class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-colors inline-flex items-center justify-center shadow-sm"
@@ -534,7 +675,7 @@
                                 </tr>
                             @empty
                                 <tr class="packing-page__completed-empty-row">
-                                    <td colspan="6" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
+                                    <td colspan="9" class="packing-page__completed-empty-cell px-6 py-14 text-center text-neutral-400">Không có kiện nào đã hoàn tất.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -552,6 +693,8 @@
             </div>
         </div>
     </div>
+
+    @include('processes.partials.tv_fullscreen_overlay')
 
     @can('add packing')
         {{-- Modal Sửa tên kiện --}}

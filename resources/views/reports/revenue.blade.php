@@ -80,8 +80,8 @@
                 </button>
 
                 {{-- Nút Xóa lọc --}}
-                @if($isFiltered)
-                    <a href="{{ route('reports.revenue') }}" class="btn text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2">
+                @if($isFiltered || ($activeTab === 'collections' && !empty($collectionsReport['isFiltered'])))
+                    <a href="{{ route('reports.revenue', $activeTab === 'collections' ? ['tab' => 'collections'] : []) }}" class="btn text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2">
                         <iconify-icon icon="solar:close-circle-outline" class="icon text-xl line-height-1"></iconify-icon>
                         Xóa lọc
                     </a>
@@ -95,13 +95,22 @@
                     </button>
                 @endif
 
-                {{-- Nút Xuất Excel Mở Modal --}}
-                <button type="button" onclick="openModal('export-revenue-modal')"
-                    class="btn bg-success-600 hover:bg-success-700 text-white text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2"
-                    title="Tùy chọn xuất file Excel báo cáo doanh thu">
-                    <iconify-icon icon="solar:file-download-outline" class="icon text-xl line-height-1"></iconify-icon>
-                    Xuất Excel
-                </button>
+                {{-- Nút Xuất Excel Mở Modal (hoặc Xuất Excel Tiền về khi đang ở tab Tiền về) --}}
+                @if($activeTab === 'collections')
+                    <a href="{{ route('reports.collections.export', request()->query()) }}"
+                        class="btn bg-success-600 hover:bg-success-700 text-white text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2"
+                        title="Xuất file Excel Báo cáo Tiền về">
+                        <iconify-icon icon="solar:file-download-outline" class="icon text-xl line-height-1"></iconify-icon>
+                        Xuất Excel
+                    </a>
+                @else
+                    <button type="button" onclick="openModal('export-revenue-modal')"
+                        class="btn bg-success-600 hover:bg-success-700 text-white text-sm btn-sm px-2 py-2 rounded-lg flex items-center gap-2"
+                        title="Tùy chọn xuất file Excel báo cáo doanh thu">
+                        <iconify-icon icon="solar:file-download-outline" class="icon text-xl line-height-1"></iconify-icon>
+                        Xuất Excel
+                    </button>
+                @endif
             </div>
 
         </div>
@@ -285,6 +294,15 @@
                 <iconify-icon icon="solar:chart-square-bold-duotone" class="text-base"></iconify-icon>
                 <span>Tổng Hợp Doanh Số Năm (T1–T12)</span>
                 <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'yearly_summary' ? 'bg-white/20 text-white' : 'bg-orange-100 text-orange-800' }}">{{ $summaryYear }}</span>
+            </button>
+
+            <button type="button" id="tab-btn-collections" onclick="switchReportTab('collections')"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer {{ $activeTab === 'collections' ? 'bg-primary-600 text-white shadow-xs' : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50' }}">
+                <iconify-icon icon="solar:wallet-money-bold-duotone" class="text-base"></iconify-icon>
+                <span>Báo Cáo Tiền Về</span>
+                @if($collectionsReport)
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'collections' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800' }}">{{ count($collectionsReport['tableRows']) }}</span>
+                @endif
             </button>
         </div>
     </div>
@@ -882,6 +900,310 @@
         @endif
     </div> {{-- end #tab-pane-yearly_summary --}}
 
+    {{-- TAB 4: BÁO CÁO TIỀN VỀ & PHÂN BỔ TIỀN VỀ THEO THỨ TỰ ƯU TIÊN --}}
+    <div id="tab-pane-collections" class="{{ $activeTab === 'collections' ? '' : 'hidden' }} mb-6">
+        @if($collectionsReport)
+            @php
+                $colRows = $collectionsReport['tableRows'];
+                $colTotals = $collectionsReport['totals'];
+                $colCounts = $collectionsReport['counts'];
+                $colSeg = $collectionsReport['segment'];
+                $colViewMode = $collectionsReport['viewMode'];
+                $colMonth = $collectionsReport['month'];
+                $colYear = $collectionsReport['year'];
+                $colFromDate = $collectionsReport['fromDate'];
+                $colToDate = $collectionsReport['toDate'];
+                $colSelectedDate = $collectionsReport['selectedDate'];
+                $colStaffUser = $collectionsReport['selectedStaffUser'];
+            @endphp
+
+            {{-- Banner Tiêu đề & Nút Xuất Excel Tiền Về --}}
+            <div class="card border border-emerald-200 rounded-xl bg-white p-3.5 mb-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+                        <iconify-icon icon="solar:wallet-money-bold-duotone" class="text-lg"></iconify-icon>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h5 class="text-xs sm:text-sm font-extrabold text-neutral-900 m-0">
+                                @if($colViewMode === 'month')
+                                    Báo cáo tiền về Tháng {{ $colMonth }}/{{ $colYear }}
+                                @elseif($colViewMode === 'range')
+                                    Báo cáo tiền về từ {{ \Carbon\Carbon::parse($colFromDate)->format('d/m/Y') }} đến {{ \Carbon\Carbon::parse($colToDate)->format('d/m/Y') }}
+                                @else
+                                    Báo cáo tiền về ngày {{ \Carbon\Carbon::parse($colSelectedDate)->format('d/m/Y') }}
+                                @endif
+                            </h5>
+                            <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                {{ $colViewMode === 'month' ? 'Theo Tháng (Mặc định)' : ($colViewMode === 'range' ? 'Khoảng Ngày' : 'Theo Ngày') }}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-neutral-500 m-0 mt-0.5">
+                            Ưu tiên phân bổ tiền về: <strong>(1) Min-Late → (2) Flywood → (3) Late BM → (4) Cánh Kính → (5) Acrylic → Dư chuyển T.sau</strong> (khách đặc biệt lên đầu)
+                        </p>
+                    </div>
+                </div>
+
+                <a href="{{ route('reports.collections.export', request()->query()) }}"
+                    class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-2xs">
+                    <iconify-icon icon="solar:file-download-outline" class="text-sm"></iconify-icon>
+                    <span>Xuất Excel Tiền Về</span>
+                </a>
+            </div>
+
+            {{-- Khối KPI Tổng Hợp Tiền Về & Phân Bổ Theo 5 Nhóm + Dư T.sau --}}
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 mb-3">
+                <div class="card border border-emerald-300 rounded-xl bg-emerald-50/60 p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-emerald-800">Tổng tiền về</div>
+                    <div class="text-base font-extrabold text-emerald-700 mt-0.5">{{ number_format($colTotals['paid_in_period'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-emerald-700/80 mt-0.5">{{ count($colRows) }} KH đang hiển thị</div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-white p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-amber-700">1. Tiền về Min-Late</div>
+                    <div class="text-sm font-extrabold text-amber-700 mt-0.5">{{ number_format($colTotals['alloc_min_late'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">DS: <strong>{{ number_format($colTotals['rev_min_late'], 0, ',', '.') }}</strong></div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-white p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-orange-700">2. Tiền về Flywood</div>
+                    <div class="text-sm font-extrabold text-orange-700 mt-0.5">{{ number_format($colTotals['alloc_flywood'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">DS: <strong>{{ number_format($colTotals['rev_flywood'], 0, ',', '.') }}</strong></div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-white p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-teal-700">3. Tiền về Late BM</div>
+                    <div class="text-sm font-extrabold text-teal-700 mt-0.5">{{ number_format($colTotals['alloc_late_bm'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">DS: <strong>{{ number_format($colTotals['rev_late_bm'], 0, ',', '.') }}</strong></div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-white p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-cyan-700">4. Tiền về Cánh Kính</div>
+                    <div class="text-sm font-extrabold text-cyan-700 mt-0.5">{{ number_format($colTotals['alloc_glass'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">DS: <strong>{{ number_format($colTotals['rev_glass'], 0, ',', '.') }}</strong></div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-white p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-indigo-700">5. Tiền về Acrylic</div>
+                    <div class="text-sm font-extrabold text-indigo-700 mt-0.5">{{ number_format($colTotals['alloc_acrylic'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">DS: <strong>{{ number_format($colTotals['rev_acrylic'], 0, ',', '.') }}</strong></div>
+                </div>
+
+                <div class="card border border-neutral-200 rounded-xl bg-neutral-50 p-3 shadow-xs">
+                    <div class="text-[10px] font-bold uppercase text-neutral-600">6. Dư chuyển tháng sau</div>
+                    <div class="text-sm font-extrabold text-neutral-800 mt-0.5">{{ number_format($colTotals['alloc_excess'], 0, ',', '.') }} đ</div>
+                    <div class="text-[10px] text-neutral-500 mt-0.5">Dư T.trước: <strong>{{ number_format($colTotals['carryover_in'], 0, ',', '.') }}</strong></div>
+                </div>
+            </div>
+
+            {{-- Thanh Lọc Nhanh Nhóm Khách Hàng --}}
+            <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-neutral-600 uppercase tracking-wider flex items-center gap-1.5 mr-1">
+                        <iconify-icon icon="solar:users-group-rounded-bold-duotone" class="text-base text-primary-600"></iconify-icon>
+                        Lọc nhanh:
+                    </span>
+
+                    <a href="{{ route('reports.revenue', array_merge(request()->query(), ['tab' => 'collections', 'col_segment' => 'has_payment'])) }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $colSeg === 'has_payment' ? 'border border-emerald-600 bg-emerald-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
+                        <span>Có tiền về</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $colSeg === 'has_payment' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700' }}">{{ $colCounts['has_payment'] }}</span>
+                    </a>
+
+                    <a href="{{ route('reports.revenue', array_merge(request()->query(), ['tab' => 'collections', 'col_segment' => 'special'])) }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $colSeg === 'special' ? 'border border-fuchsia-600 bg-fuchsia-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-fuchsia-50/60' }}">
+                        <span>KH đặc biệt</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $colSeg === 'special' ? 'bg-white/20 text-white' : 'bg-fuchsia-100 text-fuchsia-700' }}">{{ $colCounts['special'] }}</span>
+                    </a>
+
+                    <a href="{{ route('reports.revenue', array_merge(request()->query(), ['tab' => 'collections', 'col_segment' => 'active'])) }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $colSeg === 'active' ? 'border border-purple-600 bg-purple-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
+                        <span>Có phát sinh đơn / tiền</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $colSeg === 'active' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700' }}">{{ $colCounts['active'] }}</span>
+                    </a>
+
+                    <a href="{{ route('reports.revenue', array_merge(request()->query(), ['tab' => 'collections', 'col_segment' => 'excess'])) }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $colSeg === 'excess' ? 'border border-amber-600 bg-amber-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
+                        <span>Dư chuyển tháng sau</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $colSeg === 'excess' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800' }}">{{ $colCounts['excess'] }}</span>
+                    </a>
+
+                    <a href="{{ route('reports.revenue', array_merge(request()->query(), ['tab' => 'collections', 'col_segment' => 'all'])) }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $colSeg === 'all' ? 'border border-primary-600 bg-primary-600 text-white shadow-xs' : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50' }}">
+                        <span>Tất cả KH</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold {{ $colSeg === 'all' ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700' }}">{{ $colCounts['all'] }}</span>
+                    </a>
+                </div>
+
+                <div class="text-xs text-neutral-500 font-medium">
+                    Hiển thị: <strong class="text-neutral-900 font-bold">{{ count($colRows) }}</strong> / {{ $colCounts['all'] }} khách hàng
+                </div>
+            </div>
+
+            {{-- Bảng Báo Cáo Tiền Về --}}
+            <div class="card border border-neutral-300 rounded-xl shadow-sm bg-white overflow-hidden">
+                <div class="table-responsive revenue-sticky-wrap">
+                    <table class="table-excel mb-0">
+                        <thead>
+                            <tr class="header-khaki-row text-center font-bold text-[11px] uppercase text-neutral-900 border-b border-neutral-400 bg-stone-200">
+                                <th rowspan="2" class="w-10 border-r border-neutral-400">STT</th>
+                                <th rowspan="2" class="w-20 border-r border-neutral-400">Mã KH</th>
+                                <th rowspan="2" class="w-52 border-r border-neutral-400 text-left pl-2" title="Khách Hàng">
+                                    <div>Tên KH</div>
+                                    @if($colStaffUser)
+                                        <div class="text-[10px] font-normal italic text-neutral-500 normal-case tracking-normal mt-0.5">
+                                            (NV: {{ $colStaffUser->user_code ? $colStaffUser->user_code . ' - ' : '' }}{{ $colStaffUser->name }})
+                                        </div>
+                                    @endif
+                                </th>
+                                <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Công nợ đầu kỳ">Nợ đầu kỳ</th>
+                                <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Dư tháng trước chuyển sang (+)">Dư T.trước (+)</th>
+                                <th rowspan="2" class="w-28 border-r border-neutral-400 text-center" title="Tiền thu trong kỳ">Thu kỳ</th>
+                                <th rowspan="2" class="w-32 border-r border-neutral-400 font-bold bg-amber-100" title="{{ $colViewMode === 'month' ? 'Tổng tiền về trong tháng' : ($colViewMode === 'range' ? 'Tổng tiền về trong kỳ' : 'Tổng tiền về trong ngày') }}">
+                                    Tổng tiền về
+                                </th>
+                                <th colspan="5" class="border-r border-neutral-400 bg-stone-300">Phân Bổ Tiền Về Theo Thứ Tự Ưu Tiên</th>
+                                <th rowspan="2" class="w-28 border-r border-neutral-400" title="Dư chuyển tháng sau">Dư T.sau</th>
+                                <th rowspan="2" class="w-28 font-bold" title="Công nợ cuối kỳ">Nợ cuối kỳ</th>
+                            </tr>
+                            <tr class="header-khaki-sub-row text-center font-bold text-[10px] uppercase text-neutral-800 border-b border-neutral-300 bg-stone-200">
+                                <th class="w-28 border-r border-neutral-400">1. Min-Late</th>
+                                <th class="w-28 border-r border-neutral-400">2. Flywood</th>
+                                <th class="w-28 border-r border-neutral-400">3. Late BM</th>
+                                <th class="w-28 border-r border-neutral-400">4. Cánh Kính</th>
+                                <th class="w-28 border-r border-neutral-400">5. Acrylic</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-300 text-[11px] text-neutral-800">
+                            <tr class="row-total-day font-bold text-xs">
+                                <td class="text-center py-2">—</td>
+                                <td class="text-center py-2">—</td>
+                                <td class="py-2 pl-2 uppercase font-black">
+                                    {{ $colViewMode === 'month' ? 'TỔNG CỘNG THÁNG' : ($colViewMode === 'range' ? 'TỔNG CỘNG KỲ' : 'TỔNG CỘNG NGÀY') }}
+                                </td>
+                                <td class="py-2 pr-2 text-right font-black">
+                                    {{ $colTotals['start_month_debt'] != 0 ? number_format($colTotals['start_month_debt'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td class="py-2 pr-2 text-right font-bold">
+                                    {{ $colTotals['carryover_in'] > 0 ? number_format($colTotals['carryover_in'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td class="py-2 pr-2 text-right font-bold">
+                                    {{ $colTotals['cash_paid_in_period'] > 0 ? number_format($colTotals['cash_paid_in_period'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td class="py-2 pr-2 text-right font-black">
+                                    {{ $colTotals['paid_in_period'] > 0 ? number_format($colTotals['paid_in_period'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    <div>{{ $colTotals['alloc_min_late'] > 0 ? number_format($colTotals['alloc_min_late'], 0, ',', '.') : '-' }}</div>
+                                    @if($colTotals['rev_min_late'] > 0)<div class="text-[9.5px] font-normal text-amber-900/70">DS: {{ number_format($colTotals['rev_min_late'], 0, ',', '.') }}</div>@endif
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    <div>{{ $colTotals['alloc_flywood'] > 0 ? number_format($colTotals['alloc_flywood'], 0, ',', '.') : '-' }}</div>
+                                    @if($colTotals['rev_flywood'] > 0)<div class="text-[9.5px] font-normal text-amber-900/70">DS: {{ number_format($colTotals['rev_flywood'], 0, ',', '.') }}</div>@endif
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    <div>{{ $colTotals['alloc_late_bm'] > 0 ? number_format($colTotals['alloc_late_bm'], 0, ',', '.') : '-' }}</div>
+                                    @if($colTotals['rev_late_bm'] > 0)<div class="text-[9.5px] font-normal text-amber-900/70">DS: {{ number_format($colTotals['rev_late_bm'], 0, ',', '.') }}</div>@endif
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    <div>{{ $colTotals['alloc_glass'] > 0 ? number_format($colTotals['alloc_glass'], 0, ',', '.') : '-' }}</div>
+                                    @if($colTotals['rev_glass'] > 0)<div class="text-[9.5px] font-normal text-amber-900/70">DS: {{ number_format($colTotals['rev_glass'], 0, ',', '.') }}</div>@endif
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    <div>{{ $colTotals['alloc_acrylic'] > 0 ? number_format($colTotals['alloc_acrylic'], 0, ',', '.') : '-' }}</div>
+                                    @if($colTotals['rev_acrylic'] > 0)<div class="text-[9.5px] font-normal text-amber-900/70">DS: {{ number_format($colTotals['rev_acrylic'], 0, ',', '.') }}</div>@endif
+                                </td>
+                                <td class="py-2 pr-2 text-right">
+                                    {{ $colTotals['alloc_excess'] > 0 ? number_format($colTotals['alloc_excess'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td class="py-2 pr-2 text-right font-black">
+                                    {{ $colTotals['end_day_debt'] != 0 ? number_format($colTotals['end_day_debt'], 0, ',', '.') : '-' }}
+                                </td>
+                            </tr>
+
+                            @forelse($colRows as $idx => $row)
+                                @php
+                                    $rowStaffName = !empty($row['users']) && $row['users']->isNotEmpty() ? $row['users']->pluck('name')->implode(', ') : null;
+                                @endphp
+                                <tr class="{{ !empty($row['is_special']) ? 'bg-purple-50/40 hover:bg-purple-50/70' : 'bg-white hover:bg-neutral-50' }} transition-colors">
+                                    <td class="text-center py-1.5 border-r border-neutral-300 text-neutral-500 font-medium">{{ $idx + 1 }}</td>
+                                    <td class="text-center py-1.5 border-r border-neutral-300 font-bold text-neutral-900">{{ $row['customer_code'] }}</td>
+                                    <td class="py-1.5 pl-2 pr-2 border-r border-neutral-300 text-neutral-900">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <a href="{{ route('customers.show', ['customer' => $row['customer_id'], 'tab' => 'orders']) }}" target="_blank" class="font-bold text-neutral-900 hover:text-primary-600 hover:underline">
+                                                {{ $row['customer_name'] }}
+                                            </a>
+                                            @if(!empty($row['is_special']))
+                                                <span class="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded bg-purple-100 text-purple-800 border border-purple-300">Đặc biệt</span>
+                                            @endif
+                                        </div>
+                                        @if(!empty($row['customer_phone']) || !empty($rowStaffName))
+                                            <div class="text-[10px] text-neutral-500 font-normal flex items-center gap-1.5 mt-0.5">
+                                                @if(!empty($row['customer_phone']))
+                                                    <span>{{ $row['customer_phone'] }}</span>
+                                                @endif
+                                                @if(!empty($row['customer_phone']) && !empty($rowStaffName))
+                                                    <span>•</span>
+                                                @endif
+                                                @if(!empty($rowStaffName))
+                                                    <span class="italic">NV: {{ $rowStaffName }}</span>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300">
+                                        {{ $row['start_month_debt'] != 0 ? number_format($row['start_month_debt'], 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['carryover_in'] > 0 ? 'text-blue-700 font-bold bg-blue-50/40' : 'text-neutral-400' }}">
+                                        {{ $row['carryover_in'] > 0 ? number_format($row['carryover_in'], 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['cash_paid_in_period'] > 0 ? 'text-neutral-800 font-semibold' : 'text-neutral-400' }}">
+                                        {{ $row['cash_paid_in_period'] > 0 ? number_format($row['cash_paid_in_period'], 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['paid_in_period'] > 0 ? 'text-emerald-700 font-extrabold bg-emerald-50' : 'text-neutral-400' }}">
+                                        {{ $row['paid_in_period'] > 0 ? number_format($row['paid_in_period'], 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_min_late'] > 0 ? 'text-amber-700 font-bold' : 'text-neutral-400' }}">
+                                        <div>{{ $row['alloc_min_late'] > 0 ? number_format($row['alloc_min_late'], 0, ',', '.') : '-' }}</div>
+                                        @if($row['rev_min_late'] > 0)<div class="text-[9.5px] font-normal text-neutral-400">DS: {{ number_format($row['rev_min_late'], 0, ',', '.') }}</div>@endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_flywood'] > 0 ? 'text-orange-700 font-bold' : 'text-neutral-400' }}">
+                                        <div>{{ $row['alloc_flywood'] > 0 ? number_format($row['alloc_flywood'], 0, ',', '.') : '-' }}</div>
+                                        @if($row['rev_flywood'] > 0)<div class="text-[9.5px] font-normal text-neutral-400">DS: {{ number_format($row['rev_flywood'], 0, ',', '.') }}</div>@endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_late_bm'] > 0 ? 'text-teal-700 font-bold' : 'text-neutral-400' }}">
+                                        <div>{{ $row['alloc_late_bm'] > 0 ? number_format($row['alloc_late_bm'], 0, ',', '.') : '-' }}</div>
+                                        @if($row['rev_late_bm'] > 0)<div class="text-[9.5px] font-normal text-neutral-400">DS: {{ number_format($row['rev_late_bm'], 0, ',', '.') }}</div>@endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_glass'] > 0 ? 'text-cyan-700 font-bold' : 'text-neutral-400' }}">
+                                        <div>{{ $row['alloc_glass'] > 0 ? number_format($row['alloc_glass'], 0, ',', '.') : '-' }}</div>
+                                        @if($row['rev_glass'] > 0)<div class="text-[9.5px] font-normal text-neutral-400">DS: {{ number_format($row['rev_glass'], 0, ',', '.') }}</div>@endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_acrylic'] > 0 ? 'text-indigo-700 font-bold' : 'text-neutral-400' }}">
+                                        <div>{{ $row['alloc_acrylic'] > 0 ? number_format($row['alloc_acrylic'], 0, ',', '.') : '-' }}</div>
+                                        @if($row['rev_acrylic'] > 0)<div class="text-[9.5px] font-normal text-neutral-400">DS: {{ number_format($row['rev_acrylic'], 0, ',', '.') }}</div>@endif
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right border-r border-neutral-300 {{ $row['alloc_excess'] > 0 ? 'text-neutral-800 font-bold bg-amber-50/40' : 'text-neutral-400' }}">
+                                        {{ $row['alloc_excess'] > 0 ? number_format($row['alloc_excess'], 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="py-1.5 pr-2 text-right font-semibold text-neutral-800">
+                                        {{ $row['end_day_debt'] != 0 ? number_format($row['end_day_debt'], 0, ',', '.') : '-' }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="14" class="py-6 px-4 text-neutral-500 text-xs text-center">
+                                        Chưa có dữ liệu tiền về trong khoảng thời gian đã chọn.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+    </div> {{-- end #tab-pane-collections --}}
+
     {{-- Modal Thiết lập Báo cáo Doanh thu (Chỉ dành cho Admin) --}}
     @if(auth()->user()->hasRole('Admin'))
         <x-modal name="set-target-modal" maxWidth="md">
@@ -1099,6 +1421,9 @@
         <form method="GET" action="{{ route('reports.revenue') }}" id="revenue-filter-form" onsubmit="return validateFilterForm(event)">
             <input type="hidden" name="tab" id="modal_filter_tab" value="{{ $activeTab }}">
             <input type="hidden" name="summary_year" value="{{ $summaryYear }}">
+            @if(request()->filled('col_segment'))
+                <input type="hidden" name="col_segment" value="{{ request('col_segment') }}">
+            @endif
             <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
 
                 {{-- 1. Chế độ xem & Thời gian báo cáo --}}
@@ -1344,6 +1669,7 @@
 
         let currentTrackingBlock = 'all';
         const hasYearlySummaryLoaded = {{ $yearlySummaryReport ? 'true' : 'false' }};
+        const hasCollectionsLoaded = {{ $collectionsReport ? 'true' : 'false' }};
 
         function switchReportTab(tabName) {
             if (tabName === 'yearly_summary' && !hasYearlySummaryLoaded) {
@@ -1361,20 +1687,36 @@
                 return;
             }
 
+            if (tabName === 'collections' && !hasCollectionsLoaded) {
+                const colBtn = document.getElementById('tab-btn-collections');
+                if (colBtn) {
+                    colBtn.style.opacity = '0.75';
+                    colBtn.innerHTML = '<iconify-icon icon="solar:spinner-linear" class="animate-spin text-base"></iconify-icon><span>Đang tải báo cáo tiền về...</span>';
+                }
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', 'collections');
+                window.location.href = url.toString();
+                return;
+            }
+
             const trackPane = document.getElementById('tab-pane-tracking');
             const debtPane = document.getElementById('tab-pane-debt');
             const ysPane = document.getElementById('tab-pane-yearly_summary');
+            const colPane = document.getElementById('tab-pane-collections');
             const trackBtn = document.getElementById('tab-btn-tracking');
             const debtBtn = document.getElementById('tab-btn-debt');
             const ysBtn = document.getElementById('tab-btn-yearly_summary');
+            const colBtn = document.getElementById('tab-btn-collections');
             const hiddenTab = document.getElementById('modal_filter_tab');
 
             const isTrack = (tabName === 'tracking');
             const isDebt = (tabName === 'debt');
             const isYs = (tabName === 'yearly_summary');
+            const isCol = (tabName === 'collections');
             if (trackPane) trackPane.classList.toggle('hidden', !isTrack);
             if (debtPane) debtPane.classList.toggle('hidden', !isDebt);
             if (ysPane) ysPane.classList.toggle('hidden', !isYs);
+            if (colPane) colPane.classList.toggle('hidden', !isCol);
             if (hiddenTab) hiddenTab.value = tabName;
 
             const activeCls = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer bg-primary-600 text-white shadow-xs';
@@ -1383,6 +1725,7 @@
             if (trackBtn) trackBtn.className = isTrack ? activeCls : inactiveCls;
             if (debtBtn) debtBtn.className = isDebt ? activeCls : inactiveCls;
             if (ysBtn) ysBtn.className = isYs ? activeCls : inactiveCls;
+            if (colBtn) colBtn.className = isCol ? activeCls : inactiveCls;
 
             try {
                 const url = new URL(window.location.href);

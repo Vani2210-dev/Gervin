@@ -8,6 +8,7 @@ use App\Models\MinLateOrderItemCode;
 use App\Models\Order;
 use App\Models\PackingPackage;
 use App\Models\PackingPackageItem;
+use App\Services\ProcessOrderSummaryService;
 use App\Services\ZebraPrinterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,8 +40,9 @@ class PackingPackageController extends Controller
         }
 
         $search = trim((string) $request->input('search', ''));
+        $globalPlanMap = app(ProcessOrderSummaryService::class)->getGlobalPlanPositionMap();
 
-        // Phân trang danh sách đang đóng gói (ưu tiên đơn theo /orders/production-plan)
+        // Phân trang danh sách đang đóng gói (sắp xếp khớp /orders/sequence: Ưu tiên -> Hạn giao -> Ngày đơn -> ID)
         $draftQuery = PackingPackage::with('packer')
             ->withCount('packagedItems as items_count')
             ->withCount('items as total_items_count')
@@ -51,13 +53,19 @@ class PackingPackageController extends Controller
         $allDrafts = $draftQuery->orderByDesc('id')->get();
         $draftPriorityMeta = $this->resolvePackagePlanPriorityMap($allDrafts->pluck('id')->all());
         $sortedDrafts = $allDrafts->sort(function ($a, $b) use ($draftPriorityMeta) {
-            $ma = $draftPriorityMeta[$a->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX];
-            $mb = $draftPriorityMeta[$b->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX];
+            $ma = $draftPriorityMeta[$a->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX, 'order_id' => PHP_INT_MAX];
+            $mb = $draftPriorityMeta[$b->id] ?? ['priority' => 0, 'deadline_ts' => PHP_INT_MAX, 'order_date_ts' => PHP_INT_MAX, 'order_id' => PHP_INT_MAX];
             if ($ma['priority'] !== $mb['priority']) {
                 return $mb['priority'] <=> $ma['priority'];
             }
             if ($ma['deadline_ts'] !== $mb['deadline_ts']) {
                 return $ma['deadline_ts'] <=> $mb['deadline_ts'];
+            }
+            if ($ma['order_date_ts'] !== $mb['order_date_ts']) {
+                return $ma['order_date_ts'] <=> $mb['order_date_ts'];
+            }
+            if ($ma['order_id'] !== $mb['order_id']) {
+                return $ma['order_id'] <=> $mb['order_id'];
             }
             return $b->id <=> $a->id;
         })->values();
@@ -96,9 +104,13 @@ class PackingPackageController extends Controller
             });
             $this->loadMorphCodeRelations($allCodes);
 
+            $nowTs = time();
+            $referencedOrderIds = [];
             foreach ($allPackages as $pkg) {
                 $pkgItems = $pkg->packagedItems->isNotEmpty() ? $pkg->packagedItems : $pkg->items;
                 $ordersMap = [];
+                $earliestDeadlineTs = null;
+                $allOrdersDone = true;
                 foreach ($pkgItems as $pkgItem) {
                     $code = $pkgItem->itemCode;
                     $order = null;
@@ -110,13 +122,62 @@ class PackingPackageController extends Controller
                         $order = $code->minLateOrderItem?->orderSupply?->order;
                     }
                     if ($order && !isset($ordersMap[$order->id])) {
+                        $referencedOrderIds[$order->id] = true;
                         $ordersMap[$order->id] = [
                             'id' => $order->id,
                             'order_code' => $order->order_code ?: ('Đơn nháp #' . $order->id),
                         ];
+                        if (($order->status ?? '') !== 'completed') {
+                            $allOrdersDone = false;
+                        }
+                        $rawDeadline = $order->deadline ?? null;
+                        if (!empty($rawDeadline) && $rawDeadline !== '0000-00-00' && $rawDeadline !== '0000-00-00 00:00:00') {
+                            $dlTs = strtotime((string) $rawDeadline);
+                            if ($dlTs !== false && ($earliestDeadlineTs === null || $dlTs < $earliestDeadlineTs)) {
+                                $earliestDeadlineTs = $dlTs;
+                            }
+                        }
                     }
                 }
                 $pkg->order_codes = array_values($ordersMap);
+                $pkg->formatted_deadline = $earliestDeadlineTs !== null ? date('H:i d/m', $earliestDeadlineTs) : null;
+                $isPkgDone = ($pkg->status === 'completed' && !empty($pkg->delivered_at)) || (!empty($ordersMap) && $allOrdersDone);
+                $pkg->is_deadline_overdue = !$isPkgDone && $earliestDeadlineTs !== null && $earliestDeadlineTs < $nowTs;
+                $pkg->is_deadline_urgent = !$isPkgDone && $earliestDeadlineTs !== null && !$pkg->is_deadline_overdue && ($earliestDeadlineTs - $nowTs) <= 86400;
+            }
+
+            $orderPackingSummaryMap = $this->resolveOrderPackingSummaryMap(array_keys($referencedOrderIds));
+            foreach ($allPackages as $pkg) {
+                $enrichedOrders = [];
+                $bestPlanPos = null;
+                $pkgPrioritized = false;
+                foreach ($pkg->order_codes ?? [] as $ordInfo) {
+                    $oid = (int) $ordInfo['id'];
+                    $stats = $orderPackingSummaryMap[$oid] ?? [
+                        'total_plates' => 0,
+                        'packed_plates' => 0,
+                        'total_packages' => 0,
+                        'completed_packages' => 0,
+                        'draft_package_id' => null,
+                        'draft_package_name' => null,
+                    ];
+                    $planMeta = $globalPlanMap[$oid] ?? null;
+                    $planPos = $planMeta['plan_position'] ?? null;
+                    $isOrdPrio = !empty($planMeta['is_prioritized']);
+                    if ($planPos !== null && ($bestPlanPos === null || $planPos < $bestPlanPos)) {
+                        $bestPlanPos = $planPos;
+                    }
+                    if ($isOrdPrio) {
+                        $pkgPrioritized = true;
+                    }
+                    $enrichedOrders[] = array_merge($ordInfo, $stats, [
+                        'plan_position' => $planPos,
+                        'is_prioritized' => $isOrdPrio,
+                    ]);
+                }
+                $pkg->order_codes = $enrichedOrders;
+                $pkg->plan_position = $bestPlanPos;
+                $pkg->is_prioritized = $pkgPrioritized;
             }
         }
 
@@ -127,6 +188,93 @@ class PackingPackageController extends Controller
             'perPageCompleted'  => $perPageCompleted,
             'search'            => $search,
         ]);
+    }
+
+    /**
+     * Tính tổng tấm của đơn hàng, số tấm đã đóng gói và tổng số gói (đã xong / tổng) theo từng order_id.
+     */
+    private function resolveOrderPackingSummaryMap(array $orderIds): array
+    {
+        if (empty($orderIds)) {
+            return [];
+        }
+
+        $sources = [
+            ['class' => AcrylicOrderItemCode::class, 'code_table' => 'acrylic_order_item_codes', 'item_table' => 'acrylic_order_items', 'fk' => 'acrylic_order_item_id', 'qty_expr' => 'i.quantity'],
+            ['class' => GlassOrderItemCode::class,   'code_table' => 'glass_order_item_codes',   'item_table' => 'glass_order_items',   'fk' => 'glass_order_item_id',   'qty_expr' => 'COALESCE(i.wing_quantity, 0)'],
+            ['class' => MinLateOrderItemCode::class, 'code_table' => 'min_late_order_item_codes', 'item_table' => 'min_late_order_items', 'fk' => 'min_late_order_item_id', 'qty_expr' => 'i.quantity'],
+        ];
+
+        $map = [];
+        foreach ($orderIds as $oid) {
+            $map[(int) $oid] = [
+                'total_plates' => 0,
+                'fallback_qty' => 0,
+                'packed_codes' => [],
+                'all_pkg_ids' => [],
+                'completed_pkg_ids' => [],
+            ];
+        }
+
+        foreach ($sources as $src) {
+            $codeCounts = \Illuminate\Support\Facades\DB::table($src['code_table'] . ' as c')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $orderIds)
+                ->groupBy('s.order_id')
+                ->selectRaw('s.order_id, COUNT(DISTINCT c.product_id) as cnt')
+                ->pluck('cnt', 'order_id');
+
+            foreach ($codeCounts as $oid => $cnt) {
+                $map[(int) $oid]['total_plates'] += (int) $cnt;
+            }
+
+            $qtySums = \Illuminate\Support\Facades\DB::table($src['item_table'] . ' as i')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->whereIn('s.order_id', $orderIds)
+                ->groupBy('s.order_id')
+                ->selectRaw('s.order_id, SUM(' . $src['qty_expr'] . ') as qty_sum')
+                ->pluck('qty_sum', 'order_id');
+
+            foreach ($qtySums as $oid => $qty) {
+                $map[(int) $oid]['fallback_qty'] += (int) round((float) $qty);
+            }
+
+            $pkgRows = \Illuminate\Support\Facades\DB::table('packing_package_items as ppi')
+                ->join('packing_packages as pp', 'ppi.packing_package_id', '=', 'pp.id')
+                ->join($src['code_table'] . ' as c', 'ppi.item_code_id', '=', 'c.product_id')
+                ->join($src['item_table'] . ' as i', 'c.' . $src['fk'], '=', 'i.id')
+                ->join('order_supplies as s', 'i.order_supply_id', '=', 's.id')
+                ->where('ppi.item_code_type', $src['class'])
+                ->whereIn('s.order_id', $orderIds)
+                ->select(['s.order_id', 'ppi.packing_package_id', 'pp.status as pkg_status', 'ppi.item_code_id', 'ppi.is_packaged'])
+                ->get();
+
+            foreach ($pkgRows as $pr) {
+                $oid = (int) $pr->order_id;
+                $pid = (int) $pr->packing_package_id;
+                $map[$oid]['all_pkg_ids'][$pid] = true;
+                if ($pr->pkg_status === 'completed') {
+                    $map[$oid]['completed_pkg_ids'][$pid] = true;
+                }
+                if (!empty($pr->is_packaged) && !empty($pr->item_code_id)) {
+                    $map[$oid]['packed_codes'][(string) $pr->item_code_id] = true;
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($map as $oid => $raw) {
+            $total = $raw['total_plates'] > 0 ? $raw['total_plates'] : $raw['fallback_qty'];
+            $result[$oid] = [
+                'total_plates'       => $total,
+                'packed_plates'      => count($raw['packed_codes']),
+                'total_packages'     => count($raw['all_pkg_ids']),
+                'completed_packages' => count($raw['completed_pkg_ids']),
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -157,7 +305,7 @@ class PackingPackageController extends Controller
                 ->join('orders as o', 's.order_id', '=', 'o.id')
                 ->whereIn('ppi.packing_package_id', $packageIds)
                 ->groupBy('ppi.packing_package_id')
-                ->selectRaw('ppi.packing_package_id as pkg_id, ' . ($hasPriority ? 'MAX(COALESCE(o.production_priority, 0))' : '0') . ' as max_priority, MIN(o.deadline) as min_deadline')
+                ->selectRaw('ppi.packing_package_id as pkg_id, ' . ($hasPriority ? 'MAX(COALESCE(o.production_priority, 0))' : '0') . ' as max_priority, MIN(o.deadline) as min_deadline, MIN(COALESCE(o.order_date, o.created_at)) as min_order_date, MIN(o.id) as min_order_id')
                 ->get();
 
             foreach ($rows as $r) {
@@ -167,11 +315,18 @@ class PackingPackageController extends Controller
                 if ($deadTs === false) {
                     $deadTs = PHP_INT_MAX;
                 }
+                $ordDateTs = !empty($r->min_order_date) ? strtotime((string) $r->min_order_date) : PHP_INT_MAX;
+                if ($ordDateTs === false) {
+                    $ordDateTs = PHP_INT_MAX;
+                }
+                $ordId = (int) ($r->min_order_id ?? PHP_INT_MAX);
                 if (!isset($map[$pid])) {
-                    $map[$pid] = ['priority' => $prio, 'deadline_ts' => $deadTs];
+                    $map[$pid] = ['priority' => $prio, 'deadline_ts' => $deadTs, 'order_date_ts' => $ordDateTs, 'order_id' => $ordId];
                 } else {
                     $map[$pid]['priority'] = max($map[$pid]['priority'], $prio);
                     $map[$pid]['deadline_ts'] = min($map[$pid]['deadline_ts'], $deadTs);
+                    $map[$pid]['order_date_ts'] = min($map[$pid]['order_date_ts'], $ordDateTs);
+                    $map[$pid]['order_id'] = min($map[$pid]['order_id'], $ordId);
                 }
             }
         }

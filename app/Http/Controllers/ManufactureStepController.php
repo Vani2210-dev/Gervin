@@ -154,6 +154,30 @@ class ManufactureStepController extends Controller
         return view('processes.cnc', $this->buildStepViewData('cnc', $request));
     }
 
+    public function cncSingle(Request $request)
+    {
+        return view('processes.cnc', array_merge(
+            $this->buildStepViewData('cnc-don', $request),
+            [
+                'pageTitle'            => 'Cắt CNC Đơn',
+                'cncMachineLabel'      => 'Máy CNC Đơn',
+                'cncMachineBadgeClass' => 'bg-cyan-50 text-cyan-700 border border-cyan-200',
+            ]
+        ));
+    }
+
+    public function cncDouble(Request $request)
+    {
+        return view('processes.cnc', array_merge(
+            $this->buildStepViewData('cnc-doi', $request),
+            [
+                'pageTitle'            => 'Cắt CNC Đôi',
+                'cncMachineLabel'      => 'Máy CNC Đôi',
+                'cncMachineBadgeClass' => 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+            ]
+        ));
+    }
+
     public function completeCnc(Request $request)
     {
         $request->validate([

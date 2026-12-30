@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\PackingPackage;
 use App\Models\PackingPackageItem;
 use App\Models\Vehicle;
+use App\Services\ProcessOrderSummaryService;
 use App\Traits\HasDateFilter;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -360,6 +361,28 @@ class DispatchPackageController extends Controller
         return null;
     }
 
+    private function resolvePackageDeadlineMeta(?Order $packageOrder, bool $isDone = false): array
+    {
+        $deadlineTs = null;
+        if ($packageOrder && !empty($packageOrder->deadline) && $packageOrder->deadline !== '0000-00-00' && $packageOrder->deadline !== '0000-00-00 00:00:00') {
+            $parsed = strtotime((string) $packageOrder->deadline);
+            if ($parsed !== false) {
+                $deadlineTs = $parsed;
+            }
+        }
+        $nowTs = time();
+        $done = $isDone || ($packageOrder?->status === 'completed');
+        $isOverdue = !$done && $deadlineTs !== null && $deadlineTs < $nowTs;
+        $isUrgent = !$done && $deadlineTs !== null && !$isOverdue && ($deadlineTs - $nowTs) <= 86400;
+
+        return [
+            'deadline_ts'        => $deadlineTs ?? PHP_INT_MAX,
+            'formatted_deadline' => $deadlineTs !== null ? date('H:i d/m', $deadlineTs) : null,
+            'is_overdue'         => $isOverdue,
+            'is_urgent'          => $isUrgent,
+        ];
+    }
+
     private function buildPendingRows(Collection $packages): Collection
     {
         return $packages->map(function (PackingPackage $package) {
@@ -368,16 +391,20 @@ class DispatchPackageController extends Controller
                 $effectiveItems = $package->items;
             }
             $packageOrder = $this->resolvePackageOrder($effectiveItems);
+            $dlMeta = $this->resolvePackageDeadlineMeta($packageOrder, !empty($package->delivered_at));
 
             return [
-                'package_id'       => $package->id,
-                'package_code'     => $package->name ?: (string) $package->id,
-                'package_name'     => $package->name,
-                'order_code'       => $packageOrder?->order_code ?? '-',
-                'customer_name'    => $packageOrder?->customer_name ?? '-',
-                'customer_phone'   => $packageOrder?->phone ?? '-',
-                'delivery_address' => $packageOrder?->address ?? '-',
-                'total_items'      => $effectiveItems->count(),
+                'package_id'         => $package->id,
+                'package_code'       => $package->name ?: (string) $package->id,
+                'package_name'       => $package->name,
+                'order_code'         => $packageOrder?->order_code ?? '-',
+                'customer_name'      => $packageOrder?->customer_name ?? '-',
+                'customer_phone'     => $packageOrder?->phone ?? '-',
+                'delivery_address'   => $packageOrder?->address ?? '-',
+                'formatted_deadline' => $dlMeta['formatted_deadline'],
+                'is_overdue'         => $dlMeta['is_overdue'],
+                'is_urgent'          => $dlMeta['is_urgent'],
+                'total_items'        => $effectiveItems->count(),
                 'operator'         => $package->packer?->name ?? '-',
                 'packed_time'      => $package->updated_at?->format('H:i d/m/Y') ?? '-',
                 'view_url'         => route('processes.packing.show', $package),
@@ -387,37 +414,49 @@ class DispatchPackageController extends Controller
 
     private function buildDeliveryPendingRows(Collection $packages): Collection
     {
-        return $packages->map(function (PackingPackage $package) {
+        $globalPlanMap = app(ProcessOrderSummaryService::class)->getGlobalPlanPositionMap();
+
+        return $packages->map(function (PackingPackage $package) use ($globalPlanMap) {
             $effectiveItems = $package->items->where('is_packaged', true);
             if ($effectiveItems->isEmpty()) {
                 $effectiveItems = $package->items;
             }
             $packageOrder = $this->resolvePackageOrder($effectiveItems);
-            $deadlineTs = PHP_INT_MAX;
-            if ($packageOrder && !empty($packageOrder->deadline) && $packageOrder->deadline !== '0000-00-00' && $packageOrder->deadline !== '0000-00-00 00:00:00') {
-                try {
-                    $deadlineTs = \Carbon\Carbon::parse($packageOrder->deadline)->timestamp;
-                } catch (\Throwable) {
-                    $deadlineTs = PHP_INT_MAX;
-                }
+            $dlMeta = $this->resolvePackageDeadlineMeta($packageOrder, !empty($package->delivered_at));
+            $oid = (int) ($packageOrder?->id ?? 0);
+            $planMeta = $oid > 0 ? ($globalPlanMap[$oid] ?? null) : null;
+            $prio = (int) ($packageOrder?->production_priority ?? 0);
+            $orderDateTs = $planMeta['order_date_ts'] ?? (
+                !empty($packageOrder?->order_date) ? strtotime((string) $packageOrder->order_date) :
+                (!empty($packageOrder?->created_at) ? strtotime((string) $packageOrder->created_at) : PHP_INT_MAX)
+            );
+            if ($orderDateTs === false) {
+                $orderDateTs = PHP_INT_MAX;
             }
 
             return [
                 'package_id'          => $package->id,
                 'package_code'        => $package->name ?: (string) $package->id,
                 'package_name'        => $package->name,
+                'order_id'            => $oid > 0 ? $oid : null,
                 'order_code'          => $packageOrder?->order_code ?? '-',
                 'customer_name'       => $packageOrder?->customer_name ?? '-',
                 'customer_phone'      => $packageOrder?->phone ?? '-',
                 'delivery_address'    => $packageOrder?->address ?? '-',
+                'formatted_deadline'  => $dlMeta['formatted_deadline'],
+                'is_overdue'          => $dlMeta['is_overdue'],
+                'is_urgent'           => $dlMeta['is_urgent'],
+                'plan_position'       => $planMeta['plan_position'] ?? null,
+                'is_prioritized'      => $prio > 0,
                 'total_items'         => $effectiveItems->count(),
                 'operator'            => $package->packer?->name ?? '-',
                 'packed_time'         => $package->updated_at?->format('H:i d/m/Y') ?? '-',
                 'vehicle_info'        => $package->vehicle ? ($package->vehicle->plate_number . ' - ' . $package->vehicle->name) : 'Chưa gán xe',
                 'dispatched_time'     => $package->dispatched_at?->format('H:i d/m/Y') ?? '-',
                 'view_url'            => route('processes.packing.show', $package),
-                'production_priority' => (int) ($packageOrder?->production_priority ?? 0),
-                'deadline_ts'         => $deadlineTs,
+                'production_priority' => $prio,
+                'deadline_ts'         => $dlMeta['deadline_ts'],
+                'order_date_ts'       => $orderDateTs,
                 'updated_ts'          => $package->updated_at?->timestamp ?? 0,
             ];
         })->sort(function (array $a, array $b) {
@@ -426,6 +465,12 @@ class DispatchPackageController extends Controller
             }
             if ($a['deadline_ts'] !== $b['deadline_ts']) {
                 return $a['deadline_ts'] <=> $b['deadline_ts'];
+            }
+            if ($a['order_date_ts'] !== $b['order_date_ts']) {
+                return $a['order_date_ts'] <=> $b['order_date_ts'];
+            }
+            if (($a['order_id'] ?? PHP_INT_MAX) !== ($b['order_id'] ?? PHP_INT_MAX)) {
+                return ($a['order_id'] ?? PHP_INT_MAX) <=> ($b['order_id'] ?? PHP_INT_MAX);
             }
             return $b['updated_ts'] <=> $a['updated_ts'];
         })->values();
@@ -505,16 +550,20 @@ class DispatchPackageController extends Controller
         }
 
         $packageOrder = $this->resolvePackageOrder($effectiveItems);
+        $dlMeta = $this->resolvePackageDeadlineMeta($packageOrder, !empty($package->delivered_at));
 
         return [
-            'package_id'       => $package->id,
-            'package_code'     => $package->name ?: (string) $package->id,
-            'package_name'     => $package->name,
-            'order_code'       => $packageOrder?->order_code ?? '-',
-            'customer_name'    => $packageOrder?->customer_name ?? '-',
-            'customer_phone'   => $packageOrder?->phone ?? '-',
-            'delivery_address' => $packageOrder?->address ?? '-',
-            'total_items'      => $effectiveItems->count(),
+            'package_id'         => $package->id,
+            'package_code'       => $package->name ?: (string) $package->id,
+            'package_name'       => $package->name,
+            'order_code'         => $packageOrder?->order_code ?? '-',
+            'customer_name'      => $packageOrder?->customer_name ?? '-',
+            'customer_phone'     => $packageOrder?->phone ?? '-',
+            'delivery_address'   => $packageOrder?->address ?? '-',
+            'formatted_deadline' => $dlMeta['formatted_deadline'],
+            'is_overdue'         => $dlMeta['is_overdue'],
+            'is_urgent'          => $dlMeta['is_urgent'],
+            'total_items'        => $effectiveItems->count(),
             'vehicle_plate'    => $package->vehicle?->plate_number ?? '-',
             'vehicle_driver'   => $package->vehicle?->driver_name ?? '-',
             'operator'         => $package->packer?->name ?? '-',

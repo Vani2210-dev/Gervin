@@ -170,11 +170,19 @@
         </div>
 
         {{-- Bulk actions (desktop / top bar) --}}
-        <div id="bulkDeliveryActions" class="{{ $isHistoryTab ? 'hidden' : 'hidden sm:flex' }} items-center gap-2">
-            <button type="button" onclick="confirmBulkDelivery()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
-                <iconify-icon icon="lucide:check-circle-2"></iconify-icon>
-                <span>Xác nhận nhận đã chọn (<span id="selectedDeliveryCount">0</span>)</span>
+        <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="openDispatchTvMode()"
+                class="btn btn-sm bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                title="Mở bảng hiện tại toàn màn hình TV chữ to">
+                <iconify-icon icon="lucide:tv-2" class="text-sm"></iconify-icon>
+                <span>Màn hình TV</span>
             </button>
+            <div id="bulkDeliveryActions" class="{{ $isHistoryTab ? 'hidden' : 'hidden sm:flex' }} items-center gap-2">
+                <button type="button" onclick="confirmBulkDelivery()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                    <iconify-icon icon="lucide:check-circle-2"></iconify-icon>
+                    <span>Xác nhận nhận đã chọn (<span id="selectedDeliveryCount">0</span>)</span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -219,7 +227,7 @@
                         $row['delivery_address'] ?? '',
                     ]);
                 @endphp
-                <div class="pending-delivery-card bg-white border border-neutral-200 rounded-xl p-3 shadow-2xs space-y-2.5"
+                <div class="pending-delivery-card border {{ !empty($row['is_prioritized']) ? 'border-amber-300 bg-amber-50/40' : 'border-neutral-200 bg-white' }} rounded-xl p-3 shadow-2xs space-y-2.5"
                     data-pkg-id="{{ $row['package_id'] }}"
                     data-search="{{ mb_strtolower($searchBlob) }}">
                     <div class="flex items-start justify-between gap-2">
@@ -231,12 +239,21 @@
                                 onchange="onDeliveryCheckboxChange({{ $row['package_id'] }}, this.checked)">
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5 flex-wrap">
+                                    @if(!empty($row['plan_position']))
+                                        <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold {{ !empty($row['is_prioritized']) ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">#{{ $row['plan_position'] }}</span>
+                                    @endif
                                     <span class="font-mono font-bold text-sm text-emerald-700">{{ $row['package_code'] }}</span>
                                     @if(!empty($row['order_code']) && $row['order_code'] !== '-')
                                         <span class="px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200 text-[11px] font-bold">{{ $row['order_code'] }}</span>
                                     @endif
+                                    @if(!empty($row['is_prioritized']))
+                                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Ưu tiên</span>
+                                    @endif
                                 </div>
                                 <div class="font-bold text-sm text-neutral-900 mt-0.5 break-words">{{ $row['customer_name'] }}</div>
+                                <div class="text-[11px] mt-0.5 {{ !empty($row['is_overdue']) ? 'text-danger-600 font-bold' : (!empty($row['is_urgent']) ? 'text-amber-600 font-semibold' : 'text-neutral-500') }}">
+                                    Hạn: {{ $row['formatted_deadline'] ?? '—' }}
+                                </div>
                             </div>
                         </label>
                         <span class="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 border border-neutral-200 text-[11px] font-bold shrink-0">
@@ -283,13 +300,14 @@
 
         {{-- Desktop Table View --}}
         <div class="hidden md:block table-responsive overflow-x-auto">
-            <table class="table w-full text-xs text-left">
+            <table id="dispatchPendingTable" class="table w-full text-xs text-left">
                 <thead class="bg-neutral-100 text-neutral-600 uppercase font-bold text-[11px]">
                     <tr>
                         <th class="p-3 w-10 text-center"><input type="checkbox" id="checkAllDelivery" onchange="toggleSelectAllDelivery(this)" class="rounded"></th>
                         <th class="p-3">Mã kiện</th>
                         <th class="p-3">Mã đơn</th>
                         <th class="p-3">Khách hàng</th>
+                        <th class="p-3 text-center">Hạn giao</th>
                         <th class="p-3" title="SĐT người nhận">SĐT nhận</th>
                         <th class="p-3" title="Địa chỉ công trình">Công trình</th>
                         <th class="p-3 text-center">Tấm</th>
@@ -308,13 +326,38 @@
                             $row['delivery_address'] ?? '',
                         ]);
                     @endphp
-                    <tr class="pending-delivery-row hover:bg-neutral-50" data-pkg-id="{{ $row['package_id'] }}" data-search="{{ mb_strtolower($searchBlob) }}">
+                    <tr class="pending-delivery-row {{ !empty($row['is_prioritized']) ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-neutral-50' }}"
+                        @if(!empty($row['is_prioritized'])) style="box-shadow: inset 4px 0 0 #f59e0b;" @endif
+                        data-pkg-id="{{ $row['package_id'] }}" data-search="{{ mb_strtolower($searchBlob) }}">
                         <td class="p-3 text-center">
                             <input type="checkbox" class="delivery-checkbox rounded" data-pkg-id="{{ $row['package_id'] }}" value="{{ $row['package_id'] }}" onchange="onDeliveryCheckboxChange({{ $row['package_id'] }}, this.checked)">
                         </td>
-                        <td class="p-3 font-mono font-bold text-emerald-600">{{ $row['package_code'] }}</td>
-                        <td class="p-3 font-semibold">{{ $row['order_code'] }}</td>
+                        <td class="p-3 font-mono font-bold text-emerald-600 whitespace-nowrap">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                @if(!empty($row['plan_position']))
+                                    <span class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[10.5px] font-bold {{ !empty($row['is_prioritized']) ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-700' }}">#{{ $row['plan_position'] }}</span>
+                                @endif
+                                <span>{{ $row['package_code'] }}</span>
+                            </div>
+                        </td>
+                        <td class="p-3 font-semibold whitespace-nowrap">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span>{{ $row['order_code'] }}</span>
+                                @if(!empty($row['is_prioritized']))
+                                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Ưu tiên</span>
+                                @endif
+                            </div>
+                        </td>
                         <td class="p-3 font-semibold">{{ $row['customer_name'] }}</td>
+                        <td class="p-3 text-center whitespace-nowrap">
+                            @if(!empty($row['formatted_deadline']))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold {{ !empty($row['is_overdue']) ? 'bg-danger-50 text-danger-700 border border-danger-200 font-bold' : (!empty($row['is_urgent']) ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold' : 'bg-neutral-100 text-neutral-700 border border-neutral-200') }}">
+                                    {{ $row['formatted_deadline'] }}
+                                </span>
+                            @else
+                                <span class="text-neutral-400">—</span>
+                            @endif
+                        </td>
                         <td class="p-3">{{ $row['customer_phone'] }}</td>
                         <td class="p-3 max-w-[220px] truncate" title="{{ $row['delivery_address'] }}">{{ $row['delivery_address'] }}</td>
                         <td class="p-3 text-center"><span class="px-2 py-0.5 rounded bg-neutral-100 font-bold">{{ $row['total_items'] }}</span></td>
@@ -327,11 +370,11 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="p-8 text-center text-neutral-400">Không có kiện nào đang chờ nhận hàng.</td>
+                        <td colspan="10" class="p-8 text-center text-neutral-400">Không có kiện nào đang chờ nhận hàng.</td>
                     </tr>
                     @endforelse
                     <tr id="pendingDeliveryNoMatchRow" class="hidden">
-                        <td colspan="9" class="p-8 text-center text-neutral-400">Không tìm thấy kiện nào phù hợp với từ khóa.</td>
+                        <td colspan="10" class="p-8 text-center text-neutral-400">Không tìm thấy kiện nào phù hợp với từ khóa.</td>
                     </tr>
                 </tbody>
             </table>
@@ -383,6 +426,7 @@
                         <span class="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 font-bold text-[11px]">{{ $row['total_items'] }} tấm</span>
                     </div>
                     <div class="font-semibold text-neutral-800">{{ $row['customer_name'] }}</div>
+                    <div class="text-neutral-500 text-[11px]">Hạn: {{ $row['formatted_deadline'] ?? '—' }}</div>
                     <div class="text-neutral-500 flex items-center gap-1">
                         <iconify-icon icon="lucide:check-circle-2" class="text-emerald-600"></iconify-icon>
                         <span>Đã nhận: {{ $row['delivered_time'] }}</span>
@@ -400,12 +444,13 @@
 
         {{-- Desktop Table for History --}}
         <div class="hidden md:block table-responsive overflow-x-auto">
-            <table class="table w-full text-xs text-left">
+            <table id="dispatchHistoryTable" class="table w-full text-xs text-left">
                 <thead class="bg-neutral-100 text-neutral-600 uppercase font-bold text-[11px]">
                     <tr>
                         <th class="p-3">Mã kiện</th>
                         <th class="p-3">Mã đơn</th>
                         <th class="p-3">Khách hàng</th>
+                        <th class="p-3 text-center">Hạn giao</th>
                         <th class="p-3 text-center">Tấm</th>
                         <th class="p-3" title="Giờ nhận hàng">Giờ nhận</th>
                         <th class="p-3">Ghi chú</th>
@@ -417,13 +462,22 @@
                         <td class="p-3 font-mono font-bold text-neutral-800">{{ $row['package_code'] }}</td>
                         <td class="p-3 font-semibold">{{ $row['order_code'] }}</td>
                         <td class="p-3">{{ $row['customer_name'] }}</td>
+                        <td class="p-3 text-center whitespace-nowrap">
+                            @if(!empty($row['formatted_deadline']))
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200">
+                                    {{ $row['formatted_deadline'] }}
+                                </span>
+                            @else
+                                <span class="text-neutral-400">—</span>
+                            @endif
+                        </td>
                         <td class="p-3 text-center font-bold">{{ $row['total_items'] }}</td>
                         <td class="p-3 text-neutral-500">{{ $row['delivered_time'] }}</td>
                         <td class="p-3 text-neutral-600 max-w-[200px] truncate" title="{{ $row['notes'] }}">{{ $row['notes'] }}</td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="p-8 text-center text-neutral-400">Chưa có lịch sử nhận hàng trong khoảng thời gian này.</td>
+                        <td colspan="7" class="p-8 text-center text-neutral-400">Chưa có lịch sử nhận hàng trong khoảng thời gian này.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -822,6 +876,28 @@
             document.getElementById('scannerModal').classList.add('hidden');
         }
     }
+    function openDispatchTvMode() {
+        const pendingTab = document.getElementById('listTabPendingDelivery');
+        const isHistory = pendingTab && pendingTab.classList.contains('hidden');
+        if (isHistory) {
+            openProcessTvMode({
+                tableSelector: '#dispatchHistoryTable',
+                title: 'Lịch sử nhận hàng',
+                subtitle: 'Các kiện hàng đã bàn giao cho khách',
+                hideActionCol: false,
+            });
+        } else {
+            openProcessTvMode({
+                tableSelector: '#dispatchPendingTable',
+                title: 'Kiện chờ nhận hàng ({{ $pendingDeliveryCount }})',
+                subtitle: 'Xếp ưu tiên theo bảng Sắp xếp đơn hàng',
+                hideFirstCol: true,
+                hideActionCol: true,
+            });
+        }
+    }
 </script>
 @endpush
+
+@include('processes.partials.tv_fullscreen_overlay')
 @endsection

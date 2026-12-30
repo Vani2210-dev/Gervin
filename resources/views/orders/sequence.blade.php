@@ -374,9 +374,17 @@
                                         };
                                     @endphp
                                     <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-                                        <a href="{{ route('orders.show', $order->id) }}" class="text-xs font-bold text-primary-600 hover:underline">
+                                        <button type="button"
+                                            data-order-id="{{ $order->id }}"
+                                            data-order-code="{{ $order->order_code ?: ('#' . $order->id) }}"
+                                            data-customer-name="{{ $custDisplayText }}"
+                                            data-supply-id="{{ (int) ($supply->id ?? 0) }}"
+                                            data-detail-url="{{ route('orders.show', $order->id) }}"
+                                            onclick="openOrderProgressFromBtn(this)"
+                                            class="text-xs font-bold text-primary-600 hover:underline hover:text-primary-700 cursor-pointer"
+                                            title="Xem tiến độ các tấm &amp; các bước sản xuất">
                                             {{ $order->order_code }}
-                                        </a>
+                                        </button>
                                         <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $typeBadgeClass }}">
                                             {{ $typeLabel }}
                                         </span>
@@ -588,6 +596,36 @@
     </div>
 </div>
 
+{{-- MODAL XEM TIẾN ĐỘ TỪNG TẤM & CÁC BƯỚC SẢN XUẤT --}}
+<div id="sequenceOrderProgressModal" onclick="if (event.target === this) closeOrderProgressModal()"
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-full max-w-[95vw] xl:max-w-7xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="px-5 py-3.5 border-b border-neutral-200 bg-neutral-50/80 flex items-center justify-between gap-3 shrink-0">
+            <div class="min-w-0">
+                <h5 class="text-base font-bold text-neutral-900 m-0 flex items-center gap-2 flex-wrap">
+                    <iconify-icon icon="solar:layers-minimalistic-bold-duotone" class="text-primary-600 text-lg shrink-0"></iconify-icon>
+                    <span>Tiến độ sản xuất đơn</span>
+                    <span id="progressModalOrderCode" class="text-primary-600 font-mono"></span>
+                </h5>
+                <div id="progressModalCustomerName" class="text-xs text-neutral-500 mt-0.5 truncate"></div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a id="progressModalOrderLink" href="#" target="_blank"
+                    class="btn bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200 px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+                    <span>Mở trang chi tiết đơn</span>
+                    <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                </a>
+                <button type="button" onclick="closeOrderProgressModal()"
+                    class="w-8 h-8 rounded-lg text-neutral-500 hover:text-neutral-800 hover:bg-neutral-200/70 inline-flex items-center justify-center text-lg leading-none cursor-pointer">
+                    <iconify-icon icon="lucide:x"></iconify-icon>
+                </button>
+            </div>
+        </div>
+
+        <div id="sequenceOrderProgressBody" class="p-4 sm:p-5 overflow-y-auto flex-1 bg-white"></div>
+    </div>
+</div>
+
 {{-- MODAL SỬA ƯU TIÊN --}}
 @if($canEditPriority)
 <div id="editPriorityModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
@@ -638,6 +676,79 @@
 
 @push('scripts')
 <script>
+    const orderProgressUrlTemplate = @json(route('orders.sequence.progress', ['order' => '__ORDER_ID__']));
+    let progressFetchAbortController = null;
+
+    function openOrderProgressFromBtn(btn) {
+        if (!btn) return;
+        openOrderProgressModal(
+            btn.getAttribute('data-order-id'),
+            btn.getAttribute('data-order-code'),
+            btn.getAttribute('data-customer-name'),
+            btn.getAttribute('data-supply-id'),
+            btn.getAttribute('data-detail-url')
+        );
+    }
+
+    async function openOrderProgressModal(orderId, orderCode, customerName, supplyId, detailUrl) {
+        const modal = document.getElementById('sequenceOrderProgressModal');
+        const codeEl = document.getElementById('progressModalOrderCode');
+        const custEl = document.getElementById('progressModalCustomerName');
+        const linkEl = document.getElementById('progressModalOrderLink');
+        const bodyEl = document.getElementById('sequenceOrderProgressBody');
+        if (!modal || !bodyEl) return;
+
+        if (codeEl) codeEl.textContent = orderCode || ('#' + orderId);
+        if (custEl) custEl.textContent = customerName || '';
+        if (linkEl && detailUrl) linkEl.href = detailUrl;
+
+        bodyEl.innerHTML = '<div class="py-12 flex flex-col items-center justify-center gap-2 text-neutral-500 text-xs">'
+            + '<iconify-icon icon="lucide:loader-2" class="text-2xl text-primary-600 animate-spin"></iconify-icon>'
+            + '<span>Đang tải tiến độ các tấm &amp; các bước sản xuất...</span>'
+            + '</div>';
+        modal.classList.remove('hidden');
+
+        if (progressFetchAbortController) {
+            progressFetchAbortController.abort();
+        }
+        progressFetchAbortController = new AbortController();
+
+        try {
+            let url = orderProgressUrlTemplate.replace('__ORDER_ID__', String(orderId));
+            if (supplyId) {
+                url += (url.includes('?') ? '&' : '?') + 'supply_id=' + encodeURIComponent(String(supplyId));
+            }
+            const res = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                signal: progressFetchAbortController.signal
+            });
+            if (!res.ok) {
+                throw new Error('HTTP ' + res.status);
+            }
+            bodyEl.innerHTML = await res.text();
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            bodyEl.innerHTML = '<div class="py-10 text-center text-xs text-rose-600 font-semibold">'
+                + 'Không tải được dữ liệu tiến độ đơn hàng. Vui lòng thử lại hoặc mở trang chi tiết đơn.'
+                + '</div>';
+        }
+    }
+
+    function closeOrderProgressModal() {
+        const modal = document.getElementById('sequenceOrderProgressModal');
+        if (modal) modal.classList.add('hidden');
+        if (progressFetchAbortController) {
+            progressFetchAbortController.abort();
+            progressFetchAbortController = null;
+        }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeOrderProgressModal();
+        }
+    });
+
     let selectedPriorityOrderId = null;
     const priorityUrlTemplate = @json(route('orders.sequence.prioritize', ['order' => '__ORDER_ID__']));
     const csrfToken = @json(csrf_token());

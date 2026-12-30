@@ -359,6 +359,7 @@
                     product_code: code,
                     notes: notes || null,
                     action_type: currentScanMode === 'rollback' ? 'rollback' : 'complete',
+                    cnc_machine: @json($cfg['cnc_machine'] ?? null),
                 };
 
                 if (STEP_IS_QC && currentScanMode === 'defect') {

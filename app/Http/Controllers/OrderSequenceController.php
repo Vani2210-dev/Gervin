@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\PackingPackageItem;
 use App\Traits\HasDateFilter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class OrderSequenceController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:view sequence', ['only' => ['index', 'export']]);
+        $this->middleware('permission:view sequence', ['only' => ['index', 'export', 'orderProgress']]);
         $this->middleware(function ($request, $next) {
             $user = auth()->user();
             if (! $user || (
@@ -839,6 +840,52 @@ class OrderSequenceController extends Controller
             }
             return (int) $a->id <=> (int) $b->id;
         })->values();
+    }
+
+    /**
+     * Trả về HTML popup chi tiết các tấm & các bước sản xuất cho đơn hàng ở trang Sắp xếp đơn hàng.
+     */
+    public function orderProgress(Request $request, Order $order)
+    {
+        $order->load([
+            'customer:id,name,customer_code',
+            'supplies.items.codes',
+            'supplies.minLateItems.codes',
+            'supplies.glassItems.codes',
+        ]);
+
+        $productionStats = $order->getProductionProgressStats();
+
+        $allOrderPlateProductIds = [];
+        foreach ($order->supplies as $s) {
+            foreach ($s->resolveItems($order->type) as $it) {
+                foreach ($it->codes as $cd) {
+                    if (!empty($cd->product_id)) {
+                        $allOrderPlateProductIds[] = (string) $cd->product_id;
+                    }
+                }
+            }
+        }
+
+        $packageItemsMap = [];
+        if (!empty($allOrderPlateProductIds)) {
+            $pkgItems = PackingPackageItem::with('package')
+                ->whereIn('item_code_id', $allOrderPlateProductIds)
+                ->where('is_packaged', true)
+                ->get();
+            foreach ($pkgItems as $pi) {
+                $packageItemsMap[(string) $pi->item_code_id] = $pi;
+            }
+        }
+
+        $focusSupplyId = (int) $request->input('supply_id', 0);
+
+        return view('orders._sequence_order_progress_modal_body', compact(
+            'order',
+            'productionStats',
+            'packageItemsMap',
+            'focusSupplyId'
+        ));
     }
 
     /**

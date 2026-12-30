@@ -1,5 +1,6 @@
 @php
-    $dailyDefaultStep = in_array($stepConfig['step'] ?? '', ['pressing', 'cnc'], true) ? $stepConfig['step'] : 'pressing';
+    $rawDailyStep = $stepConfig['step'] ?? '';
+    $dailyDefaultStep = in_array($rawDailyStep, ['cnc', 'cnc-don', 'cnc-doi'], true) ? 'cnc' : 'pressing';
     $dailyToday = now()->toDateString();
 @endphp
 

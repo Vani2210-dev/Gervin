@@ -432,6 +432,7 @@ Route::middleware(['auth'])->group(function () {
     // Sắp xếp đơn hàng (phải đặt TRƯỚC Route::resource('orders') để không bị dính orders/{order})
     Route::get('orders/sequence', [OrderSequenceController::class, 'index'])->name('orders.sequence');
     Route::get('orders/sequence/export', [OrderSequenceController::class, 'export'])->name('orders.sequence.export');
+    Route::get('orders/sequence/{order}/progress', [OrderSequenceController::class, 'orderProgress'])->name('orders.sequence.progress');
     Route::post('orders/sequence/{order}/prioritize', [OrderSequenceController::class, 'prioritize'])->name('orders.sequence.prioritize');
     Route::get('orders/production-plan', function () {
         return redirect()->route('orders.sequence', request()->query());
@@ -494,6 +495,8 @@ Route::middleware(['auth'])->group(function () {
 // Manufacture Steps / Processes
 Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(function () {
     Route::get('/cnc', [ManufactureStepController::class, 'cnc'])->name('cnc');
+    Route::get('/cnc-don', [ManufactureStepController::class, 'cncSingle'])->name('cnc-don');
+    Route::get('/cnc-doi', [ManufactureStepController::class, 'cncDouble'])->name('cnc-doi');
     Route::get('/cnc/product-status', [ManufactureStepController::class, 'getCncProductStatus'])->name('cnc.product-status');
     Route::post('/cnc/complete', [ManufactureStepController::class, 'completeCnc'])->name('cnc.complete');
     Route::get('/pressing', [ManufactureStepController::class, 'pressing'])->name('pressing');
@@ -515,7 +518,7 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::get('/qc/product-info', [ManufactureStepController::class, 'getProductInfo'])->name('qc.product-info');
     Route::post('/qc/complete', [ManufactureStepController::class, 'completeQc'])->name('qc.complete');
     Route::get('/{step}/orders/{orderId}/plates', [ManufactureStepController::class, 'orderPlates'])
-        ->where('step', 'pressing|cnc|edge-banding|finishing|qc')
+        ->where('step', 'pressing|cnc|cnc-don|cnc-doi|edge-banding|finishing|qc')
         ->whereNumber('orderId')
         ->name('step.order-plates');
     Route::get('/packing', [PackingPackageController::class, 'index'])->name('packing');

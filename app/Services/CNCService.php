@@ -169,6 +169,9 @@ class CNCService
                 'time' => $logTime,
                 'notes' => $notes,
             ];
+            if (!empty($data['cnc_machine'])) {
+                $newLog['machine'] = trim((string) $data['cnc_machine']);
+            }
 
             $currentStatus[] = $newLog;
             $codeRecord->status = $currentStatus;
@@ -197,6 +200,9 @@ class CNCService
                 'time' => $logTime,
                 'notes' => $notes,
             ];
+            if (!empty($data['cnc_machine'])) {
+                $newLog['machine'] = trim((string) $data['cnc_machine']);
+            }
 
             $currentStatus[] = $newLog;
             $codeRecord->status = $currentStatus;

@@ -46,6 +46,32 @@ class ProcessOrderSummaryService
                 'issue_actions'    => ['quay lại cnc', 'lỗi cắt cnc'],
                 'relevant_keywords'=> ['cnc'],
             ],
+            'cnc-don' => [
+                'step'             => 'cnc-don',
+                'cnc_machine'      => 'CNC Đơn',
+                'title'            => 'Tổng hợp đơn hàng cắt CNC Đơn',
+                'scan_modal_title' => 'Quét đơn cắt CNC Đơn',
+                'scan_modal_desc'  => 'Máy CNC Đơn · Quét mã QR tấm để xác nhận hoàn thành CNC và theo dõi tiến độ.',
+                'complete_route'   => route('processes.cnc.complete'),
+                'page_route'       => route('processes.cnc-don'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['hoàn thành cnc'],
+                'issue_actions'    => ['quay lại cnc', 'lỗi cắt cnc'],
+                'relevant_keywords'=> ['cnc'],
+            ],
+            'cnc-doi' => [
+                'step'             => 'cnc-doi',
+                'cnc_machine'      => 'CNC Đôi',
+                'title'            => 'Tổng hợp đơn hàng cắt CNC Đôi',
+                'scan_modal_title' => 'Quét đơn cắt CNC Đôi',
+                'scan_modal_desc'  => 'Máy CNC Đôi · Quét mã QR tấm để xác nhận hoàn thành CNC và theo dõi tiến độ.',
+                'complete_route'   => route('processes.cnc.complete'),
+                'page_route'       => route('processes.cnc-doi'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['hoàn thành cnc'],
+                'issue_actions'    => ['quay lại cnc', 'lỗi cắt cnc'],
+                'relevant_keywords'=> ['cnc'],
+            ],
             'edge-banding' => [
                 'step'             => 'edge-banding',
                 'title'            => 'Tổng hợp đơn hàng dán cạnh',
@@ -209,6 +235,85 @@ class ProcessOrderSummaryService
         }
 
         return null;
+    }
+
+    /**
+     * Tính thứ tự ưu tiên toàn cục khớp với bảng Sắp xếp đơn hàng:
+     * 1. production_priority DESC -> 2. deadline ASC -> 3. order_date/created_at ASC -> 4. id ASC.
+     */
+    public function getGlobalPlanPositionMap(): array
+    {
+        if (self::$hasPriorityColumnCache === null) {
+            self::$hasPriorityColumnCache = Schema::hasColumn('orders', 'production_priority');
+        }
+        $hasPriorityColumn = self::$hasPriorityColumnCache;
+        $nowTs = time();
+
+        $rows = \App\Models\Order::query()
+            ->select([
+                'id',
+                'order_code',
+                'customer_name',
+                'status',
+                'order_date',
+                'deadline',
+                'created_at',
+                $hasPriorityColumn ? 'production_priority' : DB::raw('0 as production_priority'),
+            ])
+            ->where(function ($q) {
+                $q->whereNull('status')
+                  ->orWhereNotIn('status', ['draft', 'cancelled', 'completed']);
+            })
+            ->whereNotNhapKho()
+            ->toBase()
+            ->get();
+
+        $items = [];
+        foreach ($rows as $row) {
+            $deadlineTs = $this->parseTimestampFast($row->deadline ?? null);
+            $orderDateTs = $this->parseTimestampFast($row->order_date ?? null)
+                ?? $this->parseTimestampFast($row->created_at ?? null)
+                ?? PHP_INT_MAX;
+            $prio = (int) ($row->production_priority ?? 0);
+            $isOverdue = $deadlineTs !== null && $deadlineTs < $nowTs;
+            $isUrgent = $deadlineTs !== null && !$isOverdue && ($deadlineTs - $nowTs) <= 86400;
+
+            $items[] = [
+                'order_id'            => (int) $row->id,
+                'order_code'          => $row->order_code ?: ('Đơn #' . $row->id),
+                'customer_name'       => $row->customer_name ?: '—',
+                'production_priority' => $prio,
+                'is_prioritized'      => $prio > 0,
+                'deadline_ts'         => $deadlineTs ?? PHP_INT_MAX,
+                'formatted_deadline'  => $deadlineTs !== null ? date('H:i d/m', $deadlineTs) : null,
+                'is_overdue'          => $isOverdue,
+                'is_urgent'           => $isUrgent,
+                'order_date_ts'       => $orderDateTs,
+            ];
+        }
+
+        usort($items, static function (array $a, array $b) {
+            if ($a['production_priority'] !== $b['production_priority']) {
+                return $b['production_priority'] <=> $a['production_priority'];
+            }
+            if ($a['deadline_ts'] !== $b['deadline_ts']) {
+                return $a['deadline_ts'] <=> $b['deadline_ts'];
+            }
+            if ($a['order_date_ts'] !== $b['order_date_ts']) {
+                return $a['order_date_ts'] <=> $b['order_date_ts'];
+            }
+            return $a['order_id'] <=> $b['order_id'];
+        });
+
+        $map = [];
+        $pos = 0;
+        foreach ($items as $item) {
+            $pos++;
+            $item['plan_position'] = $pos;
+            $map[$item['order_id']] = $item;
+        }
+
+        return $map;
     }
 
     /**
