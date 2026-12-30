@@ -29,66 +29,138 @@
     #processTvOverlay.tv-theme-dark table tbody tr[style*="inset"] {
         background-color: rgba(245, 158, 11, 0.16) !important;
     }
-    #processTvOverlay.tv-theme-dark table tbody td,
-    #processTvOverlay.tv-theme-dark table tbody td span:not([class*="bg-"]),
-    #processTvOverlay.tv-theme-dark table tbody td a {
+    #processTvOverlay.tv-theme-dark table tbody td {
         color: #f8fafc !important;
     }
 
-    /* Typography & compact padding scales for TV viewing */
+    /* Bỏ khung bọc pill/border cho số & mã trên Màn hình TV để chữ to, màu đậm rõ nét */
     #processTvOverlay table tbody td span,
     #processTvOverlay table tbody td a {
-        line-height: 1.2 !important;
+        background-color: transparent !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        min-width: 0 !important;
+        box-shadow: none !important;
+        line-height: 1.15 !important;
     }
-    #processTvOverlay table tbody td [class*="px-"] {
-        padding-left: 6px !important;
-        padding-right: 6px !important;
+    #processTvOverlay.tv-theme-light table tbody td a {
+        color: #1d4ed8 !important;
+        font-weight: 900 !important;
     }
-    #processTvOverlay table tbody td [class*="py-"] {
-        padding-top: 2px !important;
-        padding-bottom: 2px !important;
+    #processTvOverlay.tv-theme-dark table tbody td a {
+        color: #60a5fa !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-light table tbody td [data-role="total"] {
+        color: #0f172a !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-dark table tbody td [data-role="total"] {
+        color: #f8fafc !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-light table tbody td [data-role="scanned"],
+    #processTvOverlay.tv-theme-light table tbody td [class*="text-emerald-"],
+    #processTvOverlay.tv-theme-light table tbody td [class*="text-success-"] {
+        color: #047857 !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-dark table tbody td [data-role="scanned"],
+    #processTvOverlay.tv-theme-dark table tbody td [class*="text-emerald-"],
+    #processTvOverlay.tv-theme-dark table tbody td [class*="text-success-"] {
+        color: #34d399 !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-light table tbody td [data-role="unscanned"],
+    #processTvOverlay.tv-theme-light table tbody td [class*="text-amber-"] {
+        color: #c2410c !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-dark table tbody td [data-role="unscanned"],
+    #processTvOverlay.tv-theme-dark table tbody td [class*="text-amber-"] {
+        color: #fbbf24 !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-light table tbody td [data-role="unscanned"].text-neutral-400 {
+        color: #94a3b8 !important;
+    }
+    #processTvOverlay.tv-theme-dark table tbody td [data-role="unscanned"].text-neutral-400 {
+        color: #64748b !important;
+    }
+    #processTvOverlay.tv-theme-light table tbody td [class*="text-danger-"],
+    #processTvOverlay.tv-theme-light table tbody td [class*="text-rose-"] {
+        color: #be123c !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay.tv-theme-dark table tbody td [class*="text-danger-"],
+    #processTvOverlay.tv-theme-dark table tbody td [class*="text-rose-"] {
+        color: #fb7185 !important;
+        font-weight: 900 !important;
     }
 
+    /* Typography & compact padding scales for TV viewing */
     #processTvOverlay[data-tv-size="md"] table thead th {
         font-size: 14px !important;
-        padding: 6px 8px !important;
+        padding: 5px 7px !important;
     }
     #processTvOverlay[data-tv-size="md"] table tbody td {
         font-size: 17px !important;
-        line-height: 1.22 !important;
-        padding: 5px 8px !important;
+        line-height: 1.2 !important;
+        padding: 4px 7px !important;
     }
-    #processTvOverlay[data-tv-size="md"] table tbody td span,
-    #processTvOverlay[data-tv-size="md"] table tbody td a {
-        font-size: 16px !important;
+    #processTvOverlay[data-tv-size="md"] table tbody td.text-center span,
+    #processTvOverlay[data-tv-size="md"] table tbody td a,
+    #processTvOverlay[data-tv-size="md"] table tbody td [data-role="pct"],
+    #processTvOverlay[data-tv-size="md"] table tbody td.tv-deadline-col span {
+        font-size: 21px !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay[data-tv-size="md"] table tbody td [data-role="meta"] span {
+        font-size: 13px !important;
+        font-weight: 600 !important;
     }
 
     #processTvOverlay[data-tv-size="lg"] table thead th {
         font-size: 16px !important;
-        padding: 7px 9px !important;
+        padding: 6px 8px !important;
     }
     #processTvOverlay[data-tv-size="lg"] table tbody td {
-        font-size: 22px !important;
-        line-height: 1.22 !important;
-        padding: 6px 9px !important;
-    }
-    #processTvOverlay[data-tv-size="lg"] table tbody td span,
-    #processTvOverlay[data-tv-size="lg"] table tbody td a {
         font-size: 21px !important;
+        line-height: 1.2 !important;
+        padding: 5px 8px !important;
+    }
+    #processTvOverlay[data-tv-size="lg"] table tbody td.text-center span,
+    #processTvOverlay[data-tv-size="lg"] table tbody td a,
+    #processTvOverlay[data-tv-size="lg"] table tbody td [data-role="pct"],
+    #processTvOverlay[data-tv-size="lg"] table tbody td.tv-deadline-col span {
+        font-size: 27px !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay[data-tv-size="lg"] table tbody td [data-role="meta"] span {
+        font-size: 14px !important;
+        font-weight: 600 !important;
     }
 
     #processTvOverlay[data-tv-size="xl"] table thead th {
-        font-size: 19px !important;
-        padding: 8px 10px !important;
-    }
-    #processTvOverlay[data-tv-size="xl"] table tbody td {
-        font-size: 28px !important;
-        line-height: 1.18 !important;
+        font-size: 18px !important;
         padding: 7px 10px !important;
     }
-    #processTvOverlay[data-tv-size="xl"] table tbody td span,
-    #processTvOverlay[data-tv-size="xl"] table tbody td a {
-        font-size: 27px !important;
+    #processTvOverlay[data-tv-size="xl"] table tbody td {
+        font-size: 26px !important;
+        line-height: 1.18 !important;
+        padding: 6px 10px !important;
+    }
+    #processTvOverlay[data-tv-size="xl"] table tbody td.text-center span,
+    #processTvOverlay[data-tv-size="xl"] table tbody td a,
+    #processTvOverlay[data-tv-size="xl"] table tbody td [data-role="pct"],
+    #processTvOverlay[data-tv-size="xl"] table tbody td.tv-deadline-col span {
+        font-size: 34px !important;
+        font-weight: 900 !important;
+    }
+    #processTvOverlay[data-tv-size="xl"] table tbody td [data-role="meta"] span {
+        font-size: 16px !important;
+        font-weight: 600 !important;
     }
 
     #processTvOverlay table {
