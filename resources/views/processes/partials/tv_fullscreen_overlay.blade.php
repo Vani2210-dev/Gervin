@@ -35,42 +35,60 @@
         color: #f8fafc !important;
     }
 
-    /* Typography scales for TV viewing */
+    /* Typography & compact padding scales for TV viewing */
+    #processTvOverlay table tbody td span,
+    #processTvOverlay table tbody td a {
+        line-height: 1.2 !important;
+    }
+    #processTvOverlay table tbody td [class*="px-"] {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+    }
+    #processTvOverlay table tbody td [class*="py-"] {
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+    }
+
     #processTvOverlay[data-tv-size="md"] table thead th {
-        font-size: 13px !important;
-        padding: 12px 14px !important;
+        font-size: 14px !important;
+        padding: 6px 8px !important;
     }
     #processTvOverlay[data-tv-size="md"] table tbody td {
-        font-size: 15px !important;
-        padding: 12px 14px !important;
+        font-size: 17px !important;
+        line-height: 1.22 !important;
+        padding: 5px 8px !important;
+    }
+    #processTvOverlay[data-tv-size="md"] table tbody td span,
+    #processTvOverlay[data-tv-size="md"] table tbody td a {
+        font-size: 16px !important;
     }
 
     #processTvOverlay[data-tv-size="lg"] table thead th {
-        font-size: 15px !important;
-        padding: 14px 16px !important;
+        font-size: 16px !important;
+        padding: 7px 9px !important;
     }
     #processTvOverlay[data-tv-size="lg"] table tbody td {
-        font-size: 19px !important;
-        line-height: 1.35 !important;
-        padding: 14px 16px !important;
+        font-size: 22px !important;
+        line-height: 1.22 !important;
+        padding: 6px 9px !important;
     }
     #processTvOverlay[data-tv-size="lg"] table tbody td span,
     #processTvOverlay[data-tv-size="lg"] table tbody td a {
-        font-size: 18px !important;
+        font-size: 21px !important;
     }
 
     #processTvOverlay[data-tv-size="xl"] table thead th {
-        font-size: 17px !important;
-        padding: 16px 18px !important;
+        font-size: 19px !important;
+        padding: 8px 10px !important;
     }
     #processTvOverlay[data-tv-size="xl"] table tbody td {
-        font-size: 24px !important;
-        line-height: 1.35 !important;
-        padding: 16px 18px !important;
+        font-size: 28px !important;
+        line-height: 1.18 !important;
+        padding: 7px 10px !important;
     }
     #processTvOverlay[data-tv-size="xl"] table tbody td span,
     #processTvOverlay[data-tv-size="xl"] table tbody td a {
-        font-size: 22px !important;
+        font-size: 27px !important;
     }
 
     #processTvOverlay table {
@@ -106,7 +124,7 @@
 
 <div id="processTvOverlay" class="hidden fixed inset-0 flex flex-col tv-theme-light select-none" data-tv-size="lg" style="z-index: 99999999 !important;">
     {{-- TV Top Bar --}}
-    <div class="bg-slate-900 text-white px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap shrink-0 shadow-md">
+    <div class="bg-slate-900 text-white px-3 py-1.5 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap shrink-0 shadow-md">
         <div class="flex items-center gap-3 min-w-0">
             <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
             <div class="min-w-0">
@@ -162,8 +180,8 @@
     </div>
 
     {{-- TV Table Content --}}
-    <div class="flex-1 overflow-auto p-3 sm:p-5">
-        <div id="processTvTableCard" class="tv-table-card bg-white rounded-2xl border border-slate-300 shadow-lg overflow-hidden">
+    <div class="flex-1 overflow-auto p-1 sm:p-1.5">
+        <div id="processTvTableCard" class="tv-table-card bg-white rounded-lg border border-slate-300 shadow-lg overflow-hidden">
             <div id="processTvTableContainer" class="overflow-x-auto"></div>
         </div>
     </div>
