@@ -141,15 +141,32 @@ class MinLatePriceController extends Controller
 
     private function redirectPricesWithState(Request $request)
     {
-        $returnUrl = trim((string) $request->input('return_url', ''));
-        if ($returnUrl !== '') {
-            $parsed = parse_url($returnUrl);
-            $path = $parsed['path'] ?? '';
-            $host = $parsed['host'] ?? null;
-            if (
-                ($host === null || strcasecmp($host, (string) $request->getHost()) === 0)
-                && str_starts_with($path, '/minlate-prices')
-            ) {
+        $candidates = [
+            trim((string) $request->input('return_url', '')),
+            trim((string) $request->headers->get('referer', '')),
+        ];
+
+        $allowedHosts = array_filter(array_unique([
+            strtolower((string) $request->getHost()),
+            strtolower((string) $request->header('x-forwarded-host', '')),
+            strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+        ]));
+
+        foreach ($candidates as $candidate) {
+            if ($candidate === '' || str_starts_with($candidate, '//')) {
+                continue;
+            }
+            $parsed = parse_url($candidate);
+            if (!is_array($parsed)) {
+                continue;
+            }
+            $path = (string) ($parsed['path'] ?? '');
+            $host = isset($parsed['host']) ? strtolower((string) $parsed['host']) : null;
+
+            $hostAllowed = ($host === null) || in_array($host, $allowedHosts, true);
+            $isPricesPath = rtrim($path, '/') === '/minlate-prices';
+
+            if ($hostAllowed && $isPricesPath) {
                 $target = $path . (isset($parsed['query']) && $parsed['query'] !== '' ? '?' . $parsed['query'] : '');
                 return redirect()->to($target);
             }
@@ -466,9 +483,9 @@ class MinLatePriceController extends Controller
                 }
             });
 
-            return back()->with('success', 'Nhập bảng giá dịch vụ Min-late thành công!');
+            return $this->redirectPricesWithState($request)->with('success', 'Nhập bảng giá dịch vụ Min-late thành công!');
         } catch (\Exception $e) {
-            return back()->with('error', 'Đã xảy ra lỗi khi nhập file: ' . $e->getMessage());
+            return $this->redirectPricesWithState($request)->with('error', 'Đã xảy ra lỗi khi nhập file: ' . $e->getMessage());
         }
     }
 

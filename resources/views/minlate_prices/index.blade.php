@@ -283,7 +283,7 @@
                         </button>
                         <form id="importExcelForm" action="{{ route('minlate_prices.import') }}" method="POST" enctype="multipart/form-data" style="display: none;">
                             @csrf
-                            <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
+                            <input type="hidden" name="return_url" value="{{ request()->getRequestUri() }}">
                             <input type="file" id="excelImportFileInput" name="file" accept=".xlsx,.xls" onchange="submitImportForm()">
                         </form>
                         <button type="button" onclick="openCreatePriceModal()"
@@ -392,7 +392,7 @@
                                             <form method="POST" action="{{ route('minlate_prices.destroy', $item) }}"
                                                 onsubmit="return confirm('Xóa dòng bảng giá dịch vụ Min-late này?')">
                                                 @csrf @method('DELETE')
-                                                <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
+                                                <input type="hidden" name="return_url" value="{{ request()->getRequestUri() }}">
                                                 <button type="submit"
                                                     class="bg-danger-100 hover:bg-danger-200 text-danger-600 font-medium w-8 h-8 flex justify-center items-center rounded-full transition-colors"
                                                     title="Xóa">
@@ -694,7 +694,7 @@
     </div>
     <form id="create-price-form" action="{{ route('minlate_prices.store') }}" method="POST">
         @csrf
-        <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
+        <input type="hidden" name="return_url" value="{{ request()->getRequestUri() }}">
         <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div class="p-3 bg-primary-50/60 border border-primary-200 rounded-xl">
                 <div class="flex items-center justify-between gap-2 mb-1.5">
@@ -785,7 +785,7 @@
     </div>
     <form id="edit-price-form" action="" method="POST">
         @csrf @method('PUT')
-        <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
+        <input type="hidden" name="return_url" value="{{ request()->getRequestUri() }}">
         <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div class="form-group">
                 <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nhóm dịch vụ (Category)</label>
@@ -1081,7 +1081,16 @@
         });
     }
 
+    function syncPriceReturnUrl(form) {
+        if (!form) return;
+        const retInput = form.querySelector('input[name="return_url"]');
+        if (retInput) {
+            retInput.value = window.location.pathname + window.location.search;
+        }
+    }
+
     function openCreatePriceModal() {
+        syncPriceReturnUrl(document.getElementById('create-price-form'));
         initCreatePriceTemplateTomSelect();
         resetCreatePriceModalForm();
         openModal('create-price-modal');
@@ -1095,7 +1104,9 @@
         const fileInput = document.getElementById('excelImportFileInput');
         if (fileInput.files.length > 0) {
             if (confirm('Nhập bảng giá dịch vụ Min-late từ Excel sẽ thay thế toàn bộ dữ liệu hiện tại. Tiếp tục?')) {
-                document.getElementById('importExcelForm').submit();
+                const form = document.getElementById('importExcelForm');
+                syncPriceReturnUrl(form);
+                form.submit();
             } else {
                 fileInput.value = '';
             }
@@ -1103,7 +1114,9 @@
     }
 
     function openEditModal(item) {
-        document.getElementById('edit-price-form').action = '/minlate-prices/' + item.id;
+        const editForm = document.getElementById('edit-price-form');
+        editForm.action = '/minlate-prices/' + item.id;
+        syncPriceReturnUrl(editForm);
         document.getElementById('edit_category_name').value = item.category_name || '';
         document.getElementById('edit_code').value = item.code || '';
         document.getElementById('edit_stt').value = item.stt || '';
@@ -1308,6 +1321,14 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('form input[name="return_url"]').forEach(inp => {
+            const form = inp.closest('form');
+            if (form) {
+                form.addEventListener('submit', function() {
+                    syncPriceReturnUrl(form);
+                });
+            }
+        });
         initCreatePriceTemplateTomSelect();
         if (typeof TomSelect !== 'undefined') {
             document.querySelectorAll('.combo-quick-price-select').forEach(el => {

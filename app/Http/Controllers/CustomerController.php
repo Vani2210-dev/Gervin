@@ -435,7 +435,7 @@ class CustomerController extends Controller
             } elseif ($dateMode === 'year' && $dateVal) {
                 $startDate = $dateVal . '-01-01';
                 $endDate = $dateVal . '-12-31';
-            } elseif ($dateMode === 'all') {
+            } elseif ($dateMode === 'all' && $request->has('date_mode')) {
                 $startDate = null;
                 $endDate = null;
             }
@@ -507,7 +507,9 @@ class CustomerController extends Controller
             $search,
             $status,
             $filterType,
-            $filterRelationType
+            $filterRelationType,
+            $startDate,
+            $endDate
         );
 
         // Đối soát công nợ chốt theo ngày đã import
@@ -589,7 +591,9 @@ class CustomerController extends Controller
         ?string $search = null,
         ?string $status = 'all',
         ?string $filterType = null,
-        ?string $filterRelationType = null
+        ?string $filterRelationType = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ): array {
         $allOrders = $customer->orders()
             ->whereNotNhapKho()
@@ -729,8 +733,23 @@ class CustomerController extends Controller
         krsort($activeMonths);
         $availableMonths = array_values($activeMonths);
 
-        $selectedMonth = trim((string)($requestedMonth ?? ''));
-        if ($selectedMonth === '') {
+        $startDateTrim = trim((string) ($startDate ?? ''));
+        $endDateTrim = trim((string) ($endDate ?? ''));
+        if ($startDateTrim !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDateTrim)) {
+            $startDateTrim = '';
+        }
+        if ($endDateTrim !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDateTrim)) {
+            $endDateTrim = '';
+        }
+        if ($startDateTrim !== '' && $endDateTrim !== '' && $startDateTrim > $endDateTrim) {
+            [$startDateTrim, $endDateTrim] = [$endDateTrim, $startDateTrim];
+        }
+        $hasCustomDateRange = ($startDateTrim !== '' || $endDateTrim !== '');
+
+        $selectedMonth = trim((string) ($requestedMonth ?? ''));
+        if ($hasCustomDateRange) {
+            $selectedMonth = 'custom';
+        } elseif ($selectedMonth === '' || $selectedMonth === 'custom') {
             $curYm = now()->format('Y-m');
             $selectedMonth = in_array($curYm, $availableMonths, true)
                 ? $curYm
@@ -745,7 +764,22 @@ class CustomerController extends Controller
         $monthShortLabel = '';
         $openingDebtDate = null;
 
-        if ($selectedMonth !== 'all') {
+        if ($hasCustomDateRange) {
+            $monthStart = $startDateTrim !== '' ? $startDateTrim : null;
+            $monthEnd = $endDateTrim !== '' ? $endDateTrim : null;
+            if ($monthStart && $monthEnd) {
+                $monthTitle = 'TỪ ' . \Carbon\Carbon::parse($monthStart)->format('d/m/Y')
+                    . ' ĐẾN ' . \Carbon\Carbon::parse($monthEnd)->format('d/m/Y');
+            } elseif ($monthStart) {
+                $monthTitle = 'TỪ ' . \Carbon\Carbon::parse($monthStart)->format('d/m/Y');
+            } else {
+                $monthTitle = 'ĐẾN ' . \Carbon\Carbon::parse($monthEnd)->format('d/m/Y');
+            }
+            $monthShortLabel = $monthTitle;
+            $openingDebtDate = $monthStart
+                ? \Carbon\Carbon::parse($monthStart)->copy()->subDay()->format('d/m/Y')
+                : null;
+        } elseif ($selectedMonth !== 'all') {
             $mCarbon = \Carbon\Carbon::parse($selectedMonth . '-01');
             $monthStart = $mCarbon->copy()->startOfMonth()->format('Y-m-d');
             $monthEnd = $mCarbon->copy()->endOfMonth()->format('Y-m-d');
@@ -761,6 +795,14 @@ class CustomerController extends Controller
         foreach ($rawEntries as $entry) {
             if ($selectedMonth === 'all') {
                 $periodRows[] = $entry;
+            } elseif ($hasCustomDateRange) {
+                if ($monthStart !== null && $entry['sort_date'] < $monthStart) {
+                    $openingDebt = $entry['running_debt'];
+                } elseif ($monthEnd !== null && $entry['sort_date'] > $monthEnd) {
+                    $afterRows[] = $entry;
+                } else {
+                    $periodRows[] = $entry;
+                }
             } elseif ($entry['sort_date'] < $monthStart) {
                 $openingDebt = $entry['running_debt'];
             } elseif ($entry['sort_date'] <= $monthEnd) {
@@ -785,7 +827,7 @@ class CustomerController extends Controller
         $periodClosingDebt = $openingDebt + $periodOrderTotal - $periodPaidTotal;
 
         $monthlyDiscountCalc = null;
-        if ($selectedMonth !== 'all') {
+        if (!$hasCustomDateRange && $selectedMonth !== 'all') {
             $monthlyDiscountCalc = $customer->calculateMonthlyDiscount($selectedMonth);
         }
 
@@ -845,6 +887,9 @@ class CustomerController extends Controller
 
         return [
             'selected_month'    => $selectedMonth,
+            'start_date'        => $startDateTrim !== '' ? $startDateTrim : null,
+            'end_date'          => $endDateTrim !== '' ? $endDateTrim : null,
+            'has_date_range'    => $hasCustomDateRange,
             'month_title'       => $monthTitle,
             'month_short_label' => $monthShortLabel,
             'available_months'  => $availableMonths,
@@ -1573,6 +1618,8 @@ class CustomerController extends Controller
         $filterType = trim((string) $request->input('filter_type', ''));
         $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
         $ledgerMonthInput = $request->input('ledger_month');
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
 
         $ledgerStatement = $this->buildCustomerLedgerStatement(
             $customer,
@@ -1580,7 +1627,9 @@ class CustomerController extends Controller
             $search,
             $status,
             $filterType,
-            $filterRelationType
+            $filterRelationType,
+            $startDate,
+            $endDate
         );
 
         $hasRowFilter = trim((string) $search) !== '' || ($status && $status !== 'all') || $filterType !== '' || $filterRelationType !== '';
@@ -1736,7 +1785,7 @@ class CustomerController extends Controller
 
         $lastDataRow = $row - 1;
         $hasEligibleDiscount = $ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0;
-        $hasCurrentDebtRow = $hasAfterRows || $selMonth !== 'all';
+        $hasCurrentDebtRow = $hasAfterRows || $selMonth !== 'all' || !empty($ledgerStatement['has_date_range']);
 
         // Tổng Phát Sinh kỳ (theo bộ lọc nếu đang lọc)
         $periodSummaryRow = $row;
@@ -1868,11 +1917,20 @@ class CustomerController extends Controller
         $status    = $request->input('status', 'all');
         $filterType = trim((string) $request->input('filter_type', ''));
         $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
-        $startDate = $request->input('start_date');
-        $endDate   = $request->input('end_date');
+        $startDate = trim((string) $request->input('start_date', ''));
+        $endDate   = trim((string) $request->input('end_date', ''));
+        if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+            $startDate = '';
+        }
+        if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            $endDate = '';
+        }
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
         $ledgerMonth = trim((string) $request->input('ledger_month', ''));
 
-        if ($ledgerMonth && $ledgerMonth !== 'all' && preg_match('/^\d{4}-\d{2}$/', $ledgerMonth)) {
+        if ($startDate === '' && $endDate === '' && $ledgerMonth && $ledgerMonth !== 'all' && $ledgerMonth !== 'custom' && preg_match('/^\d{4}-\d{2}$/', $ledgerMonth)) {
             $mCarbon = \Carbon\Carbon::parse($ledgerMonth . '-01');
             $startDate = $mCarbon->copy()->startOfMonth()->format('Y-m-d');
             $endDate = $mCarbon->copy()->endOfMonth()->format('Y-m-d');
@@ -1911,10 +1969,10 @@ class CustomerController extends Controller
                     $q->where('board_return_status', 'returned');
                 }
             })
-            ->when($startDate, function ($q) use ($startDate) {
+            ->when($startDate !== '', function ($q) use ($startDate) {
                 $q->whereRaw('COALESCE(order_date, created_at) >= ?', [$startDate . ' 00:00:00']);
             })
-            ->when($endDate, function ($q) use ($endDate) {
+            ->when($endDate !== '', function ($q) use ($endDate) {
                 $q->whereRaw('COALESCE(order_date, created_at) <= ?', [$endDate . ' 23:59:59']);
             })
             ->orderByRaw('COALESCE(order_date, created_at) asc')
@@ -1926,9 +1984,20 @@ class CustomerController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Don_hang');
 
-        $periodLabel = ($ledgerMonth && $ledgerMonth !== 'all')
-            ? ('T' . \Carbon\Carbon::parse($ledgerMonth . '-01')->format('n.Y'))
-            : (($startDate || $endDate) ? trim(($startDate ?: '...') . ' -> ' . ($endDate ?: '...')) : 'TOÀN BỘ');
+        $hasExplicitRange = (trim((string) $request->input('start_date', '')) !== '' || trim((string) $request->input('end_date', '')) !== '');
+        if ($hasExplicitRange) {
+            if ($startDate !== '' && $endDate !== '') {
+                $periodLabel = 'TỪ ' . \Carbon\Carbon::parse($startDate)->format('d/m/Y') . ' ĐẾN ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y');
+            } elseif ($startDate !== '') {
+                $periodLabel = 'TỪ ' . \Carbon\Carbon::parse($startDate)->format('d/m/Y');
+            } else {
+                $periodLabel = 'ĐẾN ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y');
+            }
+        } elseif ($ledgerMonth && $ledgerMonth !== 'all' && $ledgerMonth !== 'custom' && preg_match('/^\d{4}-\d{2}$/', $ledgerMonth)) {
+            $periodLabel = 'T' . \Carbon\Carbon::parse($ledgerMonth . '-01')->format('n.Y');
+        } else {
+            $periodLabel = 'TOÀN BỘ';
+        }
 
         $sheet->setCellValue('A1', 'DANH SÁCH ĐƠN HÀNG - ' . mb_strtoupper($customer->name) . ' (' . $periodLabel . ')');
         $sheet->mergeCells('A1:I1');

@@ -502,92 +502,111 @@
             </div>
 
             {{-- Filter Toolbar theo Tháng & Từ khóa --}}
-            <div class="p-4 bg-white border-b border-neutral-200">
-                <form id="customerLedgerFilterForm" action="{{ route('customers.show', $customer) }}" method="GET" class="flex flex-wrap items-end justify-between gap-3">
-                    <input type="hidden" name="tab" value="orders">
-                    <div class="flex flex-wrap items-end gap-3 flex-1">
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Chọn tháng công nợ</label>
-                            <div class="flex items-center gap-1.5 flex-wrap">
-                                <input type="month" id="ledgerMonthPicker" name="ledger_month"
-                                       value="{{ $selMonth === 'all' ? '' : $selMonth }}"
-                                       onchange="this.form.submit()"
-                                       class="form-control rounded-xl text-xs py-1.5 px-3 border border-neutral-300 w-auto font-semibold">
-                                <a href="{{ request()->fullUrlWithQuery(['tab' => 'orders', 'ledger_month' => $curMonthYm]) }}"
-                                   class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition {{ $selMonth === $curMonthYm ? 'bg-primary-600 text-white border-primary-600' : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-700 border-neutral-200' }}">
-                                    Tháng này
-                                </a>
-                                <a href="{{ request()->fullUrlWithQuery(['tab' => 'orders', 'ledger_month' => $prevMonthYm]) }}"
-                                   class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition {{ $selMonth === $prevMonthYm ? 'bg-primary-600 text-white border-primary-600' : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-700 border-neutral-200' }}">
-                                    Tháng trước
-                                </a>
-                                <a href="{{ request()->fullUrlWithQuery(['tab' => 'orders', 'ledger_month' => 'all']) }}"
-                                   class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition {{ $selMonth === 'all' ? 'bg-primary-600 text-white border-primary-600' : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-700 border-neutral-200' }}">
-                                    Tất cả các tháng
-                                </a>
-                            </div>
-                        </div>
+            {{-- Toolbar lọc gọn kiểu Lọc nâng cao --}}
+            @php
+                $hasLedgerDateRange = !empty($ledgerStatement['has_date_range']);
+                $ledgerStartDateVal = $ledgerStatement['start_date'] ?? '';
+                $ledgerEndDateVal   = $ledgerStatement['end_date'] ?? '';
+                $ledgerTypeLabels = [
+                    'acrylic'     => 'Acrylic',
+                    'glass'       => 'Kính',
+                    'min_late'    => 'Min-Late',
+                    'min_late_bm' => 'Min-Late BM',
+                    'rework'      => 'Đơn sửa tấm',
+                    'Flywood'     => 'Flywood',
+                    'lic'         => 'Gia công lic',
+                    'service'     => 'Dịch vụ & Vật tư',
+                ];
+                $ledgerRelationLabels = [
+                    'main'       => 'Đơn chính (gốc)',
+                    'additional' => 'Đơn bổ sung',
+                    'rework'     => 'Đơn sửa tấm',
+                    'warranty'   => 'Đơn bảo hành',
+                    'returned'   => 'Đơn đã trả ván',
+                ];
+                $ledgerSearchVal = trim((string) request('search', ''));
+                $ledgerStatusVal = (string) request('status', 'all');
+                $ledgerTypeVal = trim((string) request('filter_type', ''));
+                $ledgerRelationVal = trim((string) request('filter_relation_type', ''));
 
-                        <div class="min-w-[200px] flex-1 max-w-xs">
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Tìm kiếm (Mã đơn / CT / Ghi chú TT)</label>
-                            <div class="relative">
-                                <input type="text" name="search" value="{{ request('search') }}"
-                                       placeholder="Nhập mã đơn, công trình, nội dung..."
-                                       class="form-control rounded-xl text-xs py-1.5 pl-8 pr-2 w-full border border-neutral-300">
-                                <iconify-icon icon="lucide:search" class="absolute left-2.5 top-2 text-neutral-400 text-sm"></iconify-icon>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Trạng thái đơn</label>
-                            <select name="status" onchange="this.form.submit()" class="form-select rounded-xl text-xs py-1.5 px-3 border border-neutral-300">
-                                <option value="all" {{ request('status', 'all') === 'all' ? 'selected' : '' }}>-- Tất cả --</option>
-                                @foreach($statusLabels as $sKey => $sVal)
-                                    <option value="{{ $sKey }}" {{ request('status') === $sKey ? 'selected' : '' }}>{{ $sVal }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Loại đơn</label>
-                            <select name="filter_type" onchange="this.form.submit()" class="form-select rounded-xl text-xs py-1.5 px-3 border border-neutral-300">
-                                <option value="">-- Tất cả --</option>
-                                <option value="acrylic" {{ request('filter_type') === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
-                                <option value="glass" {{ request('filter_type') === 'glass' ? 'selected' : '' }}>Kính</option>
-                                <option value="min_late" {{ request('filter_type') === 'min_late' ? 'selected' : '' }}>Min-Late</option>
-                                <option value="min_late_bm" {{ request('filter_type') === 'min_late_bm' ? 'selected' : '' }}>Min-Late BM</option>
-                                <option value="rework" {{ request('filter_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
-                                <option value="Flywood" {{ request('filter_type') === 'Flywood' ? 'selected' : '' }}>Flywood</option>
-                                <option value="lic" {{ request('filter_type') === 'lic' ? 'selected' : '' }}>Gia công lic</option>
-                                <option value="service" {{ request('filter_type') === 'service' ? 'selected' : '' }}>Dịch vụ &amp; Vật tư</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="text-[11px] font-semibold text-neutral-600 mb-1 block">Nguồn / Tính chất đơn</label>
-                            <select name="filter_relation_type" onchange="this.form.submit()" class="form-select rounded-xl text-xs py-1.5 px-3 border border-neutral-300">
-                                <option value="">-- Tất cả --</option>
-                                <option value="main" {{ request('filter_relation_type') === 'main' ? 'selected' : '' }}>Đơn chính (gốc)</option>
-                                <option value="additional" {{ request('filter_relation_type') === 'additional' ? 'selected' : '' }}>Đơn bổ sung</option>
-                                <option value="rework" {{ request('filter_relation_type') === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
-                                <option value="warranty" {{ request('filter_relation_type') === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
-                                <option value="returned" {{ request('filter_relation_type') === 'returned' ? 'selected' : '' }}>Đơn đã trả ván</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="flex items-center gap-2">
-                        <button type="submit" class="btn bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-semibold px-4 py-2 flex items-center gap-1.5 shadow-2xs">
-                            <iconify-icon icon="lucide:filter" class="text-sm"></iconify-icon> Lọc
-                        </button>
-                        @if(request('search') || (request('status') && request('status') !== 'all') || request('filter_type') || request('filter_relation_type'))
-                            <a href="{{ route('customers.show', ['customer' => $customer, 'tab' => 'orders', 'ledger_month' => $selMonth]) }}"
-                               class="btn bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold px-3 py-2">
-                                Xóa lọc
-                            </a>
+                $ledgerActiveFilterCount = 0;
+                if ($ledgerStatusVal !== '' && $ledgerStatusVal !== 'all') $ledgerActiveFilterCount++;
+                if ($ledgerTypeVal !== '') $ledgerActiveFilterCount++;
+                if ($ledgerRelationVal !== '') $ledgerActiveFilterCount++;
+                if ($hasLedgerDateRange || $selMonth !== $curMonthYm) $ledgerActiveFilterCount++;
+                $hasAnyLedgerFilter = $ledgerActiveFilterCount > 0 || $ledgerSearchVal !== '';
+            @endphp
+            <div class="px-4 py-3 bg-white border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <form id="ledgerQuickSearchForm" action="{{ route('customers.show', $customer) }}" method="GET" class="flex items-center">
+                        <input type="hidden" name="tab" value="orders">
+                        <input type="hidden" name="ledger_month" value="{{ $selMonth }}">
+                        @if($ledgerStartDateVal !== '')
+                            <input type="hidden" name="start_date" value="{{ $ledgerStartDateVal }}">
                         @endif
-                    </div>
-                </form>
+                        @if($ledgerEndDateVal !== '')
+                            <input type="hidden" name="end_date" value="{{ $ledgerEndDateVal }}">
+                        @endif
+                        @if($ledgerStatusVal !== '' && $ledgerStatusVal !== 'all')
+                            <input type="hidden" name="status" value="{{ $ledgerStatusVal }}">
+                        @endif
+                        @if($ledgerTypeVal !== '')
+                            <input type="hidden" name="filter_type" value="{{ $ledgerTypeVal }}">
+                        @endif
+                        @if($ledgerRelationVal !== '')
+                            <input type="hidden" name="filter_relation_type" value="{{ $ledgerRelationVal }}">
+                        @endif
+                        <div class="relative w-64 sm:w-72">
+                            <input type="text" name="search" value="{{ $ledgerSearchVal }}"
+                                   placeholder="Tìm mã đơn, công trình, nội dung..."
+                                   oninput="syncLedgerQuickSearchToModal(this.value)"
+                                   class="form-control rounded-xl text-xs py-2 pl-8 pr-3 w-full border border-neutral-300 bg-neutral-50 focus:bg-white">
+                            <iconify-icon icon="lucide:search" class="absolute left-2.5 top-2.5 text-neutral-400 text-sm"></iconify-icon>
+                        </div>
+                    </form>
+
+                    <button type="button" onclick="openModal('ledger-filter-modal')"
+                        class="btn text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition {{ $ledgerActiveFilterCount > 0 ? 'bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100' : 'bg-neutral-100 text-neutral-700 border border-neutral-200 hover:bg-neutral-200' }}">
+                        <iconify-icon icon="solar:filter-outline" class="text-base"></iconify-icon>
+                        <span>Lọc nâng cao</span>
+                        @if($ledgerActiveFilterCount > 0)
+                            <span class="bg-primary-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">{{ $ledgerActiveFilterCount }}</span>
+                        @endif
+                    </button>
+
+                    @if($hasAnyLedgerFilter)
+                        <a href="{{ route('customers.show', ['customer' => $customer, 'tab' => 'orders']) }}"
+                           class="btn text-xs px-3 py-2 rounded-xl flex items-center gap-1 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 font-semibold transition">
+                            <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
+                            <span>Xóa lọc</span>
+                        </a>
+                    @endif
+                </div>
+
+                {{-- Tóm tắt bộ lọc đang áp dụng --}}
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <button type="button" onclick="openModal('ledger-filter-modal')"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold border border-slate-200 transition"
+                        title="Bấm để đổi tháng hoặc chọn khoảng ngày">
+                        <iconify-icon icon="lucide:calendar-days" class="text-xs text-primary-600"></iconify-icon>
+                        <span>Kỳ: {{ $ledgerStatement['month_title'] }}</span>
+                    </button>
+                    @if($ledgerStatusVal !== '' && $ledgerStatusVal !== 'all')
+                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
+                            TT: {{ $statusLabels[$ledgerStatusVal] ?? $ledgerStatusVal }}
+                        </span>
+                    @endif
+                    @if($ledgerTypeVal !== '')
+                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                            Loại: {{ $ledgerTypeLabels[$ledgerTypeVal] ?? $ledgerTypeVal }}
+                        </span>
+                    @endif
+                    @if($ledgerRelationVal !== '')
+                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                            Nguồn: {{ $ledgerRelationLabels[$ledgerRelationVal] ?? $ledgerRelationVal }}
+                        </span>
+                    @endif
+                </div>
             </div>
 
             {{-- Toast feedback cho Copy ảnh Zalo --}}
@@ -831,7 +850,7 @@
                             <tfoot>
                                 @php
                                     $hasEligibleLedgerDisc = $ledgerDiscount && !empty($ledgerDiscount['is_eligible']) && empty($ledgerDiscount['is_applied']) && ($ledgerDiscount['discount_amount'] ?? 0) > 0;
-                                    $hasFinalTodayRow = $hasAfterRows || $selMonth !== 'all';
+                                    $hasFinalTodayRow = $hasAfterRows || $selMonth !== 'all' || !empty($ledgerStatement['has_date_range']);
                                     $isPeriodRowFinal = !$hasEligibleLedgerDisc && !$hasFinalTodayRow;
                                     $hasActiveLedgerRowFilter = trim((string) request('search', '')) !== ''
                                         || (request('status') && request('status') !== 'all')
@@ -1975,6 +1994,113 @@ let apmOrderTomSelect = null;
 let epmOrderTomSelect = null;
 let aamOrderTomSelect = null;
 
+function syncLedgerQuickSearchToModal(val) {
+    const form = document.getElementById('customerLedgerFilterForm');
+    if (!form) return;
+    const modalSearch = form.querySelector('[name="search"]');
+    if (modalSearch) modalSearch.value = val;
+}
+
+function setLedgerModalPeriodPreset(preset) {
+    const monthHidden = document.getElementById('modalLedgerMonthHidden');
+    const monthPicker = document.getElementById('modalLedgerMonthPicker');
+    const startEl = document.getElementById('modalLedgerStartDate');
+    const endEl = document.getElementById('modalLedgerEndDate');
+    const fmt = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    };
+    const now = new Date();
+    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+    if (preset === 'this_month') {
+        if (monthHidden) monthHidden.value = curYm;
+        if (monthPicker) monthPicker.value = curYm;
+        if (startEl) startEl.value = '';
+        if (endEl) endEl.value = '';
+    } else if (preset === 'last_month') {
+        if (monthHidden) monthHidden.value = prevYm;
+        if (monthPicker) monthPicker.value = prevYm;
+        if (startEl) startEl.value = '';
+        if (endEl) endEl.value = '';
+    } else if (preset === 'all') {
+        if (monthHidden) monthHidden.value = 'all';
+        if (monthPicker) monthPicker.value = '';
+        if (startEl) startEl.value = '';
+        if (endEl) endEl.value = '';
+    } else if (preset === 'today') {
+        const todayStr = fmt(now);
+        if (monthHidden) monthHidden.value = 'custom';
+        if (monthPicker) monthPicker.value = '';
+        if (startEl) startEl.value = todayStr;
+        if (endEl) endEl.value = todayStr;
+    } else if (preset === '7_days') {
+        const d7 = new Date(now);
+        d7.setDate(now.getDate() - 6);
+        if (monthHidden) monthHidden.value = 'custom';
+        if (monthPicker) monthPicker.value = '';
+        if (startEl) startEl.value = fmt(d7);
+        if (endEl) endEl.value = fmt(now);
+    }
+    updateLedgerPresetButtonsUI(preset);
+}
+
+function onLedgerMonthPickerChange(val) {
+    const monthHidden = document.getElementById('modalLedgerMonthHidden');
+    const startEl = document.getElementById('modalLedgerStartDate');
+    const endEl = document.getElementById('modalLedgerEndDate');
+    if (monthHidden) monthHidden.value = val ? val : 'all';
+    if (startEl) startEl.value = '';
+    if (endEl) endEl.value = '';
+    updateLedgerPresetButtonsUI('');
+}
+
+function onLedgerCustomDateChange() {
+    const monthHidden = document.getElementById('modalLedgerMonthHidden');
+    const monthPicker = document.getElementById('modalLedgerMonthPicker');
+    const startEl = document.getElementById('modalLedgerStartDate');
+    const endEl = document.getElementById('modalLedgerEndDate');
+    const hasCustom = Boolean((startEl && startEl.value) || (endEl && endEl.value));
+    if (hasCustom) {
+        if (monthHidden) monthHidden.value = 'custom';
+        if (monthPicker) monthPicker.value = '';
+    } else if (monthPicker && monthPicker.value) {
+        if (monthHidden) monthHidden.value = monthPicker.value;
+    } else if (monthHidden) {
+        monthHidden.value = 'all';
+    }
+    updateLedgerPresetButtonsUI(hasCustom ? 'custom' : '');
+}
+
+function updateLedgerPresetButtonsUI(activePreset) {
+    document.querySelectorAll('[data-ledger-preset-btn]').forEach((btn) => {
+        const key = btn.getAttribute('data-ledger-preset-btn');
+        if (key === activePreset) {
+            btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition bg-primary-600 text-white shadow-2xs';
+        } else {
+            btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100';
+        }
+    });
+}
+
+function resetLedgerFilterModal() {
+    const form = document.getElementById('customerLedgerFilterForm');
+    if (!form) return;
+    const searchEl = form.querySelector('[name="search"]');
+    const statusEl = form.querySelector('[name="status"]');
+    const typeEl = form.querySelector('[name="filter_type"]');
+    const relEl = form.querySelector('[name="filter_relation_type"]');
+    if (searchEl) searchEl.value = '';
+    if (statusEl) statusEl.value = 'all';
+    if (typeEl) typeEl.value = '';
+    if (relEl) relEl.value = '';
+    setLedgerModalPeriodPreset('this_month');
+}
+
 function syncLedgerExportFilters(anchorEl) {
     if (!anchorEl) return true;
     const form = document.getElementById('customerLedgerFilterForm');
@@ -1982,12 +2108,22 @@ function syncLedgerExportFilters(anchorEl) {
     try {
         const url = new URL(anchorEl.href, window.location.origin);
         const monthInput = form.querySelector('[name="ledger_month"]');
+        const startInput = form.querySelector('[name="start_date"]');
+        const endInput = form.querySelector('[name="end_date"]');
         const searchInput = form.querySelector('[name="search"]');
         const statusInput = form.querySelector('[name="status"]');
         const typeInput = form.querySelector('[name="filter_type"]');
         const relInput = form.querySelector('[name="filter_relation_type"]');
 
         if (monthInput) url.searchParams.set('ledger_month', monthInput.value || 'all');
+        if (startInput) {
+            if (startInput.value) url.searchParams.set('start_date', startInput.value);
+            else url.searchParams.delete('start_date');
+        }
+        if (endInput) {
+            if (endInput.value) url.searchParams.set('end_date', endInput.value);
+            else url.searchParams.delete('end_date');
+        }
         if (searchInput) {
             if (searchInput.value.trim()) url.searchParams.set('search', searchInput.value.trim());
             else url.searchParams.delete('search');
@@ -2492,6 +2628,169 @@ async function downloadCustomerLedgerImage() {
     }
 }
 </script>
+
+{{-- Modal Lọc nâng cao Sổ chi tiết Đơn hàng & Thanh toán --}}
+<x-modal name="ledger-filter-modal" maxWidth="2xl">
+    @php
+        $modalLedgerPreset = '';
+        if (!empty($hasLedgerDateRange)) {
+            $todayDateStr = now()->format('Y-m-d');
+            $sevenDaysStr = now()->subDays(6)->format('Y-m-d');
+            if ($ledgerStartDateVal === $todayDateStr && $ledgerEndDateVal === $todayDateStr) {
+                $modalLedgerPreset = 'today';
+            } elseif ($ledgerStartDateVal === $sevenDaysStr && $ledgerEndDateVal === $todayDateStr) {
+                $modalLedgerPreset = '7_days';
+            } else {
+                $modalLedgerPreset = 'custom';
+            }
+        } elseif ($selMonth === 'all') {
+            $modalLedgerPreset = 'all';
+        } elseif ($selMonth === $curMonthYm) {
+            $modalLedgerPreset = 'this_month';
+        } elseif ($selMonth === $prevMonthYm) {
+            $modalLedgerPreset = 'last_month';
+        }
+    @endphp
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/70">
+        <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 border border-primary-200 flex items-center justify-center">
+                <iconify-icon icon="solar:filter-bold-duotone" class="text-lg"></iconify-icon>
+            </span>
+            <div>
+                <h5 class="font-bold text-base text-neutral-800 m-0">Lọc nâng cao Sổ công nợ &amp; Đơn hàng</h5>
+                <p class="text-[11px] text-neutral-500 m-0">Lọc theo tháng, khoảng ngày tùy chỉnh (Từ ngày → Đến ngày), trạng thái, loại đơn và nguồn đơn</p>
+            </div>
+        </div>
+        <button type="button" onclick="closeModal('ledger-filter-modal')" class="text-secondary-light hover:text-neutral-700 text-xl leading-none">&times;</button>
+    </div>
+
+    <form id="customerLedgerFilterForm" action="{{ route('customers.show', $customer) }}" method="GET">
+        <input type="hidden" name="tab" value="orders">
+        <input type="hidden" name="ledger_month" id="modalLedgerMonthHidden" value="{{ $selMonth }}">
+
+        <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+            {{-- Nhóm 1: Thời gian công nợ (Theo tháng hoặc Từ ngày - Đến ngày) --}}
+            <div class="space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                    <iconify-icon icon="lucide:calendar-range" class="text-sm"></iconify-icon>
+                    <span>1. Thời gian công nợ (Tháng hoặc Khoảng ngày)</span>
+                </div>
+
+                <div class="bg-neutral-50 border border-neutral-200 rounded-xl p-3.5 space-y-3">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <span class="text-xs font-semibold text-neutral-700">Chọn nhanh kỳ công nợ:</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach(['this_month' => 'Tháng này', 'last_month' => 'Tháng trước', 'today' => 'Hôm nay', '7_days' => '7 ngày', 'all' => 'Tất cả các tháng'] as $pKey => $pLabel)
+                                <button type="button" onclick="setLedgerModalPeriodPreset('{{ $pKey }}')"
+                                        data-ledger-preset-btn="{{ $pKey }}"
+                                        class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition {{ $modalLedgerPreset === $pKey ? 'bg-primary-600 text-white shadow-2xs' : 'bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100' }}">
+                                    {{ $pLabel }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Chọn theo tháng</label>
+                            <input type="month" id="modalLedgerMonthPicker"
+                                   value="{{ ($selMonth !== 'all' && $selMonth !== 'custom') ? $selMonth : '' }}"
+                                   onchange="onLedgerMonthPickerChange(this.value)"
+                                   class="form-control rounded-lg text-xs bg-white font-semibold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Từ ngày</label>
+                            <input type="date" name="start_date" id="modalLedgerStartDate"
+                                   value="{{ $ledgerStartDateVal }}"
+                                   onchange="onLedgerCustomDateChange()"
+                                   class="form-control rounded-lg text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Đến ngày</label>
+                            <input type="date" name="end_date" id="modalLedgerEndDate"
+                                   value="{{ $ledgerEndDateVal }}"
+                                   onchange="onLedgerCustomDateChange()"
+                                   class="form-control rounded-lg text-xs bg-white">
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-neutral-500 m-0">
+                        Khi chọn <strong>Từ ngày / Đến ngày</strong>, hệ thống tự động tính Dư nợ mang sang trước ngày bắt đầu và xuất Excel đúng theo khoảng ngày đã chọn.
+                    </p>
+                </div>
+            </div>
+
+            {{-- Nhóm 2: Tìm kiếm & Phân loại đơn --}}
+            <div class="space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
+                    <iconify-icon icon="lucide:layers" class="text-sm"></iconify-icon>
+                    <span>2. Tìm kiếm &amp; Phân loại đơn hàng</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div class="md:col-span-2">
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tìm kiếm (Mã đơn / Công trình / Ghi chú TT)</label>
+                        <div class="relative">
+                            <input type="text" name="search" value="{{ $ledgerSearchVal }}"
+                                   placeholder="Nhập mã đơn, tên công trình, ghi chú thanh toán..."
+                                   class="form-control rounded-lg text-xs pl-8">
+                            <iconify-icon icon="lucide:search" class="absolute left-2.5 top-2.5 text-neutral-400 text-sm"></iconify-icon>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Trạng thái đơn</label>
+                        <select name="status" class="form-select rounded-lg text-xs">
+                            <option value="all" {{ $ledgerStatusVal === 'all' ? 'selected' : '' }}>-- Tất cả --</option>
+                            @foreach($statusLabels as $sKey => $sVal)
+                                <option value="{{ $sKey }}" {{ $ledgerStatusVal === $sKey ? 'selected' : '' }}>{{ $sVal }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Loại đơn</label>
+                        <select name="filter_type" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="acrylic" {{ $ledgerTypeVal === 'acrylic' ? 'selected' : '' }}>Acrylic</option>
+                            <option value="glass" {{ $ledgerTypeVal === 'glass' ? 'selected' : '' }}>Kính</option>
+                            <option value="min_late" {{ $ledgerTypeVal === 'min_late' ? 'selected' : '' }}>Min-Late</option>
+                            <option value="min_late_bm" {{ $ledgerTypeVal === 'min_late_bm' ? 'selected' : '' }}>Min-Late BM</option>
+                            <option value="rework" {{ $ledgerTypeVal === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                            <option value="Flywood" {{ $ledgerTypeVal === 'Flywood' ? 'selected' : '' }}>Flywood</option>
+                            <option value="lic" {{ $ledgerTypeVal === 'lic' ? 'selected' : '' }}>Gia công lic</option>
+                            <option value="service" {{ $ledgerTypeVal === 'service' ? 'selected' : '' }}>Dịch vụ &amp; Vật tư</option>
+                        </select>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Nguồn / Tính chất đơn</label>
+                        <select name="filter_relation_type" class="form-select rounded-lg text-xs">
+                            <option value="">-- Tất cả --</option>
+                            <option value="main" {{ $ledgerRelationVal === 'main' ? 'selected' : '' }}>Đơn chính (gốc)</option>
+                            <option value="additional" {{ $ledgerRelationVal === 'additional' ? 'selected' : '' }}>Đơn bổ sung</option>
+                            <option value="rework" {{ $ledgerRelationVal === 'rework' ? 'selected' : '' }}>Đơn sửa tấm</option>
+                            <option value="warranty" {{ $ledgerRelationVal === 'warranty' ? 'selected' : '' }}>Đơn bảo hành</option>
+                            <option value="returned" {{ $ledgerRelationVal === 'returned' ? 'selected' : '' }}>Đơn đã trả ván</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-6 py-4 border-t border-neutral-200 flex items-center justify-between gap-3 bg-neutral-50/70">
+            <button type="button" onclick="resetLedgerFilterModal()" class="btn bg-white hover:bg-neutral-100 text-neutral-600 border border-neutral-300 px-4 py-2 rounded-lg text-xs font-semibold">
+                Đặt lại bộ lọc
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeModal('ledger-filter-modal')" class="btn btn-neutral px-4 py-2 rounded-lg text-xs font-semibold">Hủy</button>
+                <button type="submit" class="btn btn-primary px-5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                    <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                    Áp dụng lọc
+                </button>
+            </div>
+        </div>
+    </form>
+</x-modal>
 
 <style>
 select.tomselected {
