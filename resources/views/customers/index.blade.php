@@ -119,35 +119,70 @@
                     </div>
 
                     <div class="flex items-center gap-2 flex-wrap">
-                        @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
-                        <button type="button" onclick="openSyncMonthlyDiscountModal()"
-                            class="btn text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
-                            style="background-color: #7c3aed; color: #ffffff; border: none;"
-                            title="Quét ghi chú Chính sách KH để chuyển đổi hàng loạt sang Chiết khấu tháng">
-                            <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
-                            <span>Đồng bộ CK tháng</span>
-                        </button>
-                        @endif
-                        @if(auth()->user()->can('add customer') || auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
-                        <button type="button" onclick="openModal('import-customer-debt-modal')"
-                            class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
-                            title="Import danh sách khách hàng & công nợ chốt ngày để đối soát">
-                            <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
-                            <span>Import Công nợ chốt</span>
-                        </button>
-                        @endif
-                        <a href="{{ route('customers.export', request()->query()) }}"
-                            class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
-                            title="Xuất danh sách khách hàng & công nợ ra file Excel">
-                            <iconify-icon icon="solar:file-spreadsheet-bold" class="text-base"></iconify-icon>
-                            <span>Xuất Excel</span>
-                        </a>
-                        <button type="button" onclick="openModal('export-bulk-ledgers-modal')"
-                            class="btn bg-blue-600 hover:bg-blue-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
-                            title="Xuất gộp sổ chi tiết công nợ của tất cả khách hàng đang lọc vào 1 file Excel">
-                            <iconify-icon icon="solar:documents-bold" class="text-base"></iconify-icon>
-                            <span>Excel CT Công nợ</span>
-                        </button>
+                        <div class="relative inline-block text-left" id="customer-utilities-wrapper">
+                            <button type="button" id="customer-utilities-btn" onclick="toggleCustomerUtilitiesMenu(event)"
+                                class="btn border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-2xs font-semibold transition cursor-pointer"
+                                aria-haspopup="true" aria-expanded="false" title="Tiện ích khách hàng & công nợ">
+                                <iconify-icon icon="solar:widget-4-bold-duotone" class="text-base text-primary-600"></iconify-icon>
+                                <span>Tiện ích</span>
+                                <iconify-icon icon="lucide:chevron-down" class="text-xs text-neutral-400 transition-transform duration-150" id="customer-utilities-chevron"></iconify-icon>
+                            </button>
+
+                            <div id="customer-utilities-menu"
+                                class="hidden absolute right-0 mt-1.5 w-64 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl py-1.5 text-left"
+                                style="z-index: 9999;">
+                                <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Xuất Excel</div>
+                                <a href="{{ route('customers.export', request()->query()) }}"
+                                    onclick="closeCustomerUtilitiesMenu()"
+                                    class="w-full px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-neutral-700/70 flex items-center gap-2.5 transition">
+                                    <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                        <iconify-icon icon="solar:file-spreadsheet-bold" class="text-base"></iconify-icon>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-neutral-800 dark:text-neutral-100">Xuất Excel</div>
+                                        <div class="text-[11px] text-neutral-500 truncate">Danh sách KH &amp; công nợ</div>
+                                    </div>
+                                </a>
+                                <button type="button" onclick="closeCustomerUtilitiesMenu(); openModal('export-bulk-ledgers-modal')"
+                                    class="w-full px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-blue-50 dark:hover:bg-neutral-700/70 flex items-center gap-2.5 transition text-left">
+                                    <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                        <iconify-icon icon="solar:documents-bold" class="text-base"></iconify-icon>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-neutral-800 dark:text-neutral-100">Excel CT Công nợ</div>
+                                        <div class="text-[11px] text-neutral-500 truncate">Gộp sổ chi tiết KH vào 1 file</div>
+                                    </div>
+                                </button>
+
+                                @if(auth()->user()->can('add customer') || auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                                <div class="my-1 border-t border-neutral-100 dark:border-neutral-700"></div>
+                                <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Công cụ dữ liệu</div>
+                                <button type="button" onclick="closeCustomerUtilitiesMenu(); openModal('import-customer-debt-modal')"
+                                    class="w-full px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-indigo-50 dark:hover:bg-neutral-700/70 flex items-center gap-2.5 transition text-left">
+                                    <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                        <iconify-icon icon="solar:upload-minimalistic-bold" class="text-base"></iconify-icon>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-neutral-800 dark:text-neutral-100">Import Công nợ chốt</div>
+                                        <div class="text-[11px] text-neutral-500 truncate">Đối soát công nợ chốt ngày</div>
+                                    </div>
+                                </button>
+                                @endif
+
+                                @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                                <button type="button" onclick="closeCustomerUtilitiesMenu(); openSyncMonthlyDiscountModal()"
+                                    class="w-full px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-purple-50 dark:hover:bg-neutral-700/70 flex items-center gap-2.5 transition text-left">
+                                    <span class="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                                        <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-neutral-800 dark:text-neutral-100">Đồng bộ CK tháng</div>
+                                        <div class="text-[11px] text-neutral-500 truncate">Quét chính sách KH sang CK tháng</div>
+                                    </div>
+                                </button>
+                                @endif
+                            </div>
+                        </div>
                         <x-table-column-toggle table-id="customersTable" />
                         @can('add customer')
                         <button type="button" onclick="openCreateCustomerModal()"
@@ -2502,6 +2537,40 @@ body > .ts-dropdown {
 </x-modal>
 
 <script>
+function toggleCustomerUtilitiesMenu(event) {
+    if (event) event.stopPropagation();
+    const menu = document.getElementById('customer-utilities-menu');
+    const btn = document.getElementById('customer-utilities-btn');
+    const chevron = document.getElementById('customer-utilities-chevron');
+    if (!menu) return;
+    const isHidden = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !isHidden);
+    if (btn) btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+    if (chevron) chevron.classList.toggle('rotate-180', isHidden);
+}
+
+function closeCustomerUtilitiesMenu() {
+    const menu = document.getElementById('customer-utilities-menu');
+    const btn = document.getElementById('customer-utilities-btn');
+    const chevron = document.getElementById('customer-utilities-chevron');
+    if (menu) menu.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (chevron) chevron.classList.remove('rotate-180');
+}
+
+document.addEventListener('click', function (e) {
+    const wrapper = document.getElementById('customer-utilities-wrapper');
+    if (wrapper && !wrapper.contains(e.target)) {
+        closeCustomerUtilitiesMenu();
+    }
+});
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+        closeCustomerUtilitiesMenu();
+    }
+});
+
 function toggleBulkLedgerPeriodInputs() {
     const mode = document.querySelector('#exportBulkLedgersForm input[name="ledger_period_mode"]:checked')?.value || 'month';
     const monthWrap = document.getElementById('bulkLedgerMonthWrap');
