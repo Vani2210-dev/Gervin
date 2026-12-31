@@ -19,7 +19,7 @@ class CustomerController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:view customer',   ['only' => ['index', 'show', 'exportExcel', 'exportLedgerExcel', 'exportOrdersExcel', 'exportPaymentsExcel', 'excelValues']]);
+        $this->middleware('permission:view customer',   ['only' => ['index', 'show', 'exportExcel', 'exportBulkLedgersExcel', 'exportLedgerExcel', 'exportOrdersExcel', 'exportPaymentsExcel', 'excelValues']]);
         $this->middleware('permission:add customer',    ['only' => ['store']]);
         $this->middleware('permission:edit customer',   ['only' => ['update', 'syncMonthlyDiscountPreview', 'syncMonthlyDiscountApply']]);
         $this->middleware('permission:delete customer', ['only' => ['destroy']]);
@@ -1652,43 +1652,484 @@ class CustomerController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Cong_no');
 
-        $sheet->setCellValue('A1', 'CÔNG NỢ ' . mb_strtoupper($customer->name) . ' ' . $monthTitle);
-        $sheet->mergeCells('A1:I1');
-        $sheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->writeCustomerLedgerBlockToSheet($sheet, $customer, $ledgerStatement, 1, $hasRowFilter, true);
+
+        $selMonth = $ledgerStatement['selected_month'];
+        $filename = 'Cong_No_' . ($customer->customer_code ?: 'KH') . '_' . ($selMonth === 'all' ? 'All' : $selMonth) . '_' . date('Ymd_His') . '.xlsx';
+
+        return response()->streamDownload(function() use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Xuất gộp sổ chi tiết công nợ nhiều khách hàng (theo bộ lọc /customers) vào 1 file Excel
+     * gồm 2 sheet: Tong_hop (liên kết công thức) + Chi_tiet_cong_no (nối tiếp từng block).
+     */
+    public function exportBulkLedgersExcel(Request $request)
+    {
+        @set_time_limit(300);
+        @ini_set('memory_limit', '1024M');
+
+        $user = auth()->user();
+        $dateFilter = $this->getDateFilterParams($request);
+        $startDate  = $dateFilter['start_date'];
+        $endDate    = $dateFilter['end_date'];
+        $dateMode   = $dateFilter['preset'];
+        $search     = trim((string) $request->input('search', ''));
+
+        $customersQuery = Customer::query();
+
+        if ($user && !$user->canViewAllMarketGroups()) {
+            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $customersQuery->whereInMarketGroups($userMarketGroupIds);
+        }
+
+        if ($request->filled('filter_market_group_id')) {
+            $customersQuery->whereInMarketGroups([$request->filter_market_group_id]);
+        }
+
+        if ($request->filled('filter_customer_id')) {
+            $customersQuery->where('id', $request->filter_customer_id);
+        }
+
+        $debtLevel = $request->input('filter_debt_level');
+        if ($debtLevel && !$endDate) {
+            switch ($debtLevel) {
+                case '0-10':    $customersQuery->whereBetween('debt', [0, 10000000]); break;
+                case '10-30':   $customersQuery->whereBetween('debt', [10000000, 30000000]); break;
+                case '30-50':   $customersQuery->whereBetween('debt', [30000000, 50000000]); break;
+                case '50-100':  $customersQuery->whereBetween('debt', [50000000, 100000000]); break;
+                case '100-150': $customersQuery->whereBetween('debt', [100000000, 150000000]); break;
+                case '150+':    $customersQuery->where('debt', '>', 150000000); break;
+            }
+        }
+
+        if ($request->filled('filter_is_retail')) {
+            if ($request->filter_is_retail === '1' || $request->filter_is_retail === 'retail') {
+                $customersQuery->where('is_retail', true);
+            } elseif ($request->filter_is_retail === '0' || $request->filter_is_retail === 'agency') {
+                $customersQuery->where('is_retail', false);
+            }
+        }
+
+        $customersQuery->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('customer_code', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%");
+                });
+            })
+            ->when($request->filled('filter_customer_code'), function ($q) use ($request) {
+                $q->where('customer_code', 'like', '%' . $request->filter_customer_code . '%');
+            })
+            ->when($request->filled('filter_name'), function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->filter_name . '%');
+            })
+            ->when($request->filled('filter_phone'), function ($q) use ($request) {
+                $q->where('phone', 'like', '%' . $request->filter_phone . '%');
+            })
+            ->when($request->filled('filter_user_id'), function ($q) use ($request) {
+                $q->whereHas('users', function ($sub) use ($request) {
+                    $sub->where('users.id', $request->filter_user_id);
+                });
+            });
+
+        $this->applyNoOrderFilter($customersQuery, $request);
+        $sortBy = $this->resolveCustomerSort($request);
+
+        $discountMonth = now()->format('Y-m');
+        if ($request->filled('discount_month')) {
+            $discountMonth = $request->input('discount_month');
+        } elseif ($dateMode === 'last_month') {
+            $discountMonth = now()->subMonth()->format('Y-m');
+        } elseif ($dateMode === 'this_month') {
+            $discountMonth = now()->format('Y-m');
+        } elseif ($startDate && $endDate) {
+            try {
+                $sYm = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eYm = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                if ($sYm === $eYm) {
+                    $discountMonth = $sYm;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        $discountDate = \Carbon\Carbon::parse($discountMonth . '-01');
+        $discountMonthStart = $discountDate->copy()->startOfMonth()->toDateTimeString();
+        $discountMonthEnd   = $discountDate->copy()->endOfMonth()->toDateTimeString();
+
+        $policyScopeQuery = Customer::query()->whereNotNull('monthly_discount_policy');
+        if ($user && !$user->canViewAllMarketGroups()) {
+            $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
+            $policyScopeQuery->whereInMarketGroups($userMarketGroupIds);
+        }
+        $policyCustomers = $policyScopeQuery->get();
+        $policyCustomerIds = $policyCustomers->pluck('id')->all();
+
+        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
+            ? collect()
+            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
+                ->whereNotNhapKho()
+                ->where('type', 'acrylic')
+                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
+                ->with('supplies')
+                ->orderBy('order_date', 'asc')
+                ->get()
+                ->filter(fn($order) => $order->hasGvSupplies())
+                ->groupBy('customer_id');
+
+        $eligibleCustomerIds = [];
+        $appliedCustomerIds  = [];
+        $hasPolicyActiveIds  = [];
+        foreach ($policyCustomers as $pc) {
+            $pCalc = $pc->calculateMonthlyDiscount($discountMonth, $policyAcrylicOrdersByCustomer->get($pc->id, collect()));
+            if ($pCalc['has_policy']) {
+                $hasPolicyActiveIds[] = $pc->id;
+            }
+            if ($pCalc['is_applied']) {
+                $appliedCustomerIds[] = $pc->id;
+            } elseif ($pCalc['is_eligible'] && $pCalc['discount_amount'] > 0) {
+                $eligibleCustomerIds[] = $pc->id;
+            }
+        }
+
+        $filterDiscountStatus = $request->input('filter_discount_status', '');
+        if ($filterDiscountStatus === 'eligible') {
+            $customersQuery->whereIn('id', empty($eligibleCustomerIds) ? [-1] : $eligibleCustomerIds);
+        } elseif ($filterDiscountStatus === 'applied') {
+            $customersQuery->whereIn('id', empty($appliedCustomerIds) ? [-1] : $appliedCustomerIds);
+        } elseif ($filterDiscountStatus === 'has_policy') {
+            $customersQuery->whereIn('id', empty($hasPolicyActiveIds) ? [-1] : $hasPolicyActiveIds);
+        }
+
+        $matchingCustomerDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+        $debtAsOfByCustomer = [];
+        if ($endDate && !empty($matchingCustomerDebts)) {
+            $reconcileAtEnd = app(CustomerDebtImportService::class)->getReconciliationMap(
+                array_keys($matchingCustomerDebts),
+                $matchingCustomerDebts,
+                $endDate
+            );
+            foreach ($reconcileAtEnd as $cid => $rec) {
+                $debtAsOfByCustomer[$cid] = (float) ($rec['pm_debt_at_snapshot'] ?? 0);
+            }
+
+            if ($debtLevel) {
+                $filteredIdsByDebt = [];
+                foreach ($debtAsOfByCustomer as $cid => $val) {
+                    $pass = match ($debtLevel) {
+                        '0-10'    => $val >= 0 && $val <= 10000000,
+                        '10-30'   => $val >= 10000000 && $val <= 30000000,
+                        '30-50'   => $val >= 30000000 && $val <= 50000000,
+                        '50-100'  => $val >= 50000000 && $val <= 100000000,
+                        '100-150' => $val >= 100000000 && $val <= 150000000,
+                        '150+'    => $val > 150000000,
+                        default   => true,
+                    };
+                    if ($pass) {
+                        $filteredIdsByDebt[] = $cid;
+                    }
+                }
+                $customersQuery->whereIn('id', empty($filteredIdsByDebt) ? [-1] : $filteredIdsByDebt);
+                $debtAsOfByCustomer = array_intersect_key($debtAsOfByCustomer, array_flip($filteredIdsByDebt));
+            }
+        }
+
+        $filterCtx = [
+            'start_date'                     => $startDate,
+            'end_date'                       => $endDate,
+            'discount_month'                 => $discountMonth,
+            'discount_month_start'           => $discountMonthStart,
+            'discount_month_end'             => $discountMonthEnd,
+            'debt_as_of_by_customer'         => $debtAsOfByCustomer,
+            'policy_customers_by_id'         => $policyCustomers->keyBy('id'),
+            'policy_acrylic_orders_by_cust'  => $policyAcrylicOrdersByCustomer,
+        ];
+        $this->applyCustomerExcelFilters($customersQuery, $request, $filterCtx);
+
+        $excelSort = ExcelFilterHelper::parseSort($request);
+        if ($excelSort) {
+            $this->applyCustomerExcelSort($customersQuery, $excelSort['col'], $excelSort['dir'], $filterCtx);
+        } else {
+            $this->applyCustomerSort($customersQuery, $sortBy);
+        }
+
+        $customers = $customersQuery->get();
+
+        // Xác định kỳ sao kê sổ chi tiết (tách biệt với bộ lọc khách hàng)
+        $ledgerMode = $request->input('ledger_period_mode', 'month');
+        $ledgerMonthInput = null;
+        $ledgerStartDate = null;
+        $ledgerEndDate = null;
+
+        if ($ledgerMode === 'all') {
+            $ledgerMonthInput = 'all';
+        } elseif ($ledgerMode === 'range') {
+            $ledgerStartDate = $request->input('ledger_start_date');
+            $ledgerEndDate   = $request->input('ledger_end_date');
+            if (!$ledgerStartDate && !$ledgerEndDate) {
+                $ledgerMonthInput = $request->input('ledger_month', now()->format('Y-m'));
+            }
+        } else {
+            $ledgerMonthInput = $request->input('ledger_month', now()->format('Y-m'));
+        }
+
+        $skipEmpty = $request->boolean('skip_empty', false);
+
+        $spreadsheet = new Spreadsheet();
+        $summarySheet = $spreadsheet->getActiveSheet();
+        $summarySheet->setTitle('Tong_hop');
+        $detailSheet = $spreadsheet->createSheet();
+        $detailSheet->setTitle('Chi_tiet_cong_no');
+
+        $curDetailRow = 1;
+        $summaryEntries = [];
+        $periodTitleForBanner = '';
+
+        foreach ($customers as $customer) {
+            $ledgerStatement = $this->buildCustomerLedgerStatement(
+                $customer,
+                $ledgerMonthInput,
+                '',
+                'all',
+                '',
+                '',
+                $ledgerStartDate,
+                $ledgerEndDate
+            );
+
+            if ($periodTitleForBanner === '') {
+                $periodTitleForBanner = (string) ($ledgerStatement['month_title'] ?? '');
+            }
+
+            if ($skipEmpty) {
+                $isZero = abs((float) ($ledgerStatement['opening_debt'] ?? 0)) < 0.01
+                    && empty($ledgerStatement['rows'])
+                    && abs((float) ($ledgerStatement['current_debt'] ?? 0)) < 0.01;
+                if ($isZero) {
+                    continue;
+                }
+            }
+
+            $blockMeta = $this->writeCustomerLedgerBlockToSheet(
+                $detailSheet,
+                $customer,
+                $ledgerStatement,
+                $curDetailRow,
+                false,
+                false
+            );
+
+            $summaryEntries[] = [
+                'customer'  => $customer,
+                'statement' => $ledgerStatement,
+                'meta'      => $blockMeta,
+            ];
+
+            $curDetailRow = $blockMeta['next_row'] + 2;
+        }
+
+        if ($periodTitleForBanner === '') {
+            if ($ledgerMode === 'all') {
+                $periodTitleForBanner = 'TẤT CẢ THỜI GIAN';
+            } elseif ($ledgerStartDate || $ledgerEndDate) {
+                $periodTitleForBanner = 'TỪ ' . ($ledgerStartDate ?: '...') . ' ĐẾN ' . ($ledgerEndDate ?: '...');
+            } else {
+                try {
+                    $periodTitleForBanner = 'T' . \Carbon\Carbon::parse(($ledgerMonthInput ?: now()->format('Y-m')) . '-01')->format('m.Y');
+                } catch (\Throwable $e) {
+                    $periodTitleForBanner = now()->format('m.Y');
+                }
+            }
+        }
+
+        // Auto-size cột Sheet Chi tiết công nợ
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] as $col) {
+            $detailSheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        if (empty($summaryEntries)) {
+            $detailSheet->setCellValue('A1', 'Không có khách hàng nào phù hợp với điều kiện lọc.');
+            $detailSheet->getStyle('A1')->getFont()->setItalic(true)->getColor()->setARGB('FF64748B');
+        }
+
+        // Sheet 1: Tổng hợp danh sách & liên kết công thức sang Sheet Chi_tiet_cong_no
+        $summarySheet->setCellValue('A1', 'BẢNG TỔNG HỢP CÔNG NỢ CHI TIẾT KHÁCH HÀNG ' . $periodTitleForBanner);
+        $summarySheet->mergeCells('A1:K1');
+        $summarySheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
+        $summarySheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $summarySheet->setCellValue('A2', 'Số lượng KH: ' . count($summaryEntries) . ' | Ngày lập: ' . date('d/m/Y H:i') . ' | Xem chi tiết từng khách tại sheet "Chi_tiet_cong_no"');
+        $summarySheet->mergeCells('A2:K2');
+        $summarySheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
+        $summarySheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $summaryHeaders = [
+            'STT',
+            'Mã KH',
+            'Tên khách hàng',
+            'SĐT',
+            'Dư Nợ Mang Sang (₫)',
+            'Phát Sinh Đơn (₫)',
+            'Thanh Toán (₫)',
+            'CK Tháng (₫)',
+            'Đối Trừ (₫)',
+            'Nợ Cuối Kỳ (₫)',
+            'Nợ Hiện Tại (₫)',
+        ];
+        $summaryCols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+        foreach ($summaryHeaders as $idx => $h) {
+            $summarySheet->setCellValue($summaryCols[$idx] . '4', $h);
+        }
+        $summarySheet->getStyle('A4:K4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E293B']],
+        ]);
+        $summarySheet->getRowDimension(4)->setRowHeight(28);
+
+        $sRow = 5;
+        $firstSummaryDataRow = 5;
+        foreach ($summaryEntries as $idx => $item) {
+            $c = $item['customer'];
+            $m = $item['meta'];
+            $openingRef = "'Chi_tiet_cong_no'!I{$m['opening_row']}";
+            $periodRef  = $m['period_summary_row'];
+            $closingRef = $m['period_closing_row'];
+            $currentRef = $m['current_debt_row'] ? "'Chi_tiet_cong_no'!I{$m['current_debt_row']}" : "'Chi_tiet_cong_no'!I{$closingRef}";
+
+            $summarySheet->setCellValue('A' . $sRow, $idx + 1);
+            $summarySheet->setCellValueExplicit('B' . $sRow, (string) ($c->customer_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $summarySheet->setCellValueExplicit('C' . $sRow, (string) $c->name, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $summarySheet->setCellValueExplicit('D' . $sRow, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+
+            $summarySheet->setCellValue('E' . $sRow, "={$openingRef}");
+            $summarySheet->setCellValue('F' . $sRow, "='Chi_tiet_cong_no'!D{$periodRef}");
+            $summarySheet->setCellValue('G' . $sRow, "='Chi_tiet_cong_no'!E{$periodRef}");
+            $summarySheet->setCellValue('H' . $sRow, "='Chi_tiet_cong_no'!F{$periodRef}");
+            $summarySheet->setCellValue('I' . $sRow, "='Chi_tiet_cong_no'!G{$periodRef}");
+            $summarySheet->setCellValue('J' . $sRow, "='Chi_tiet_cong_no'!I{$closingRef}");
+            $summarySheet->setCellValue('K' . $sRow, "={$currentRef}");
+
+            $summarySheet->getCell("C{$sRow}")->getHyperlink()->setUrl("sheet://'Chi_tiet_cong_no'!A{$m['title_row']}");
+            $summarySheet->getStyle("C{$sRow}")->getFont()->setBold(true)->getColor()->setARGB('FF1D4ED8');
+
+            $summarySheet->getRowDimension($sRow)->setRowHeight(21);
+            $sRow++;
+        }
+
+        $lastSummaryDataRow = $sRow - 1;
+        $summaryTotalRow = $sRow;
+        $summarySheet->setCellValue('A' . $summaryTotalRow, 'TỔNG CỘNG (' . count($summaryEntries) . ' KHÁCH HÀNG)');
+        $summarySheet->mergeCells("A{$summaryTotalRow}:D{$summaryTotalRow}");
+        foreach (['E', 'F', 'G', 'H', 'I', 'J', 'K'] as $col) {
+            if ($lastSummaryDataRow >= $firstSummaryDataRow) {
+                $summarySheet->setCellValue($col . $summaryTotalRow, "=SUM({$col}{$firstSummaryDataRow}:{$col}{$lastSummaryDataRow})");
+            } else {
+                $summarySheet->setCellValue($col . $summaryTotalRow, 0);
+            }
+        }
+        $summarySheet->getStyle("A{$summaryTotalRow}:K{$summaryTotalRow}")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 11, 'color' => ['argb' => 'FF0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFDE047']],
+        ]);
+        $summarySheet->getRowDimension($summaryTotalRow)->setRowHeight(26);
+
+        $summarySheet->getStyle("A4:K{$summaryTotalRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $summarySheet->getStyle("A4:K{$summaryTotalRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        if ($lastSummaryDataRow >= $firstSummaryDataRow) {
+            $summarySheet->getStyle("A{$firstSummaryDataRow}:B{$lastSummaryDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $summarySheet->getStyle("D{$firstSummaryDataRow}:D{$lastSummaryDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+        $summarySheet->getStyle("E{$firstSummaryDataRow}:K{$summaryTotalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $summarySheet->getStyle("E{$firstSummaryDataRow}:K{$summaryTotalRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $summarySheet->getStyle("A{$summaryTotalRow}:K{$summaryTotalRow}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_DOUBLE);
+
+        foreach ($summaryCols as $col) {
+            $summarySheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $periodSlug = $ledgerMode === 'all'
+            ? 'All'
+            : ($ledgerMode === 'range'
+                ? trim(($ledgerStartDate ?: 'Start') . '_to_' . ($ledgerEndDate ?: 'End'))
+                : ($ledgerMonthInput ?: now()->format('Y-m')));
+        $periodSlug = preg_replace('/[^A-Za-z0-9_\-]/', '', $periodSlug);
+        $filename = 'Chi_Tiet_Cong_No_Gop_' . $periodSlug . '_' . date('Ymd_His') . '.xlsx';
+
+        return response()->streamDownload(function() use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Ghi block sổ chi tiết công nợ của 1 khách hàng vào Worksheet tại $startRow (tái sử dụng cho cả 1 KH và gộp nhiều KH).
+     *
+     * @return array{next_row:int,title_row:int,header_row:int,opening_row:int,first_data_row:int,last_data_row:int,period_summary_row:int,period_closing_row:int,current_debt_row:?int,last_row:int}
+     */
+    protected function writeCustomerLedgerBlockToSheet(
+        \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,
+        Customer $customer,
+        array $ledgerStatement,
+        int $startRow = 1,
+        bool $hasRowFilter = false,
+        bool $applyAutoSize = true
+    ): array {
+        $ledgerRows = $ledgerStatement['rows'];
+        $openingDebtVal = (float) $ledgerStatement['opening_debt'];
+        $openingDebtDate = $ledgerStatement['opening_debt_date'] ?? '';
+        $periodAdjustmentTotalVal = (float) ($ledgerStatement['period_adjustment_total'] ?? 0);
+        $periodClosingDebtVal = (float) $ledgerStatement['period_closing_debt'];
+        $ledgerDiscount = $ledgerStatement['monthly_discount'];
+        $hasAfterRows = !empty($ledgerStatement['has_after_rows']);
+        $currentDebtVal = (float) $ledgerStatement['current_debt'];
+        $monthTitle = $ledgerStatement['month_title'];
+        $selMonth = $ledgerStatement['selected_month'];
+
+        $titleRow = $startRow;
+        $metaRow = $startRow + 1;
+        $headerRow = $startRow + 3;
+
+        $sheet->setCellValue("A{$titleRow}", 'CÔNG NỢ ' . mb_strtoupper($customer->name) . ' ' . $monthTitle);
+        $sheet->mergeCells("A{$titleRow}:I{$titleRow}");
+        $sheet->getStyle("A{$titleRow}")->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
+        $sheet->getStyle("A{$titleRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $metaParts = [];
         if ($customer->customer_code) $metaParts[] = 'Mã KH: ' . $customer->customer_code;
         if ($customer->phone) $metaParts[] = 'SĐT: ' . $customer->phone;
         $metaParts[] = 'Ngày lập: ' . date('d/m/Y H:i');
-        $sheet->setCellValue('A2', implode(' | ', $metaParts));
-        $sheet->mergeCells('A2:I2');
-        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
-        $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->setCellValue("A{$metaRow}", implode(' | ', $metaParts));
+        $sheet->mergeCells("A{$metaRow}:I{$metaRow}");
+        $sheet->getStyle("A{$metaRow}")->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
+        $sheet->getStyle("A{$metaRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $headers = ['Ngày / Tháng', 'Khách Hàng / Nội Dung', 'Số Đơn Hàng', 'Tổng Tiền Đơn Hàng (₫)', 'Thanh Toán (₫)', 'CK Tháng (₫)', 'Đối Trừ (₫)', 'Thời Gian TT', 'Công Nợ (Lũy Kế) (₫)'];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
         foreach ($headers as $idx => $h) {
-            $sheet->setCellValue($cols[$idx] . '4', $h);
+            $sheet->setCellValue($cols[$idx] . $headerRow, $h);
         }
-        $sheet->getStyle('A4:I4')->applyFromArray([
+        $sheet->getStyle("A{$headerRow}:I{$headerRow}")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E293B']],
         ]);
-        $sheet->getRowDimension(4)->setRowHeight(28);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
 
-        $statusLabels = [
-            'draft'         => 'Nháp',
-            'pending'       => 'Chờ xử lý',
-            'transferred'   => 'Chuyển sản xuất',
-            'in_production' => 'Đang sản xuất',
-            'completed'     => 'Hoàn thành',
-            'cancelled'     => 'Đã hủy',
-        ];
-
-        // Row 5: Dư Nợ Mang Sang
-        $row = 5;
+        // Dư Nợ Mang Sang
+        $row = $startRow + 4;
         $openingRow = $row;
         $sheet->setCellValue('A' . $row, $openingDebtDate);
         $sheet->setCellValue('B' . $row, 'Dư Nợ Mang Sang');
@@ -1822,6 +2263,7 @@ class CustomerController extends Controller
         $row++;
 
         // Tổng Nợ kỳ
+        $periodClosingRow = $row;
         $isPeriodFinalRow = !$hasEligibleDiscount && !$hasCurrentDebtRow;
         $sheet->setCellValue('A' . $row, 'Tổng Nợ ' . $monthTitle);
         $sheet->mergeCells("A{$row}:H{$row}");
@@ -1865,7 +2307,9 @@ class CustomerController extends Controller
             $row++;
         }
 
+        $currentDebtRow = null;
         if ($hasCurrentDebtRow) {
+            $currentDebtRow = $row;
             $sheet->setCellValue('A' . $row, 'Tổng Nợ Tính Đến ' . date('d/m/Y'));
             $sheet->mergeCells("A{$row}:H{$row}");
             $sheet->setCellValue('I' . $row, $currentDebtVal);
@@ -1879,33 +2323,38 @@ class CustomerController extends Controller
         }
 
         $lastRow = $row - 1;
-        $sheet->getStyle("A4:I{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
-        $sheet->getStyle("A4:I{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
-        $sheet->getStyle("A5:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("A{$headerRow}:I{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $sheet->getStyle("A{$headerRow}:I{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle("A{$openingRow}:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         if ($lastDataRow >= $firstDataRow) {
             $sheet->getStyle("B{$firstDataRow}:B{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
             $sheet->getStyle("C{$firstDataRow}:C{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("H{$firstDataRow}:H{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
-        $sheet->getStyle("D5:G{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-        $sheet->getStyle("I5:I{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-        $sheet->getStyle("D5:G{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("I5:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("D{$openingRow}:G{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("I{$openingRow}:I{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("D{$openingRow}:G{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("I{$openingRow}:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("A{$lastRow}:I{$lastRow}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_DOUBLE);
 
-        foreach ($cols as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
+        if ($applyAutoSize) {
+            foreach ($cols as $col) {
+                $sheet->getColumnDimension($col)->setAutoSize(true);
+            }
         }
 
-        $filename = 'Cong_No_' . ($customer->customer_code ?: 'KH') . '_' . ($selMonth === 'all' ? 'All' : $selMonth) . '_' . date('Ymd_His') . '.xlsx';
-
-        return response()->streamDownload(function() use ($spreadsheet) {
-            $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
-        }, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'max-age=0',
-        ]);
+        return [
+            'next_row'           => $row,
+            'title_row'          => $titleRow,
+            'header_row'         => $headerRow,
+            'opening_row'        => $openingRow,
+            'first_data_row'     => $firstDataRow,
+            'last_data_row'      => $lastDataRow,
+            'period_summary_row' => $periodSummaryRow,
+            'period_closing_row' => $periodClosingRow,
+            'current_debt_row'   => $currentDebtRow,
+            'last_row'           => $lastRow,
+        ];
     }
 
     public function exportOrdersExcel(Request $request, Customer $customer)

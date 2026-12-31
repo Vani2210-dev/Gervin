@@ -395,6 +395,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('customers/check-code', [CustomerController::class, 'checkCode'])->name('customers.check-code');
     Route::get('customers/excel-values', [CustomerController::class, 'excelValues'])->name('customers.excel-values');
     Route::get('customers/export', [CustomerController::class, 'exportExcel'])->name('customers.export');
+    Route::get('customers/ledgers/export', [CustomerController::class, 'exportBulkLedgersExcel'])->name('customers.ledgers.export');
     Route::get('customers/import-template', [CustomerController::class, 'downloadImportTemplate'])->name('customers.import-template');
     Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
     Route::post('customers/apply-snapshot-debt', [CustomerController::class, 'applySnapshotDebt'])->name('customers.apply-snapshot-debt');

@@ -142,6 +142,12 @@
                             <iconify-icon icon="solar:file-spreadsheet-bold" class="text-base"></iconify-icon>
                             <span>Xuất Excel</span>
                         </a>
+                        <button type="button" onclick="openModal('export-bulk-ledgers-modal')"
+                            class="btn bg-blue-600 hover:bg-blue-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 shadow-2xs font-semibold transition"
+                            title="Xuất gộp sổ chi tiết công nợ của tất cả khách hàng đang lọc vào 1 file Excel">
+                            <iconify-icon icon="solar:documents-bold" class="text-base"></iconify-icon>
+                            <span>Excel CT Công nợ</span>
+                        </button>
                         <x-table-column-toggle table-id="customersTable" />
                         @can('add customer')
                         <button type="button" onclick="openCreateCustomerModal()"
@@ -2390,6 +2396,120 @@ body > .ts-dropdown {
     </div>
 </x-modal>
 @endif
+
+{{-- ===== MODAL XUẤT GỘP EXCEL CHI TIẾT CÔNG NỢ ===== --}}
+<x-modal name="export-bulk-ledgers-modal" maxWidth="md">
+    @php
+        $bulkDefaultMode = (!empty($startDate) && !empty($endDate)) ? 'range' : 'month';
+        $bulkDefaultMonth = $discountMonth ?? now()->format('Y-m');
+        $bulkDefaultStart = !empty($startDate) ? \Carbon\Carbon::parse($startDate)->format('Y-m-d') : now()->startOfMonth()->format('Y-m-d');
+        $bulkDefaultEnd   = !empty($endDate) ? \Carbon\Carbon::parse($endDate)->format('Y-m-d') : now()->format('Y-m-d');
+    @endphp
+    <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                <iconify-icon icon="solar:documents-bold" class="text-lg"></iconify-icon>
+            </span>
+            <div>
+                <h5 class="font-semibold text-base text-neutral-900">Xuất gộp Excel Chi tiết công nợ</h5>
+                <p class="text-[11px] text-neutral-500">Gộp sổ chi tiết từng khách vào chung 1 file (.xlsx)</p>
+            </div>
+        </div>
+        <button type="button" onclick="closeModal('export-bulk-ledgers-modal')" class="text-secondary-light hover:text-neutral-700 text-xl leading-none">&times;</button>
+    </div>
+    <form action="{{ route('customers.ledgers.export') }}" method="GET" id="exportBulkLedgersForm">
+        @php
+            $renderBulkHidden = function($data, $prefix = '') use (&$renderBulkHidden) {
+                foreach ($data as $k => $v) {
+                    $name = $prefix === '' ? (string) $k : $prefix . '[' . $k . ']';
+                    if (is_array($v)) {
+                        $renderBulkHidden($v, $name);
+                    } elseif ($v !== null && $v !== '') {
+                        echo '<input type="hidden" name="' . e($name) . '" value="' . e((string) $v) . '">';
+                    }
+                }
+            };
+            $renderBulkHidden(request()->except(['page', 'ledger_period_mode', 'ledger_month', 'ledger_start_date', 'ledger_end_date', 'skip_empty']));
+        @endphp
+        <div class="p-6 space-y-4">
+            <div class="rounded-xl bg-blue-50/80 border border-blue-200 px-3.5 py-2.5 text-xs text-blue-900 flex items-start gap-2.5">
+                <iconify-icon icon="solar:info-circle-bold" class="text-base text-blue-600 shrink-0 mt-0.5"></iconify-icon>
+                <div>
+                    Đang áp dụng bộ lọc hiện tại: <strong>{{ number_format($totalCustomersCount) }} khách hàng</strong>.
+                    File xuất gồm 2 sheet: <strong>Tong_hop</strong> (liên kết công thức) và <strong>Chi_tiet_cong_no</strong> (nối tiếp từng sổ chi tiết).
+                </div>
+            </div>
+
+            <div>
+                <label class="form-label font-semibold text-xs text-neutral-700 mb-2 block">Chọn kỳ sao kê sổ chi tiết</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="ledger_period_mode" value="month" class="peer sr-only"
+                            {{ $bulkDefaultMode === 'month' ? 'checked' : '' }}
+                            onchange="toggleBulkLedgerPeriodInputs()">
+                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
+                            Theo tháng
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="ledger_period_mode" value="range" class="peer sr-only"
+                            {{ $bulkDefaultMode === 'range' ? 'checked' : '' }}
+                            onchange="toggleBulkLedgerPeriodInputs()">
+                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
+                            Từ ngày - Đến ngày
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="ledger_period_mode" value="all" class="peer sr-only"
+                            onchange="toggleBulkLedgerPeriodInputs()">
+                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
+                            Tất cả thời gian
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div id="bulkLedgerMonthWrap" class="{{ $bulkDefaultMode === 'month' ? '' : 'hidden' }}">
+                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tháng công nợ</label>
+                <input type="month" name="ledger_month" value="{{ $bulkDefaultMonth }}" class="form-control rounded-lg text-sm">
+            </div>
+
+            <div id="bulkLedgerRangeWrap" class="grid grid-cols-2 gap-3 {{ $bulkDefaultMode === 'range' ? '' : 'hidden' }}">
+                <div>
+                    <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Từ ngày</label>
+                    <input type="date" name="ledger_start_date" value="{{ $bulkDefaultStart }}" class="form-control rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đến ngày</label>
+                    <input type="date" name="ledger_end_date" value="{{ $bulkDefaultEnd }}" class="form-control rounded-lg text-sm">
+                </div>
+            </div>
+
+            <label class="flex items-center gap-2.5 text-xs text-neutral-700 cursor-pointer pt-1">
+                <input type="checkbox" name="skip_empty" value="1" class="rounded border-neutral-300 text-blue-600 focus:ring-blue-500">
+                <span>Bỏ qua khách không có phát sinh trong kỳ &amp; công nợ bằng 0</span>
+            </label>
+        </div>
+        <div class="px-6 py-3.5 bg-neutral-50 border-t border-neutral-200 flex items-center justify-end gap-2 rounded-b-2xl">
+            <button type="button" onclick="closeModal('export-bulk-ledgers-modal')" class="btn btn-neutral btn-sm px-4 py-2 rounded-lg text-xs font-semibold">Đóng</button>
+            <button type="submit" onclick="setTimeout(() => closeModal('export-bulk-ledgers-modal'), 200)"
+                class="btn bg-blue-600 hover:bg-blue-700 text-white btn-sm px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                <iconify-icon icon="solar:download-minimalistic-bold" class="text-base"></iconify-icon>
+                <span>Tải xuống Excel gộp</span>
+            </button>
+        </div>
+    </form>
+</x-modal>
+
+<script>
+function toggleBulkLedgerPeriodInputs() {
+    const mode = document.querySelector('#exportBulkLedgersForm input[name="ledger_period_mode"]:checked')?.value || 'month';
+    const monthWrap = document.getElementById('bulkLedgerMonthWrap');
+    const rangeWrap = document.getElementById('bulkLedgerRangeWrap');
+    if (monthWrap) monthWrap.classList.toggle('hidden', mode !== 'month');
+    if (rangeWrap) rangeWrap.classList.toggle('hidden', mode !== 'range');
+}
+</script>
 
 {{-- ===== IMAGE LIGHTBOX MODAL ===== --}}
 <div id="image-lightbox-modal" class="hidden fixed inset-0 z-[3000] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4" onclick="closeImageLightbox()">
