@@ -29,6 +29,10 @@
     $glassPrices = $glassPrices ?? \App\Models\GlassPrice::orderBy('code', 'asc')->get();
     $minLatePrices = $minLatePrices ?? \App\Models\MinLatePrice::orderBy('category_name', 'asc')->orderBy('stt', 'asc')->get();
     $serviceCombos = $serviceCombos ?? \App\Models\OrderServiceCombo::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
+    $curRelationType = $acrylicOrder->relation_type ?? request('relation_type');
+    $curType = (!empty($curRelationType) && in_array($curRelationType, ['rework', 'additional', 'warranty', 'reuse']))
+        ? $curRelationType
+        : ($currentOrderType ?? 'min_late');
 @endphp
 
 <style>

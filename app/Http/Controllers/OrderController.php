@@ -1513,6 +1513,18 @@ class OrderController extends Controller
             }
 
             if ($isDraftSave) {
+                if ($wasCancelledBefore) {
+                    $order->update([
+                        'accountant_approved_by' => null,
+                        'accountant_approved_at' => null,
+                        'technical_approved_by' => null,
+                        'technical_approved_at' => null,
+                        'edit_reason' => null,
+                        'rejected_by' => null,
+                        'rejected_at' => null,
+                        'rejected_step' => null,
+                    ]);
+                }
                 return redirect()->route('orders.index', ['filter_status' => 'draft'])->with('success', 'Đã lưu đơn nháp thành công.');
             }
 
@@ -1566,6 +1578,7 @@ class OrderController extends Controller
 
             $isNhapKho = $this->isRequestNhapKho($request, $order);
             $wasDraftBefore = $order->status === 'draft';
+            $wasCancelledBefore = $order->status === 'cancelled';
             $isDraftSave = $request->input('action') === 'draft' || ($request->status === 'draft' && $order->status === 'draft');
 
             // Xử lý và cấp mã đơn hàng:
@@ -1769,6 +1782,18 @@ class OrderController extends Controller
             }
 
             if ($isDraftSave) {
+                if ($wasCancelledBefore) {
+                    $order->update([
+                        'accountant_approved_by' => null,
+                        'accountant_approved_at' => null,
+                        'technical_approved_by' => null,
+                        'technical_approved_at' => null,
+                        'edit_reason' => null,
+                        'rejected_by' => null,
+                        'rejected_at' => null,
+                        'rejected_step' => null,
+                    ]);
+                }
                 return redirect()->route('orders.index', ['filter_status' => 'draft'])->with('success', 'Đã lưu đơn nháp thành công.');
             }
 
@@ -1842,13 +1867,49 @@ class OrderController extends Controller
     public function updateStatus(Request $request, Order $order)
     {
         $request->validate([
-            'status' => 'required|string|in:transferred,cancelled,request_edit,approve_sale_edit,reject_sale_edit,accountant_approve,accountant_unapprove',
+            'status' => 'required|string|in:transferred,cancelled,to_draft,request_edit,approve_sale_edit,reject_sale_edit,accountant_approve,accountant_unapprove',
             'edit_reason' => 'required_if:status,request_edit|nullable|string|max:1000',
             'step' => 'nullable|string|in:accountant,technical,sale',
         ]);
 
         $status = $request->status;
         $currentUser = auth()->user();
+
+        if ($status === 'to_draft') {
+            $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+            if ($currentUser && !$currentUser->canViewAllMarketGroups()) {
+                if (!$order->customer || !$order->customer->isAccessibleForOrderBy($currentUser)) {
+                    abort(403, 'Bạn không có quyền truy cập đơn hàng này.');
+                }
+            }
+            if (!$currentUser || (!$currentUser->can('edit order') && $order->created_by !== $currentUser->id && !$isAdmin)) {
+                return redirect()->back()->with('error', 'Bạn không có quyền chuyển đơn hàng này vào đơn nháp.');
+            }
+            if ($order->status !== 'cancelled') {
+                return redirect()->back()->with('error', 'Chỉ đơn hàng đã hủy mới có thể chuyển trực tiếp về đơn nháp.');
+            }
+
+            if (!empty($order->order_code) && !$order->isNhapKho()) {
+                $draftCode = \App\Models\Order::formatDraftOrderCode(\App\Models\Order::stripDraftOrderCode($order->order_code));
+                $conflict = Order::where('order_code', $draftCode)->where('id', '!=', $order->id)->exists();
+                if (!$conflict) {
+                    $order->order_code = $draftCode;
+                }
+            }
+
+            $order->status = 'draft';
+            $order->accountant_approved_by = null;
+            $order->accountant_approved_at = null;
+            $order->technical_approved_by = null;
+            $order->technical_approved_at = null;
+            $order->edit_reason = null;
+            $order->rejected_by = null;
+            $order->rejected_at = null;
+            $order->rejected_step = null;
+            $order->save();
+
+            return redirect()->back()->with('success', "Đã chuyển đơn hàng {$order->order_code} vào Đơn nháp thành công.");
+        }
 
         if ($status === 'accountant_approve') {
             if (!$currentUser || !$currentUser->canApproveAccountantOrder()) {

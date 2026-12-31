@@ -808,16 +808,12 @@ class Order extends Model
             return false;
         }
 
-        if ($this->status === 'cancelled') {
-            return true;
-        }
-
         if (in_array($this->status, ['in_production', 'completed'])) {
             return true;
         }
 
-        // Đơn nháp luôn sửa được
-        if ($this->status === 'draft') {
+        // Đơn nháp hoặc đã hủy luôn sửa được / mở chỉnh sửa lại
+        if (in_array($this->status, ['draft', 'cancelled'])) {
             return false;
         }
 

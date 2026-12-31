@@ -1053,6 +1053,16 @@
                             <iconify-icon icon="lucide:edit-3" class="text-base"></iconify-icon> Chỉnh sửa đơn hàng
                         </a>
                     @endif
+                    @if($acrylicOrder->status === 'cancelled')
+                        <form method="POST" action="{{ route('orders.update-status', $acrylicOrder) }}" onsubmit="return confirm('Chuyển đơn hàng đã hủy {{ $acrylicOrder->order_code }} vào Đơn nháp?')" class="w-full m-0">
+                            @csrf
+                            <input type="hidden" name="status" value="to_draft">
+                            <button type="submit"
+                                class="w-full justify-center flex items-center gap-2 py-3 rounded-xl font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm text-sm transition-colors cursor-pointer">
+                                <iconify-icon icon="lucide:file-text" class="text-base"></iconify-icon> Chuyển vào đơn nháp
+                            </button>
+                        </form>
+                    @endif
                 @endif
                 @can('add order')
                     <div class="flex flex-col gap-2 w-full">

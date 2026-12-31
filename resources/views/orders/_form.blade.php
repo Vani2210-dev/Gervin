@@ -472,7 +472,7 @@
             </button>
             
             {{-- NÚT LƯU NHÁP --}}
-            @if(!isset($acrylicOrder) || $isDraftCreate || $acrylicOrder->status === 'draft')
+            @if(!isset($acrylicOrder) || $isDraftCreate || in_array($acrylicOrder->status, ['draft', 'cancelled']))
             <button type="submit" name="action" value="draft" class="btn bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5" onclick="document.getElementById('order-form-action').value = 'draft'">
                 <iconify-icon icon="lucide:file-text" class="text-base"></iconify-icon> Lưu nháp
             </button>

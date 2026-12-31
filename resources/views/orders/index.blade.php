@@ -1724,13 +1724,8 @@
 
             @can('edit order')
             {{-- Chỉnh sửa đơn hàng --}}
-            <li class="{{ in_array($order->status, ['draft', 'pending']) ? '' : 'border-t border-neutral-100 my-1 pt-1' }}">
-                @if($order->status === 'cancelled')
-                    <button type="button" disabled class="w-full flex items-center gap-2 px-4 py-2 text-neutral-300 text-left cursor-not-allowed" title="Đơn hàng đã bị hủy">
-                        <iconify-icon icon="lucide:edit" class="text-neutral-300 text-lg"></iconify-icon>
-                        <span>Chỉnh sửa đơn</span>
-                    </button>
-                @elseif($order->isPendingSaleEditApproval())
+            <li class="{{ in_array($order->status, ['draft', 'pending', 'cancelled']) ? '' : 'border-t border-neutral-100 my-1 pt-1' }}">
+                @if($order->isPendingSaleEditApproval())
                     <button type="button" disabled class="w-full flex items-center justify-between px-4 py-2 bg-purple-50 text-purple-800 text-left cursor-not-allowed" title="Đã gửi yêu cầu: {{ $order->edit_reason }}">
                         <div class="flex items-center gap-2">
                             <iconify-icon icon="lucide:clock" class="text-purple-600 text-lg"></iconify-icon>
@@ -1761,6 +1756,19 @@
                     </a>
                 @endif
             </li>
+
+            @if($order->status === 'cancelled')
+            <li>
+                <form method="POST" action="{{ route('orders.update-status', $order) }}" onsubmit="return confirm('Chuyển đơn hàng đã hủy này vào Đơn nháp để chỉnh sửa hoặc khôi phục?')">
+                    @csrf
+                    <input type="hidden" name="status" value="to_draft">
+                    <button type="submit" class="w-full flex items-center gap-2 px-4 py-2 hover:bg-amber-50 text-amber-700 text-left transition-colors font-medium">
+                        <iconify-icon icon="lucide:file-text" class="text-amber-600 text-lg"></iconify-icon>
+                        <span>Chuyển vào đơn nháp</span>
+                    </button>
+                </form>
+            </li>
+            @endif
 
             {{-- Hủy nhanh đơn (Chỉ cho phép khi chưa hoàn thành và chưa bị hủy) --}}
             @if(!in_array($order->status, ['cancelled', 'completed']))
