@@ -1513,18 +1513,6 @@ class OrderController extends Controller
             }
 
             if ($isDraftSave) {
-                if ($wasCancelledBefore) {
-                    $order->update([
-                        'accountant_approved_by' => null,
-                        'accountant_approved_at' => null,
-                        'technical_approved_by' => null,
-                        'technical_approved_at' => null,
-                        'edit_reason' => null,
-                        'rejected_by' => null,
-                        'rejected_at' => null,
-                        'rejected_step' => null,
-                    ]);
-                }
                 return redirect()->route('orders.index', ['filter_status' => 'draft'])->with('success', 'Đã lưu đơn nháp thành công.');
             }
 
