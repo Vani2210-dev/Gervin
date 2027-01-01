@@ -31,7 +31,9 @@
             $c = \Carbon\Carbon::parse($dateVal . '-01');
             $reqStartDate = $c->copy()->startOfMonth()->toDateString();
             $reqEndDate = $c->copy()->endOfMonth()->toDateString();
-            $reqPreset = ($dateVal === now()->format('Y-m')) ? 'this_month' : 'custom';
+            $reqPreset = ($dateVal === now()->format('Y-m'))
+                ? 'this_month'
+                : (($dateVal === now()->subMonth()->format('Y-m')) ? 'last_month' : 'custom');
         } elseif ($dateMode === 'year' && $dateVal) {
             $reqStartDate = $dateVal . '-01-01';
             $reqEndDate = $dateVal . '-12-31';
@@ -82,6 +84,11 @@
                 class="px-2 py-0.5 rounded-md transition-all text-xs {{ $currentPreset === 'this_month' ? 'bg-white dark:bg-neutral-800 text-primary-600 shadow-2xs font-semibold' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200' }}"
                 title="Tháng này">
                 Tháng này
+            </button>
+            <button type="button" onclick="{{ $uid }}_setPreset('last_month')" id="{{ $uid }}_btn_last_month"
+                class="px-2 py-0.5 rounded-md transition-all text-xs {{ $currentPreset === 'last_month' ? 'bg-white dark:bg-neutral-800 text-primary-600 shadow-2xs font-semibold' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200' }}"
+                title="Tháng trước">
+                Tháng trước
             </button>
             <button type="button" onclick="{{ $uid }}_setPreset('this_year')" id="{{ $uid }}_btn_this_year"
                 class="px-2 py-0.5 rounded-md transition-all text-xs {{ $currentPreset === 'this_year' ? 'bg-white dark:bg-neutral-800 text-primary-600 shadow-2xs font-semibold' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200' }}"
@@ -173,6 +180,11 @@
             const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
             startStr = formatDate(firstDay);
             endStr = formatDate(lastDay);
+        } else if (preset === 'last_month') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const lastDay = new Date(now.getFullYear(), now.getMonth(), 0);
+            startStr = formatDate(firstDay);
+            endStr = formatDate(lastDay);
         } else if (preset === 'this_year') {
             startStr = `${now.getFullYear()}-01-01`;
             endStr = `${now.getFullYear()}-12-31`;
@@ -194,10 +206,10 @@
         if (presetInput) {
             presetInput.value = 'custom';
         }
-        ['today', 'yesterday', '7_days', 'this_month', 'this_year', 'all'].forEach(p => {
+        ['today', 'yesterday', '7_days', 'this_month', 'last_month', 'this_year', 'all'].forEach(p => {
             const btn = document.getElementById('{{ $uid }}_btn_' + p);
             if (btn) {
-                btn.className = 'px-2.5 py-1 rounded-md transition-all text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200';
+                btn.className = 'px-2 py-0.5 rounded-md transition-all text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200';
             }
         });
     };
