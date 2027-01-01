@@ -2187,7 +2187,7 @@ body > .ts-dropdown {
             </div>
             <div>
                 <h5 class="font-bold text-base text-neutral-800 m-0">Import Khách hàng &amp; Công nợ chốt ngày</h5>
-                <p class="text-xs text-neutral-500 m-0 mt-0.5">Lưu công nợ tại ngày chốt để đối soát, giữ nguyên công nợ hiện tại của KH đã có</p>
+                <p class="text-xs text-neutral-500 m-0 mt-0.5">Đồng bộ công nợ đến ngày chốt từ file Excel và lưu mốc đối soát</p>
             </div>
         </div>
         <button type="button" onclick="closeModal('import-customer-debt-modal')" class="text-neutral-400 hover:text-neutral-600 text-2xl leading-none">&times;</button>
@@ -2197,13 +2197,19 @@ body > .ts-dropdown {
         onsubmit="const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<iconify-icon icon=&quot;lucide:loader-2&quot; class=&quot;animate-spin text-base&quot;></iconify-icon> Đang import...';">
         @csrf
         <div class="p-6 space-y-4">
-            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 space-y-1">
+            <div id="import-debt-mode-banner" class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 space-y-1">
                 <div class="font-bold flex items-center gap-1.5">
                     <iconify-icon icon="solar:shield-check-bold" class="text-base text-emerald-600"></iconify-icon>
-                    Cam kết an toàn dữ liệu công nợ hiện tại:
+                    <span id="import-debt-mode-title">Quy tắc đồng bộ công nợ khi Import:</span>
                 </div>
                 <ul class="list-disc pl-5 m-0 space-y-0.5 text-emerald-800">
-                    <li><strong>Khách hàng đã có trên phần mềm:</strong> Công nợ hiện tại được <strong>GIỮ NGUYÊN 100%</strong>, chỉ lưu thêm mốc công nợ chốt ngày để đối soát.</li>
+                    <li id="import-debt-mode-desc">
+                        @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                            <strong>Khách hàng đã có trên phần mềm:</strong> Tự động cập nhật công nợ tính đến cuối ngày chốt bằng đúng số trong file Excel, rồi cộng thêm đơn &amp; trừ thanh toán phát sinh <em>sau ngày chốt</em> (nếu không có phát sinh sau chốt thì Công nợ cuối = đúng số file).
+                        @else
+                            <strong>Khách hàng đã có trên phần mềm:</strong> Công nợ hiện tại được <strong>GIỮ NGUYÊN 100%</strong>, chỉ lưu thêm mốc công nợ chốt ngày để đối soát.
+                        @endif
+                    </li>
                     <li><strong>Khách hàng chưa có trên phần mềm:</strong> Tự động tạo mới với Mã KH, Tên KH và Nhóm thị trường (<code>A, B, C, CT, D, E, NO XAU...</code>).</li>
                     <li>Hỗ trợ trực tiếp file Excel nhiều sheet dạng <em>CÔNG NỢ T11.2026 / Theo dõi CN hàng ngày tháng</em> (tự bỏ qua dòng tổng cộng / tiêu đề nhóm).</li>
                 </ul>
@@ -2261,12 +2267,24 @@ body > .ts-dropdown {
                     </div>
                 </label>
 
+                @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
+                <label class="flex items-start gap-2.5 cursor-pointer select-none pt-1 border-t border-neutral-200">
+                    <input type="checkbox" name="sync_existing_debt" id="import_sync_existing_debt" value="1" checked
+                        onchange="updateImportDebtBanner()"
+                        class="mt-0.5 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                    <div>
+                        <span class="font-bold text-neutral-800 block">Đồng bộ Công nợ hiện tại theo số chốt trong file (cho cả khách đã có)</span>
+                        <span class="text-neutral-500">Đặt công nợ tính đến cuối ngày chốt bằng đúng số trong file Excel (tự cộng đơn &amp; trừ thanh toán phát sinh <strong>sau</strong> ngày chốt nếu có), đồng thời tính lại sổ công nợ theo ngày. Bỏ chọn nếu chỉ muốn lưu mốc đối soát.</span>
+                    </div>
+                </label>
+                @endif
+
                 <label class="flex items-start gap-2.5 cursor-pointer select-none">
                     <input type="checkbox" name="update_existing_info" value="1" checked
                         class="mt-0.5 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
                     <div>
                         <span class="font-bold text-neutral-800 block">Đồng bộ Tên KH, Nhóm thị trường &amp; Định mức CN cho khách đã có</span>
-                        <span class="text-neutral-500">Cập nhật nhóm (<code>NHOM CT, A, B, C, D, E, NO XAU</code>) và định mức theo file nếu có thay đổi (không đụng vào công nợ hiện tại).</span>
+                        <span class="text-neutral-500">Cập nhật nhóm (<code>NHOM CT, A, B, C, D, E, NO XAU</code>) và định mức theo file nếu có thay đổi.</span>
                     </div>
                 </label>
             </div>
@@ -2302,6 +2320,17 @@ body > .ts-dropdown {
         <input type="hidden" name="snapshot_date" id="apply_snapshot_date_hidden" value="2026-11-30">
     </form>
     <script>
+        function updateImportDebtBanner() {
+            const cb = document.getElementById('import_sync_existing_debt');
+            const desc = document.getElementById('import-debt-mode-desc');
+            if (!cb || !desc) return;
+            if (cb.checked) {
+                desc.innerHTML = '<strong>Khách hàng đã có trên phần mềm:</strong> Tự động cập nhật công nợ tính đến cuối ngày chốt bằng đúng số trong file Excel, rồi cộng thêm đơn &amp; trừ thanh toán phát sinh <em>sau ngày chốt</em> (nếu không có phát sinh sau chốt thì Công nợ cuối = đúng số file).';
+            } else {
+                desc.innerHTML = '<strong>Khách hàng đã có trên phần mềm:</strong> Công nợ hiện tại được <strong>GIỮ NGUYÊN 100%</strong>, chỉ lưu thêm mốc công nợ chốt ngày để đối soát.';
+            }
+        }
+
         function submitApplySnapshotDebtForm() {
             const dateInput = document.getElementById('import_snapshot_date');
             const snapDate = dateInput ? dateInput.value : '2026-11-30';

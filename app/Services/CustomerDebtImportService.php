@@ -19,13 +19,14 @@ class CustomerDebtImportService
 {
     /**
      * Import khách hàng và công nợ chốt đến ngày ($snapshotDate) từ file Excel/CSV.
-     * Tuyệt đối KHÔNG ghi đè customers.debt của khách hàng đã tồn tại.
+     * Mặc định giữ nguyên customers.debt của khách hàng đã tồn tại, trừ khi bật `sync_existing_debt`.
      */
     public function importFromFile(UploadedFile $file, string $snapshotDate, array $options = []): array
     {
         $snapshotDate = Carbon::parse($snapshotDate)->format('Y-m-d');
         $initNewCustomerDebt = (bool) ($options['init_new_customer_debt'] ?? true);
         $updateExistingInfo = (bool) ($options['update_existing_info'] ?? true);
+        $syncExistingDebt = (bool) ($options['sync_existing_debt'] ?? false);
         $userId = $options['user_id'] ?? auth()->id();
         $note = isset($options['note']) ? trim((string) $options['note']) : null;
         $originalName = $file->getClientOriginalName();
@@ -48,20 +49,25 @@ class CustomerDebtImportService
             'total_rows_read'     => count($rows),
             'created'             => 0,
             'updated'             => 0,
+            'debt_synced'         => 0,
             'snapshots_saved'     => 0,
             'groups_created'      => 0,
             'total_snapshot_debt' => 0.0,
         ];
+
+        $customersToSyncDaily = [];
 
         DB::transaction(function () use (
             $rows,
             $snapshotDate,
             $initNewCustomerDebt,
             $updateExistingInfo,
+            $syncExistingDebt,
             $userId,
             $note,
             $originalName,
-            &$stats
+            &$stats,
+            &$customersToSyncDaily
         ) {
             // 1. Preload nhóm thị trường
             $groupLookup = $this->buildMarketGroupLookup();
@@ -73,6 +79,20 @@ class CustomerDebtImportService
                 if ($k !== '') {
                     $existingByCode[$k] = $cust;
                 }
+            }
+
+            // Nếu bật đồng bộ công nợ cho KH đã có: batch-load phát sinh sau ngày chốt 1 lần
+            $ordersAfterByCust = [];
+            $paymentsAfterByCust = [];
+            if ($syncExistingDebt && !empty($existingByCode)) {
+                $matchedIds = [];
+                foreach ($rows as $r) {
+                    $ck = $this->normalizeCodeKey($r['code']);
+                    if ($ck !== '' && isset($existingByCode[$ck])) {
+                        $matchedIds[] = (int) $existingByCode[$ck]->id;
+                    }
+                }
+                [$ordersAfterByCust, $paymentsAfterByCust] = $this->loadAfterSnapshotTotals($matchedIds, $snapshotDate);
             }
 
             foreach ($rows as $row) {
@@ -109,15 +129,31 @@ class CustomerDebtImportService
                         }
                     }
 
-                    // CHÚ Ý: Không bao giờ thay đổi cột `debt` của khách hàng đã tồn tại!
+                    $debtChanged = false;
+                    if ($syncExistingDebt) {
+                        $ordersAfter = (float) ($ordersAfterByCust[$customer->id] ?? 0.0);
+                        $paymentsAfter = (float) ($paymentsAfterByCust[$customer->id] ?? 0.0);
+                        $targetCurrentDebt = round($snapshotDebt + $ordersAfter - $paymentsAfter, 0);
+                        if (abs($pmDebtBefore - $targetCurrentDebt) >= 1) {
+                            $updates['debt'] = $targetCurrentDebt;
+                            $debtChanged = true;
+                        }
+                    }
+
                     if (!empty($updates)) {
                         $customer->update($updates);
+                    }
+
+                    if ($debtChanged) {
+                        $customersToSyncDaily[(int) $customer->id] = $customer;
+                        $stats['debt_synced']++;
                     }
 
                     if (!empty($marketGroupIds)) {
                         $customer->syncMarketGroups($marketGroupIds, $updateExistingInfo);
                     }
 
+                    $pmDebtAfter = (float) ($customer->debt ?? 0);
                     $stats['updated']++;
                 } else {
                     $initialDebt = $initNewCustomerDebt ? $snapshotDebt : 0.0;
@@ -138,7 +174,7 @@ class CustomerDebtImportService
                     }
 
                     $existingByCode[$codeKey] = $customer;
-                    $pmDebtBefore = (float) $customer->debt;
+                    $pmDebtAfter = (float) $customer->debt;
                     $stats['created']++;
                 }
 
@@ -149,7 +185,7 @@ class CustomerDebtImportService
                     ],
                     [
                         'snapshot_debt'              => $snapshotDebt,
-                        'pm_debt_at_import'          => $pmDebtBefore,
+                        'pm_debt_at_import'          => $pmDebtAfter,
                         'customer_code_snapshot'     => $code,
                         'market_group_name_snapshot' => $rawGroup !== '' ? $rawGroup : ($customer->marketGroup?->name ?? null),
                         'source_file'                => $originalName,
@@ -163,29 +199,27 @@ class CustomerDebtImportService
             }
         });
 
+        foreach ($customersToSyncDaily as $cust) {
+            CustomerDebtService::syncCustomerDailyDebts($cust);
+        }
+
         return $stats;
     }
 
     /**
-     * Tính toán dữ liệu đối soát công nợ chốt tại $snapshotDate cho tập khách hàng.
-     * Batch query toàn bộ đơn sau ngày chốt & thanh toán sau ngày chốt để tránh N+1.
+     * Batch-query tổng tiền đơn hàng và tổng thanh toán phát sinh SAU ngày chốt ($snapshotDate).
+     *
+     * @return array{0: array<int, float>, 1: array<int, float>}
      */
-    public function getReconciliationMap(array $customerIds, array $currentDebtsByCustomerId, string $snapshotDate): array
+    private function loadAfterSnapshotTotals(array $customerIds, string $snapshotDate): array
     {
-        $customerIds = array_values(array_unique(array_filter($customerIds)));
+        $customerIds = array_values(array_unique(array_filter(array_map('intval', $customerIds))));
         if (empty($customerIds)) {
-            return [];
+            return [[], []];
         }
 
-        $snapshotDate = Carbon::parse($snapshotDate)->format('Y-m-d');
         $cutoffEnd = $snapshotDate . ' 23:59:59';
 
-        $snapshots = CustomerDebtSnapshot::whereIn('customer_id', $customerIds)
-            ->whereDate('snapshot_date', $snapshotDate)
-            ->get()
-            ->keyBy('customer_id');
-
-        // Đơn phát sinh SAU ngày chốt (tính theo cùng rule cộng công nợ với CustomerDebtService)
         $ordersAfterRows = Order::whereIn('customer_id', $customerIds)
             ->whereNotNhapKho()
             ->whereNotIn('status', ['draft', 'cancelled'])
@@ -202,7 +236,6 @@ class CustomerDebtImportService
             $ordersAfterByCust[$cid] = ($ordersAfterByCust[$cid] ?? 0.0) + (float) round($o->total_amount ?? 0, -3);
         }
 
-        // Thanh toán phát sinh SAU ngày chốt
         $paymentsAfterRows = CustomerPayment::whereIn('customer_id', $customerIds)
             ->whereRaw('DATE(COALESCE(payment_date, created_at)) > ?', [$snapshotDate])
             ->selectRaw('customer_id, SUM(amount) as total_paid')
@@ -213,6 +246,29 @@ class CustomerDebtImportService
         foreach ($paymentsAfterRows as $p) {
             $paymentsAfterByCust[(int) $p->customer_id] = (float) ($p->total_paid ?? 0);
         }
+
+        return [$ordersAfterByCust, $paymentsAfterByCust];
+    }
+
+    /**
+     * Tính toán dữ liệu đối soát công nợ chốt tại $snapshotDate cho tập khách hàng.
+     * Batch query toàn bộ đơn sau ngày chốt & thanh toán sau ngày chốt để tránh N+1.
+     */
+    public function getReconciliationMap(array $customerIds, array $currentDebtsByCustomerId, string $snapshotDate): array
+    {
+        $customerIds = array_values(array_unique(array_filter($customerIds)));
+        if (empty($customerIds)) {
+            return [];
+        }
+
+        $snapshotDate = Carbon::parse($snapshotDate)->format('Y-m-d');
+
+        $snapshots = CustomerDebtSnapshot::whereIn('customer_id', $customerIds)
+            ->whereDate('snapshot_date', $snapshotDate)
+            ->get()
+            ->keyBy('customer_id');
+
+        [$ordersAfterByCust, $paymentsAfterByCust] = $this->loadAfterSnapshotTotals($customerIds, $snapshotDate);
 
         $result = [];
         foreach ($customerIds as $cid) {

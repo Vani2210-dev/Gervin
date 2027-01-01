@@ -3332,7 +3332,6 @@ class CustomerController extends Controller
 
     /**
      * Import khách hàng + công nợ chốt đến ngày đối soát từ Excel/CSV.
-     * Công nợ hiện tại (customers.debt) của khách hàng đã tồn tại tuyệt đối KHÔNG thay đổi.
      */
     public function import(Request $request)
     {
@@ -3344,8 +3343,12 @@ class CustomerController extends Controller
             'snapshot_date'          => 'required|date',
             'init_new_customer_debt' => 'nullable|boolean',
             'update_existing_info'   => 'nullable|boolean',
+            'sync_existing_debt'     => 'nullable|boolean',
             'note'                   => 'nullable|string|max:255',
         ]);
+
+        $canEditCustomer = $user->can('edit customer') || $user->hasRole('Admin');
+        $syncExistingDebt = $request->boolean('sync_existing_debt', false) && $canEditCustomer;
 
         try {
             $stats = app(CustomerDebtImportService::class)->importFromFile(
@@ -3354,6 +3357,7 @@ class CustomerController extends Controller
                 [
                     'init_new_customer_debt' => $request->boolean('init_new_customer_debt', true),
                     'update_existing_info'   => $request->boolean('update_existing_info', true),
+                    'sync_existing_debt'     => $syncExistingDebt,
                     'user_id'                => $user->id,
                     'note'                   => $request->input('note'),
                 ]
@@ -3361,8 +3365,11 @@ class CustomerController extends Controller
 
             $dateLabel = \Carbon\Carbon::parse($stats['snapshot_date'])->format('d/m/Y');
             $totalStr = number_format($stats['total_snapshot_debt'], 0, ',', '.');
+            $debtNote = $syncExistingDebt
+                ? "đã cập nhật công nợ hiện tại cho {$stats['debt_synced']} KH"
+                : 'giữ nguyên công nợ hiện tại';
             $msg = "Import công nợ chốt ngày {$dateLabel} thành công (Sheet: {$stats['sheet_title']})! "
-                . "Tạo mới: {$stats['created']} KH | Đã có trên PM: {$stats['updated']} KH (giữ nguyên công nợ hiện tại) | "
+                . "Tạo mới: {$stats['created']} KH | Đã có trên PM: {$stats['updated']} KH ({$debtNote}) | "
                 . "Lưu đối soát: {$stats['snapshots_saved']} KH (Tổng chốt: {$totalStr}₫).";
             if ($stats['groups_created'] > 0) {
                 $msg .= " Tự động tạo {$stats['groups_created']} nhóm thị trường mới.";
