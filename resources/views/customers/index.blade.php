@@ -14,7 +14,12 @@
     }
     @media (min-width: 768px) {
         .stats-custom-grid {
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    @media (min-width: 1280px) {
+        .stats-custom-grid {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
         }
     }
 </style>
@@ -56,7 +61,20 @@
                     <div class="text-lg font-bold text-neutral-800">{{ $lostCustomersCount }} KH</div>
                 </div>
             </div>
-            <!-- Card 4: Tổng đã thanh toán -->
+            <!-- Card 4: Tổng doanh thu -->
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 text-xl flex-shrink-0">
+                    <iconify-icon icon="lucide:trending-up"></iconify-icon>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-xs text-neutral-500 font-medium mb-0.5 truncate">
+                        Tổng doanh thu
+                        <span style="font-size: 9px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</span>
+                    </div>
+                    <div class="text-lg font-bold text-indigo-700 truncate">{{ number_format($totalPeriodRevenueSum ?? 0, 0, ',', '.') }}₫</div>
+                </div>
+            </div>
+            <!-- Card 5: Tổng đã thanh toán -->
             <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center text-success-600 text-xl flex-shrink-0">
                     <iconify-icon icon="lucide:check-circle"></iconify-icon>
@@ -246,6 +264,10 @@
                                 <th scope="col" class="text-center whitespace-nowrap" data-excel-col="is_retail" data-column-key="Khách lẻ" title="Khách lẻ / Đại lý">Khách lẻ</th>
                                 <th scope="col" class="text-center whitespace-nowrap" data-excel-col="is_special" data-column-key="Khách đặc biệt" title="Khách đặc biệt">Đặc biệt</th>
                                 <th scope="col" data-excel-col="market_groups" data-column-key="Nhóm thị trường" title="Nhóm thị trường">Nhóm TT</th>
+                                <th scope="col" class="text-right whitespace-nowrap" data-excel-col="total_revenue" data-column-key="Doanh thu" data-excel-title="Doanh thu" title="Tổng doanh thu đơn hàng ({{ $dateLabel }})">
+                                    Doanh thu
+                                    <div style="font-size: 10px;" class="font-normal text-neutral-400 capitalize">({{ $dateLabel }})</div>
+                                </th>
                                 <th scope="col" class="text-right whitespace-nowrap" data-excel-col="acrylic_revenue" data-column-key="Doanh thu Acrylic" data-excel-title="DT Acrylic" title="Doanh thu Acrylic tháng {{ $discountMonthLabel }}">
                                     DT Acrylic
                                     <div style="font-size: 10px;" class="font-normal text-neutral-400">(T{{ $discountMonthLabel }})</div>
@@ -388,6 +410,18 @@
                                     @endif
                                 </td>
                                 <td class="text-right whitespace-nowrap">
+                                    <a href="{{ route('customers.show', array_filter(['customer' => $c->id, 'tab' => 'orders', 'date_preset' => request('date_preset', $dateMode), 'start_date' => $startDate, 'end_date' => $endDate], fn($v) => $v !== null && $v !== '')) }}"
+                                       class="block hover:opacity-80 transition-opacity"
+                                       title="Xem chi tiết đơn hàng & doanh thu ({{ $dateLabel }})">
+                                        <span class="text-sm font-bold {{ ($c->period_revenue ?? 0) > 0 ? 'text-indigo-600' : 'text-neutral-400' }}">
+                                            {{ number_format($c->period_revenue ?? 0, 0, ',', '.') }} đ
+                                        </span>
+                                        @if(($c->period_orders_count ?? 0) > 0)
+                                            <div class="text-[10px] text-neutral-500 font-medium">{{ $c->period_orders_count }} đơn</div>
+                                        @endif
+                                    </a>
+                                </td>
+                                <td class="text-right whitespace-nowrap">
                                     <a href="{{ route('customers.show', ['customer' => $c->id, 'tab' => 'discount', 'discount_month' => $discountMonth]) }}" class="block hover:opacity-80 transition-opacity" title="Xem chi tiết doanh số Acrylic tháng {{ $discountMonthLabel }}">
                                         <span class="text-sm font-bold {{ ($c->monthly_acrylic_revenue ?? 0) > 0 ? 'text-primary-600' : 'text-neutral-400' }}">
                                             {{ number_format($c->monthly_acrylic_revenue ?? 0, 0, ',', '.') }} đ
@@ -517,7 +551,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="15" class="text-center text-neutral-400 py-8">
+                                <td colspan="16" class="text-center text-neutral-400 py-8">
                                     Không tìm thấy khách hàng nào.
                                 </td>
                             </tr>

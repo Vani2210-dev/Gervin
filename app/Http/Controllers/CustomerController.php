@@ -10,6 +10,7 @@ use App\Support\ExcelFilterHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -276,12 +277,17 @@ class CustomerController extends Controller
             $discountMonthStart,
             $discountMonthEnd
         );
+        $pageRevenueMap = $this->computeCustomerRevenueMap($pageCustomerIds, $startDate, $endDate);
 
         foreach ($customers as $c) {
             $cPaymentQuery = $c->customerPayments();
             if ($paidStartDate) $cPaymentQuery->where('payment_date', '>=', $paidStartDate);
             if ($paidEndDate)   $cPaymentQuery->where('payment_date', '<=', $paidEndDate);
             $c->period_paid = $cPaymentQuery->sum('amount');
+
+            $revInfo = $pageRevenueMap[$c->id] ?? ['revenue' => 0.0, 'count' => 0];
+            $c->period_revenue      = (float) $revInfo['revenue'];
+            $c->period_orders_count = (int) $revInfo['count'];
 
             $ordersForCustomer = $policyAcrylicOrdersByCustomer->has($c->id)
                 ? $policyAcrylicOrdersByCustomer->get($c->id)
@@ -308,6 +314,13 @@ class CustomerController extends Controller
         if ($paidStartDate) $allPaidQuery->where('payment_date', '>=', $paidStartDate);
         if ($paidEndDate)   $allPaidQuery->where('payment_date', '<=', $paidEndDate);
         $totalPeriodPaidSum = $allPaidQuery->sum('amount');
+
+        $matchingIdsArr = $matchingCustomerIds->all();
+        $totalPeriodRevenueSum = empty($matchingIdsArr)
+            ? 0.0
+            : (float) ($this->buildValidRevenueOrdersQuery($matchingIdsArr, $startDate, $endDate)
+                ->selectRaw('COALESCE(SUM(ROUND(COALESCE(total_amount, 0), -3)), 0) as total_rev')
+                ->value('total_rev') ?? 0.0);
 
         $baseScopedQuery = Customer::query();
         if ($user && !$user->canViewAllMarketGroups()) {
@@ -354,7 +367,7 @@ class CustomerController extends Controller
         return view('customers.index', compact(
             'customers', 'perPage', 'search', 'users', 'filterCustomers', 'marketGroups',
             'startDate', 'endDate', 'paidStartDate', 'paidEndDate',
-            'totalCustomersCount', 'totalDebtSum', 'totalPeriodPaidSum',
+            'totalCustomersCount', 'totalDebtSum', 'totalPeriodPaidSum', 'totalPeriodRevenueSum',
             'lostCustomersCount', 'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
             'startDate', 'endDate', 'debtAsOfDateLabel',
@@ -1291,6 +1304,9 @@ class CustomerController extends Controller
         if ($endDate)   $paidQuery->where('payment_date', '<=', $endDate);
         $paidByCustomer = $paidQuery->groupBy('customer_id')->pluck('total_paid', 'customer_id');
 
+        // Batch-load tổng doanh thu đơn hàng hợp lệ trong kỳ
+        $revenueByCustomer = $this->computeCustomerRevenueMap($customerIds, $startDate, $endDate);
+
         // Tính chiết khấu tháng và áp dụng bộ lọc trạng thái chiết khấu nếu có
         $filterDiscountStatus = $request->input('filter_discount_status', '');
         $exportRows = [];
@@ -1327,31 +1343,21 @@ class CustomerController extends Controller
                 }
             }
 
+            $revInfo = $revenueByCustomer[$c->id] ?? ['revenue' => 0.0, 'count' => 0];
             $exportRows[] = [
-                'customer'  => $c,
-                'calc'      => $calc,
-                'paid'      => (float) ($paidByCustomer[$c->id] ?? 0),
-                'debt'      => $rowDebt,
-                'reconcile' => $reconcileMap[$c->id] ?? null,
+                'customer'     => $c,
+                'calc'         => $calc,
+                'revenue'      => (float) $revInfo['revenue'],
+                'orders_count' => (int) $revInfo['count'],
+                'paid'         => (float) ($paidByCustomer[$c->id] ?? 0),
+                'debt'         => $rowDebt,
+                'reconcile'    => $reconcileMap[$c->id] ?? null,
             ];
         }
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Danh_sach_khach_hang');
-
-        $lastCol = $hasSnapshotCols ? 'Y' : 'V';
-
-        // Banner Title
-        $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG, DOANH THU ACRYLIC, CHIẾT KHẤU & CÔNG NỢ');
-        $sheet->mergeCells("A1:{$lastCol}1");
-        $sheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $sheet->setCellValue('A2', 'Kỳ thanh toán: ' . $dateLabel . ' | Tháng xét CK: ' . $discountMonthLabel . ' | Ngày xuất: ' . date('d/m/Y H:i'));
-        $sheet->mergeCells("A2:{$lastCol}2");
-        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
-        $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $headers = [
             'STT',
@@ -1366,6 +1372,7 @@ class CustomerController extends Controller
             'Chính sách KH',
             'Quy mô xưởng',
             'CK mặc định (%)',
+            'Doanh thu (' . $dateLabel . ') (₫)',
             'Số đơn Acrylic (T.' . $discountMonthLabel . ')',
             'Doanh thu Acrylic (T.' . $discountMonthLabel . ') (₫)',
             'Tỷ lệ CK tháng (%)',
@@ -1375,21 +1382,32 @@ class CustomerController extends Controller
             'Đã thu trong kỳ (₫)',
             $debtAsOfDateLabel ? 'Còn nợ đến ' . $debtAsOfDateLabel . ' (₫)' : 'Còn nợ hiện tại (₫)',
         ];
-        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
         if ($hasSnapshotCols) {
             $headers[] = 'Công nợ chốt ' . $snapshotDateLabel . ' (₫)';
             $headers[] = 'Nợ PM tại ' . $snapshotDateLabel . ' (₫)';
             $headers[] = 'Chênh lệch đối soát (₫)';
-            array_push($cols, 'U', 'V', 'W');
         }
         $headers[] = 'Số ngày chưa phát sinh đơn';
         $headers[] = 'Ngày đơn gần nhất';
-        $noOrderDaysCol = $hasSnapshotCols ? 'X' : 'U';
-        $lastOrderDateCol = $hasSnapshotCols ? 'Y' : 'V';
-        array_push($cols, $noOrderDaysCol, $lastOrderDateCol);
+
+        $cols = [];
         foreach ($headers as $idx => $h) {
-            $sheet->setCellValue($cols[$idx] . '4', $h);
+            $colLetter = Coordinate::stringFromColumnIndex($idx + 1);
+            $cols[] = $colLetter;
+            $sheet->setCellValue($colLetter . '4', $h);
         }
+        $lastCol = end($cols);
+
+        // Banner Title
+        $sheet->setCellValue('A1', 'BÁO CÁO DANH SÁCH KHÁCH HÀNG, DOANH THU, CHIẾT KHẤU & CÔNG NỢ');
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
+        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $sheet->setCellValue('A2', 'Kỳ dữ liệu: ' . $dateLabel . ' | Tháng xét CK: ' . $discountMonthLabel . ' | Ngày xuất: ' . date('d/m/Y H:i'));
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
+        $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $sheet->getStyle("A4:{$lastCol}4")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
@@ -1406,6 +1424,7 @@ class CustomerController extends Controller
         $sheet->getRowDimension(4)->setRowHeight(32);
 
         $row = 5;
+        $totalRevenueSum        = 0;
         $totalAcrylicCountSum   = 0;
         $totalAcrylicRevenueSum = 0;
         $totalDiscountAmountSum = 0;
@@ -1415,9 +1434,13 @@ class CustomerController extends Controller
         $totalPmAtCutoffSum     = 0;
         $totalReconcileDiffSum  = 0;
 
+        $noOrderDaysCol   = $hasSnapshotCols ? 'Y' : 'V';
+        $lastOrderDateCol = $hasSnapshotCols ? 'Z' : 'W';
+
         foreach ($exportRows as $i => $item) {
             $c    = $item['customer'];
             $calc = $item['calc'];
+            $rev  = $item['revenue'];
             $paid = $item['paid'];
             $debt = $item['debt'];
             $rec  = $item['reconcile'];
@@ -1438,6 +1461,7 @@ class CustomerController extends Controller
                 $discountStatusText = 'Chưa cài đặt';
             }
 
+            $totalRevenueSum        += $rev;
             $totalAcrylicCountSum   += (int) $calc['acrylic_count'];
             $totalAcrylicRevenueSum += (float) $calc['acrylic_revenue'];
             $totalDiscountAmountSum += (float) $calc['discount_amount'];
@@ -1459,28 +1483,29 @@ class CustomerController extends Controller
             $sheet->setCellValue('J' . $row, $c->policy ?: '—');
             $sheet->setCellValue('K' . $row, $c->workshop_scale ?: '—');
             $sheet->setCellValue('L' . $row, (float) ($c->default_discount_percent ?? 0));
-            $sheet->setCellValue('M' . $row, (int) $calc['acrylic_count']);
-            $sheet->setCellValue('N' . $row, (float) $calc['acrylic_revenue']);
-            $sheet->setCellValue('O' . $row, (float) $calc['discount_percent']);
-            $sheet->setCellValue('P' . $row, (float) $calc['discount_amount']);
-            $sheet->setCellValue('Q' . $row, $discountStatusText);
-            $sheet->setCellValue('R' . $row, (float) ($c->debt_limit ?? 0));
-            $sheet->setCellValue('S' . $row, $paid);
-            $sheet->setCellValue('T' . $row, $debt);
+            $sheet->setCellValue('M' . $row, $rev);
+            $sheet->setCellValue('N' . $row, (int) $calc['acrylic_count']);
+            $sheet->setCellValue('O' . $row, (float) $calc['acrylic_revenue']);
+            $sheet->setCellValue('P' . $row, (float) $calc['discount_percent']);
+            $sheet->setCellValue('Q' . $row, (float) $calc['discount_amount']);
+            $sheet->setCellValue('R' . $row, $discountStatusText);
+            $sheet->setCellValue('S' . $row, (float) ($c->debt_limit ?? 0));
+            $sheet->setCellValue('T' . $row, $paid);
+            $sheet->setCellValue('U' . $row, $debt);
 
             if ($hasSnapshotCols) {
                 $hasSnap = $rec && $rec['snapshot'] !== null;
                 if ($hasSnap) {
-                    $sheet->setCellValue('U' . $row, (float) $rec['snapshot_debt']);
-                    $sheet->setCellValue('V' . $row, (float) $rec['pm_debt_at_snapshot']);
-                    $sheet->setCellValue('W' . $row, (float) $rec['diff']);
+                    $sheet->setCellValue('V' . $row, (float) $rec['snapshot_debt']);
+                    $sheet->setCellValue('W' . $row, (float) $rec['pm_debt_at_snapshot']);
+                    $sheet->setCellValue('X' . $row, (float) $rec['diff']);
                     $totalSnapshotDebtSum  += (float) $rec['snapshot_debt'];
                     $totalPmAtCutoffSum    += (float) $rec['pm_debt_at_snapshot'];
                     $totalReconcileDiffSum += (float) $rec['diff'];
                 } else {
-                    $sheet->setCellValue('U' . $row, '');
-                    $sheet->setCellValue('V' . $row, (float) ($rec['pm_debt_at_snapshot'] ?? $debt));
-                    $sheet->setCellValue('W' . $row, '');
+                    $sheet->setCellValue('V' . $row, '');
+                    $sheet->setCellValue('W' . $row, (float) ($rec['pm_debt_at_snapshot'] ?? $debt));
+                    $sheet->setCellValue('X' . $row, '');
                 }
             }
             $sheet->setCellValue($noOrderDaysCol . $row, $c->days_since_last_order !== null ? (int) $c->days_since_last_order : 'Chưa có đơn');
@@ -1492,24 +1517,25 @@ class CustomerController extends Controller
         // Summary row
         $sheet->setCellValue('A' . $row, 'TỔNG CỘNG (' . count($exportRows) . ' khách hàng):');
         $sheet->mergeCells("A{$row}:L{$row}");
-        $sheet->setCellValue('M' . $row, $totalAcrylicCountSum);
-        $sheet->setCellValue('N' . $row, $totalAcrylicRevenueSum);
-        $sheet->setCellValue('O' . $row, '');
-        $sheet->setCellValue('P' . $row, $totalDiscountAmountSum);
-        $sheet->setCellValue('Q' . $row, '');
+        $sheet->setCellValue('M' . $row, $totalRevenueSum);
+        $sheet->setCellValue('N' . $row, $totalAcrylicCountSum);
+        $sheet->setCellValue('O' . $row, $totalAcrylicRevenueSum);
+        $sheet->setCellValue('P' . $row, '');
+        $sheet->setCellValue('Q' . $row, $totalDiscountAmountSum);
         $sheet->setCellValue('R' . $row, '');
-        $sheet->setCellValue('S' . $row, $totalPaidSum);
-        $sheet->setCellValue('T' . $row, $totalDebtSum);
+        $sheet->setCellValue('S' . $row, '');
+        $sheet->setCellValue('T' . $row, $totalPaidSum);
+        $sheet->setCellValue('U' . $row, $totalDebtSum);
         if ($hasSnapshotCols) {
-            $sheet->setCellValue('U' . $row, $totalSnapshotDebtSum);
-            $sheet->setCellValue('V' . $row, $totalPmAtCutoffSum);
-            $sheet->setCellValue('W' . $row, $totalReconcileDiffSum);
+            $sheet->setCellValue('V' . $row, $totalSnapshotDebtSum);
+            $sheet->setCellValue('W' . $row, $totalPmAtCutoffSum);
+            $sheet->setCellValue('X' . $row, $totalReconcileDiffSum);
         }
         $sheet->setCellValue($noOrderDaysCol . $row, '');
         $sheet->setCellValue($lastOrderDateCol . $row, '');
 
         $lastRow = $row;
-        $moneyEndCol = $hasSnapshotCols ? 'W' : 'T';
+        $moneyEndCol = $hasSnapshotCols ? 'X' : 'U';
 
         // Styling
         $sheet->getStyle("A4:{$lastCol}{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
@@ -1518,19 +1544,22 @@ class CustomerController extends Controller
             $sheet->getStyle("C5:C" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
             $sheet->getStyle("D5:E" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("F5:K" . ($lastRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-            $sheet->getStyle("L5:M{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("N5:N{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-            $sheet->getStyle("O5:O{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("P5:P{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-            $sheet->getStyle("Q5:Q{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("R5:{$moneyEndCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("L5:L{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("M5:M{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("N5:N{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("O5:O{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("P5:P{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("Q5:Q{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("R5:R{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("S5:{$moneyEndCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             $sheet->getStyle("{$noOrderDaysCol}5:{$lastOrderDateCol}{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
         // Number formats
-        $sheet->getStyle("N5:N{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("P5:P{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("R5:{$moneyEndCol}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("M5:M{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("O5:O{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("Q5:Q{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("S5:{$moneyEndCol}{$lastRow}")->getNumberFormat()->setFormatCode('#,##0');
 
         $sheet->getStyle("A{$lastRow}:{$lastCol}{$lastRow}")->applyFromArray([
             'font' => ['bold' => true],
@@ -3911,6 +3940,21 @@ class CustomerController extends Controller
                 }
                 break;
 
+            case 'total_revenue':
+                $custIds = (clone $customersQuery)->pluck('id')->all();
+                $revMap = $this->computeCustomerRevenueMap($custIds, $startDate, $endDate);
+                $distinct = [];
+                foreach ($custIds as $cid) {
+                    $val = round((float) ($revMap[$cid]['revenue'] ?? 0.0), 0);
+                    $tok = (string) (int) $val;
+                    $distinct[$tok] = ['num' => $val, 'label' => number_format($val, 0, ',', '.') . ' đ'];
+                }
+                uasort($distinct, fn ($a, $b) => $a['num'] <=> $b['num']);
+                foreach ($distinct as $tok => $info) {
+                    $items[] = ['value' => (string) $tok, 'label' => $info['label']];
+                }
+                break;
+
             case 'acrylic_revenue':
             case 'monthly_discount':
                 $custIds = (clone $customersQuery)->pluck('id')->all();
@@ -3978,6 +4022,48 @@ class CustomerController extends Controller
         }
 
         return response()->json(ExcelFilterHelper::buildJsonPayload($items, $q, 250, $includeValues));
+    }
+
+    protected function buildValidRevenueOrdersQuery(array $customerIds, ?string $startDate, ?string $endDate)
+    {
+        $q = \App\Models\Order::whereIn('customer_id', $customerIds)
+            ->whereNotNhapKho()
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where(function ($sq) {
+                $sq->whereNull('board_return_status')
+                   ->orWhere('board_return_status', '!=', 'returned');
+            });
+        if ($startDate) {
+            $q->whereRaw('COALESCE(order_date, created_at) >= ?', [$startDate . ' 00:00:00']);
+        }
+        if ($endDate) {
+            $q->whereRaw('COALESCE(order_date, created_at) <= ?', [$endDate . ' 23:59:59']);
+        }
+        return $q;
+    }
+
+    /**
+     * Tính tổng doanh thu đơn hàng hợp lệ & số đơn của từng khách hàng theo khoảng ngày.
+     */
+    protected function computeCustomerRevenueMap(array $customerIds, ?string $startDate, ?string $endDate): array
+    {
+        if (empty($customerIds)) {
+            return [];
+        }
+
+        $rows = $this->buildValidRevenueOrdersQuery($customerIds, $startDate, $endDate)
+            ->groupBy('customer_id')
+            ->selectRaw('customer_id, COUNT(*) as order_count, COALESCE(SUM(ROUND(COALESCE(total_amount, 0), -3)), 0) as total_rev')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row->customer_id] = [
+                'revenue' => (float) ($row->total_rev ?? 0.0),
+                'count'   => (int) ($row->order_count ?? 0),
+            ];
+        }
+        return $map;
     }
 
     protected function computeCustomerPaidMap(array $customerIds, ?string $startDate, ?string $endDate): array
@@ -4107,6 +4193,19 @@ class CustomerController extends Controller
                         });
                     }
                     break;
+                case 'total_revenue':
+                    $cIds = (clone $query)->pluck('customers.id')->all();
+                    $revMap = $this->computeCustomerRevenueMap($cIds, $ctx['start_date'], $ctx['end_date']);
+                    $matchedIds = [];
+                    foreach ($cIds as $cid) {
+                        $num = round((float) ($revMap[$cid]['revenue'] ?? 0.0), 0);
+                        $lbl = number_format($num, 0, ',', '.') . ' đ';
+                        if (ExcelFilterHelper::matchesRule((string) (int) $num, $lbl, $rule, true)) {
+                            $matchedIds[] = $cid;
+                        }
+                    }
+                    $query->whereIn('customers.id', empty($matchedIds) ? [-1] : $matchedIds);
+                    break;
                 case 'acrylic_revenue':
                 case 'monthly_discount':
                     $cIds = (clone $query)->pluck('customers.id')->all();
@@ -4202,6 +4301,18 @@ class CustomerController extends Controller
                 break;
             case 'market_groups':
                 $query->orderByRaw("COALESCE((SELECT mg.name FROM market_groups mg WHERE mg.id = customers.market_group_id LIMIT 1), '') {$direction}");
+                break;
+            case 'total_revenue':
+                $cIds = (clone $query)->pluck('customers.id')->all();
+                $revMap = $this->computeCustomerRevenueMap($cIds, $ctx['start_date'], $ctx['end_date']);
+                usort($cIds, function ($a, $b) use ($revMap, $direction) {
+                    $va = (float) ($revMap[$a]['revenue'] ?? 0.0);
+                    $vb = (float) ($revMap[$b]['revenue'] ?? 0.0);
+                    return $direction === 'DESC' ? ($vb <=> $va) : ($va <=> $vb);
+                });
+                if (!empty($cIds)) {
+                    $query->orderByRaw('FIELD(customers.id, ' . implode(',', array_map('intval', $cIds)) . ')');
+                }
                 break;
             case 'acrylic_revenue':
             case 'monthly_discount':
