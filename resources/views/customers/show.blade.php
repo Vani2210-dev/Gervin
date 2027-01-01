@@ -1068,7 +1068,7 @@
                     </div>
                     <div>
                         <h6 class="font-bold text-base text-neutral-800 m-0">Doanh số & Chiết khấu tháng {{ $monthlyDiscountCalc['month_label'] }}</h6>
-                        <span class="text-xs text-neutral-400">Tự động tính doanh số Acrylic mã GV và tiền chiết khấu theo chính sách đã cài đặt của khách hàng</span>
+                        <span class="text-xs text-neutral-400">Tự động tính doanh số Acrylic (DS Lic) và tiền chiết khấu theo chính sách đã cài đặt của khách hàng</span>
                     </div>
                 </div>
 
@@ -1093,7 +1093,7 @@
                         {{ number_format($monthlyDiscountCalc['acrylic_revenue'], 0, ',', '.') }}₫
                     </h3>
                     <span class="text-xs text-neutral-500 block">
-                        {{ $monthlyDiscountCalc['acrylic_count'] }} đơn Acrylic mã GV (không tính Min Late, Kính, đơn không có mã GV)
+                        {{ $monthlyDiscountCalc['acrylic_count'] }} đơn Acrylic (bao gồm đơn bán foil; không tính Min Late, Kính)
                     </span>
                 </div>
 
@@ -1183,7 +1183,7 @@
                         Danh sách đơn hàng Acrylic trong tháng {{ $monthlyDiscountCalc['month_label'] }} ({{ $monthlyDiscountCalc['acrylic_count'] }} đơn)
                     </span>
                     <span class="text-xs text-neutral-400 italic">
-                        Chỉ tính đơn hàng Acrylic có mã tấm GV hợp lệ (chuyển SX, đang SX, hoàn thành). Đơn không có mã GV, Min Late, Cánh kính đã tự động loại trừ.
+                        Tính tất cả đơn hàng Acrylic hợp lệ (chờ xử lý, chuyển SX, đang SX, hoàn thành; bao gồm đơn bán foil). Min Late, Cánh kính đã tự động loại trừ.
                     </span>
                 </div>
 
@@ -1247,7 +1247,7 @@
                             @empty
                             <tr>
                                 <td colspan="8" class="text-center py-8 text-neutral-400">
-                                    Khách hàng không có đơn hàng Acrylic mang mã tấm GV nào trong tháng {{ $monthlyDiscountCalc['month_label'] }}.
+                                    Khách hàng không có đơn hàng Acrylic nào trong tháng {{ $monthlyDiscountCalc['month_label'] }}.
                                 </td>
                             </tr>
                             @endforelse
@@ -1255,7 +1255,7 @@
                         @if($monthlyDiscountCalc['acrylic_count'] > 0)
                         <tfoot class="bg-neutral-50 font-bold border-t border-neutral-200">
                             <tr>
-                                <td colspan="7" class="text-right py-2.5 text-neutral-700">Tổng doanh số Acrylic (mã GV) tính chiết khấu:</td>
+                                <td colspan="7" class="text-right py-2.5 text-neutral-700">Tổng doanh số Acrylic (DS Lic) tính chiết khấu:</td>
                                 <td class="text-right py-2.5 text-primary-700 text-sm">
                                     {{ number_format($monthlyDiscountCalc['acrylic_revenue'], 0, ',', '.') }}₫
                                 </td>
@@ -1792,7 +1792,7 @@
                             Các mốc doanh số & tỷ lệ chiết khấu (%)
                         </span>
                         <span class="text-xs text-neutral-400">
-                            Chỉ tính doanh số Acrylic có mã tấm GV (đã loại trừ đơn không có mã GV, Min Late và Cánh kính)
+                            Tính tất cả đơn hàng Acrylic hợp lệ (đã loại trừ Min Late và Cánh kính)
                         </span>
                     </div>
                     <button type="button" onclick="addDiscountTierRow()"

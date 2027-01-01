@@ -320,9 +320,9 @@ class Customer extends Model
     }
 
     /**
-     * Tính toán chiết khấu tháng theo doanh số Acrylic (loại trừ min late và cánh kính)
+     * Tính toán chiết khấu tháng theo doanh số Acrylic (DS Lic - loại trừ min late và cánh kính)
      * @param string $yearMonth Định dạng 'YYYY-MM'
-     * @param \Illuminate\Support\Collection|null $preloadedOrders Danh sách đơn Acrylic mã GV đã load sẵn (tối ưu N+1)
+     * @param \Illuminate\Support\Collection|null $preloadedOrders Danh sách đơn Acrylic đã load sẵn (tối ưu N+1)
      * @return array
      */
     public function calculateMonthlyDiscount(string $yearMonth, $preloadedOrders = null): array
@@ -335,8 +335,7 @@ class Customer extends Model
             $startOfMonth = $cDate->copy()->startOfMonth()->toDateTimeString();
             $endOfMonth = $cDate->copy()->endOfMonth()->toDateTimeString();
 
-            // Lấy tất cả đơn hàng Acrylic hợp lệ trong tháng (loại trừ min_late, glass, flywood/service)
-            // Chỉ tính những đơn có các tấm có mã là GV (nếu không có mã nào GV thì tiền đơn đó không tính chiết khấu)
+            // Lấy tất cả đơn hàng Acrylic hợp lệ trong tháng (bao gồm cả đơn bán foil, loại trừ min_late, glass, flywood/service)
             $acrylicOrders = $this->orders()
                 ->whereNotNhapKho()
                 ->where('type', 'acrylic')
@@ -345,13 +344,10 @@ class Customer extends Model
                 ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
-                ->filter(function ($order) {
-                    return $order->hasGvSupplies();
-                })
                 ->values();
         }
 
-        // Tổng doanh số Acrylic (mã GV) trong tháng
+        // Tổng doanh số Acrylic (DS Lic) trong tháng
         $acrylicRevenue = (float) $acrylicOrders->sum(function ($order) {
             return round($order->total_amount, -3);
         });
@@ -450,7 +446,7 @@ class Customer extends Model
             $paymentDate = now()->toDateString();
         }
 
-        $note = $customNote ?: ("Chiết khấu tháng " . $calc['month_label'] . " doanh số Acrylic (mã GV) " . number_format($calc['acrylic_revenue'], 0, ',', '.') . "đ (-" . $calc['discount_percent'] . "%)");
+        $note = $customNote ?: ("Chiết khấu tháng " . $calc['month_label'] . " doanh số Acrylic " . number_format($calc['acrylic_revenue'], 0, ',', '.') . "đ (-" . $calc['discount_percent'] . "%)");
 
         // Tạo bản ghi CustomerPayment -> Tự động giảm debt của khách hàng qua boot event
         $payment = \App\Models\CustomerPayment::create([

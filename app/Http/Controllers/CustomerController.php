@@ -149,12 +149,8 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
-                ->filter(function ($order) {
-                    return $order->hasGvSupplies();
-                })
                 ->groupBy('customer_id');
 
         $eligibleCustomerIds = [];
@@ -277,7 +273,7 @@ class CustomerController extends Controller
         $paidStartDate = $startDate;
         $paidEndDate   = $endDate;
 
-        // Batch-load đơn Acrylic mã GV cho các khách hàng ở trang hiện tại chưa có trong danh sách policy
+        // Batch-load đơn Acrylic cho các khách hàng ở trang hiện tại chưa có trong danh sách policy
         $pageCustomerIds = $customers->pluck('id')->all();
         $missingPageIds = array_values(array_diff($pageCustomerIds, $policyCustomerIds));
         $extraAcrylicOrdersByCustomer = empty($missingPageIds)
@@ -287,12 +283,8 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
-                ->filter(function ($order) {
-                    return $order->hasGvSupplies();
-                })
                 ->groupBy('customer_id');
 
         foreach ($customers as $c) {
@@ -1049,12 +1041,8 @@ class CustomerController extends Controller
             ->where('type', 'acrylic')
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->whereBetween('order_date', [$monthStart, $monthEnd])
-            ->with('supplies')
             ->orderBy('order_date', 'asc')
             ->get()
-            ->filter(function ($order) {
-                return $order->hasGvSupplies();
-            })
             ->groupBy('customer_id');
 
         $appliedCount = 0;
@@ -1320,7 +1308,7 @@ class CustomerController extends Controller
             $reconcileMap = $debtImportService->getReconciliationMap($customerIds, $debtsById, $activeSnapshotDate);
         }
 
-        // Batch-load đơn Acrylic mã GV cho toàn bộ danh sách xuất
+        // Batch-load đơn Acrylic cho toàn bộ danh sách xuất
         $acrylicOrdersByCustomer = empty($customerIds)
             ? collect()
             : \App\Models\Order::whereIn('customer_id', $customerIds)
@@ -1328,12 +1316,8 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
-                ->filter(function ($order) {
-                    return $order->hasGvSupplies();
-                })
                 ->groupBy('customer_id');
 
         // Batch-load tổng thanh toán trong kỳ
@@ -1418,7 +1402,7 @@ class CustomerController extends Controller
             'Chính sách KH',
             'Quy mô xưởng',
             'CK mặc định (%)',
-            'Số đơn Acrylic GV (T.' . $discountMonthLabel . ')',
+            'Số đơn Acrylic (T.' . $discountMonthLabel . ')',
             'Doanh thu Acrylic (T.' . $discountMonthLabel . ') (₫)',
             'Tỷ lệ CK tháng (%)',
             'Chiết khấu tháng (T.' . $discountMonthLabel . ') (₫)',
@@ -1778,10 +1762,8 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
-                ->filter(fn($order) => $order->hasGvSupplies())
                 ->groupBy('customer_id');
 
         $eligibleCustomerIds = [];
@@ -3700,9 +3682,7 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->with('supplies')
                 ->get()
-                ->filter(fn ($order) => $order->hasGvSupplies())
                 ->groupBy('customer_id');
 
         $debtAsOfByCustomer = [];
@@ -3927,9 +3907,7 @@ class CustomerController extends Controller
                 ->where('type', 'acrylic')
                 ->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereBetween('order_date', [$ctx['discount_month_start'], $ctx['discount_month_end']])
-                ->with('supplies')
                 ->get()
-                ->filter(fn ($o) => $o->hasGvSupplies())
                 ->groupBy('customer_id');
 
         $customers = Customer::whereIn('id', $customerIds)->get()->keyBy('id');

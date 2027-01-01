@@ -393,7 +393,7 @@
                                             {{ number_format($c->monthly_acrylic_revenue ?? 0, 0, ',', '.') }} đ
                                         </span>
                                         @if(($c->monthly_acrylic_count ?? 0) > 0)
-                                            <div class="text-[10px] text-neutral-500 font-medium">{{ $c->monthly_acrylic_count }} đơn GV</div>
+                                            <div class="text-[10px] text-neutral-500 font-medium">{{ $c->monthly_acrylic_count }} đơn Acrylic</div>
                                         @endif
                                     </a>
                                 </td>

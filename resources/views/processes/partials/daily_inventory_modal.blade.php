@@ -1,6 +1,8 @@
 @php
     $rawDailyStep = $stepConfig['step'] ?? '';
-    $dailyDefaultStep = in_array($rawDailyStep, ['cnc', 'cnc-don', 'cnc-doi'], true) ? 'cnc' : 'pressing';
+    $dailyDefaultStep = in_array($rawDailyStep, ['cnc', 'cnc-don', 'cnc-doi'], true)
+        ? 'cnc'
+        : ($rawDailyStep === 'plate-export' ? 'plate-export' : 'pressing');
     $dailyToday = now()->toDateString();
 @endphp
 
@@ -44,6 +46,7 @@
                     <label class="text-[11px] font-semibold text-neutral-600 block mb-1">Lấy số liệu quét từ</label>
                     <select id="di-step" onchange="loadDailyInventoryPreview()" class="form-select form-select-sm rounded-lg text-xs w-full border-neutral-300 font-semibold">
                         <option value="pressing" {{ $dailyDefaultStep === 'pressing' ? 'selected' : '' }}>Ép ván (/processes/pressing)</option>
+                        <option value="plate-export" {{ $dailyDefaultStep === 'plate-export' ? 'selected' : '' }}>Xuất tấm (/processes/plate-export)</option>
                         <option value="cnc" {{ $dailyDefaultStep === 'cnc' ? 'selected' : '' }}>Cắt CNC (/processes/cnc)</option>
                     </select>
                 </div>

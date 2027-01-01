@@ -34,6 +34,18 @@ class ProcessOrderSummaryService
                 'issue_actions'    => ['quay lại ép', 'lỗi ép ván'],
                 'relevant_actions' => ['ép đơn', 'ép dự trữ', 'complete', 'làm lệnh ép', 'xuất kho ván', 'quay lại ép', 'lỗi ép ván'],
             ],
+            'plate-export' => [
+                'step'             => 'plate-export',
+                'title'            => 'Tổng hợp đơn hàng xuất tấm',
+                'scan_modal_title' => 'Quét xuất tấm',
+                'scan_modal_desc'  => 'Chỉ quét mã QR tấm để ghi nhận xuất tấm và tổng hợp số mã QR xuất trong ngày.',
+                'complete_route'   => route('processes.plate-export.complete'),
+                'page_route'       => route('processes.plate-export'),
+                'supports_rollback'=> true,
+                'complete_actions' => ['xuất tấm'],
+                'issue_actions'    => ['quay lại xuất tấm'],
+                'relevant_actions' => ['xuất tấm', 'quay lại xuất tấm'],
+            ],
             'cnc' => [
                 'step'             => 'cnc',
                 'title'            => 'Tổng hợp đơn hàng cắt CNC',

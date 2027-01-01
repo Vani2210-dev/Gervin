@@ -502,6 +502,8 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::post('/cnc/complete', [ManufactureStepController::class, 'completeCnc'])->name('cnc.complete');
     Route::get('/pressing', [ManufactureStepController::class, 'pressing'])->name('pressing');
     Route::post('/pressing/complete', [ManufactureStepController::class, 'completePressing'])->name('pressing.complete');
+    Route::get('/plate-export', [ManufactureStepController::class, 'plateExport'])->name('plate-export');
+    Route::post('/plate-export/complete', [ManufactureStepController::class, 'completePlateExport'])->name('plate-export.complete');
     Route::get('/daily-inventory-preview', [ManufactureStepController::class, 'dailyInventoryPreview'])->name('daily-inventory.preview');
     Route::post('/daily-inventory-voucher', [ManufactureStepController::class, 'storeDailyInventoryVoucher'])->name('daily-inventory.store');
     Route::get('/pressing/orders', [PressingOrderController::class, 'index'])->name('pressing.orders.index');
@@ -519,7 +521,7 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::get('/qc/product-info', [ManufactureStepController::class, 'getProductInfo'])->name('qc.product-info');
     Route::post('/qc/complete', [ManufactureStepController::class, 'completeQc'])->name('qc.complete');
     Route::get('/{step}/orders/{orderId}/plates', [ManufactureStepController::class, 'orderPlates'])
-        ->where('step', 'pressing|cnc|cnc-don|cnc-doi|edge-banding|finishing|qc')
+        ->where('step', 'pressing|plate-export|cnc|cnc-don|cnc-doi|edge-banding|finishing|qc')
         ->whereNumber('orderId')
         ->name('step.order-plates');
     Route::get('/packing', [PackingPackageController::class, 'index'])->name('packing');

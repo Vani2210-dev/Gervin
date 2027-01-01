@@ -102,7 +102,7 @@
             <iconify-icon icon="lucide:tv-2" class="text-lg"></iconify-icon>
             <span>Màn hình TV</span>
         </button>
-        @if(in_array($stepSlug, ['pressing', 'cnc', 'cnc-don', 'cnc-doi'], true))
+        @if(in_array($stepSlug, ['pressing', 'plate-export', 'cnc', 'cnc-don', 'cnc-doi'], true))
             <button type="button" onclick="openDailyInventoryModal()"
                 class="btn w-full sm:w-auto px-4 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
                 style="background-color: #4f46e5; color: #ffffff; border: none;"
@@ -140,6 +140,9 @@
                     <span class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70">
                         Chưa quét: <strong id="summaryStatUnscannedPlates">{{ number_format($stats['unscanned_plates']) }}</strong>
                     </span>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70">
+                        Hôm nay: <strong id="summaryStatTodayPlates">{{ number_format($stats['today_plates'] ?? 0) }}</strong> mã QR
+                    </span>
                     @if(($stats['issue_plates'] ?? 0) > 0)
                         <span class="px-2 py-0.5 rounded-full bg-danger-50 dark:bg-danger-950/40 text-danger-700 dark:text-danger-300 border border-danger-200/70">
                             Quay lại/Lỗi: <strong id="summaryStatIssuePlates">{{ number_format($stats['issue_plates']) }}</strong>
@@ -166,12 +169,14 @@
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             {{-- Mobile concise summary strip --}}
-            <div class="sm:hidden flex items-center gap-2 text-[11px] font-semibold text-neutral-600">
+            <div class="sm:hidden flex items-center flex-wrap gap-2 text-[11px] font-semibold text-neutral-600">
                 <span>{{ number_format($stats['total_orders']) }} đơn</span>
                 <span>·</span>
                 <span class="text-emerald-600">Đã quét: <strong id="summaryStatScannedMobile">{{ number_format($stats['scanned_plates']) }}</strong></span>
                 <span>·</span>
                 <span class="text-amber-600">Chưa: <strong id="summaryStatUnscannedMobile">{{ number_format($stats['unscanned_plates']) }}</strong></span>
+                <span>·</span>
+                <span class="text-blue-600">Hôm nay: <strong id="summaryStatTodayMobile">{{ number_format($stats['today_plates'] ?? 0) }}</strong> QR</span>
             </div>
 
             {{-- Status Filter Tabs --}}
@@ -629,6 +634,10 @@
                         ['summaryStatUnscannedPlates', 'summaryStatUnscannedMobile'].forEach((id) => {
                             const el = document.getElementById(id);
                             if (el) el.textContent = Math.max(0, (parseInt(el.textContent.replace(/[^0-9]/g, ''), 10) || 0) - deltaScanned).toLocaleString('en-US');
+                        });
+                        ['summaryStatTodayPlates', 'summaryStatTodayMobile'].forEach((id) => {
+                            const el = document.getElementById(id);
+                            if (el) el.textContent = Math.max(0, (parseInt(el.textContent.replace(/[^0-9]/g, ''), 10) || 0) + deltaScanned).toLocaleString('en-US');
                         });
                     }
 

@@ -16,6 +16,6 @@
 
 @include('processes.partials.scan_order_modal', ['stepConfig' => $stepConfig])
 
-@if(in_array($stepConfig['step'] ?? '', ['pressing', 'cnc', 'cnc-don', 'cnc-doi'], true))
+@if(in_array($stepConfig['step'] ?? '', ['pressing', 'plate-export', 'cnc', 'cnc-don', 'cnc-doi'], true))
     @include('processes.partials.daily_inventory_modal', ['stepConfig' => $stepConfig])
 @endif

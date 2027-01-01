@@ -120,7 +120,7 @@ class ManufactureStepController extends Controller
     {
         $validated = $request->validate([
             'voucher_type'        => 'required|in:issue,receipt',
-            'step'                => 'required|in:pressing,cnc',
+            'step'                => 'required|in:pressing,plate-export,cnc',
             'warehouse_id'        => 'required|integer|exists:warehouses,id',
             'date'                => 'required|date',
             'recipient'           => 'nullable|string|max:255',
@@ -257,6 +257,37 @@ class ManufactureStepController extends Controller
             'message' => $res['message'],
             'is_bulk' => $res['is_bulk'] ?? null,
             'data' => $res['data'] ?? null,
+            'order_summary' => $res['order_summary'] ?? null,
+        ], $res['status_code']);
+    }
+
+    public function plateExport(Request $request)
+    {
+        return view('processes.plate_export', $this->buildStepViewData('plate-export', $request));
+    }
+
+    public function completePlateExport(Request $request)
+    {
+        $request->validate([
+            'product_code' => 'required|string',
+            'notes'        => 'nullable|string',
+            'action_type'  => 'nullable|string|in:complete,rollback,xuất tấm',
+        ]);
+
+        $data = $request->all();
+        $data['product_code'] = $this->sanitizeProductCode($data['product_code']);
+
+        $res = $this->appendOrderSummary(
+            $this->pressingService->completePlateExportOrRollback($data),
+            'plate-export',
+            $data['product_code']
+        );
+
+        return response()->json([
+            'success'       => $res['success'],
+            'message'       => $res['message'],
+            'is_bulk'       => $res['is_bulk'] ?? null,
+            'data'          => $res['data'] ?? null,
             'order_summary' => $res['order_summary'] ?? null,
         ], $res['status_code']);
     }

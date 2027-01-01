@@ -23,7 +23,7 @@ class DailyProcessInventoryService
      */
     public function previewDailySummary(string $step, string $date, ?int $warehouseId = null): array
     {
-        $step = in_array($step, ['pressing', 'cnc'], true) ? $step : 'pressing';
+        $step = in_array($step, ['pressing', 'plate-export', 'cnc'], true) ? $step : 'pressing';
         $targetDate = Carbon::parse($date)->toDateString();
 
         $warehouses = Warehouse::orderByRaw("
@@ -127,7 +127,11 @@ class DailyProcessInventoryService
                 $orderParts[] = "{$ord['order_code']} ({$ord['scanned']} tem)";
             }
             $ordersDetail = implode(', ', $orderParts);
-            $stepText = $step === 'cnc' ? 'cắt CNC' : 'ép ván';
+            $stepText = match ($step) {
+                'cnc'          => 'cắt CNC',
+                'plate-export' => 'xuất tấm',
+                default        => 'ép ván',
+            };
 
             $rows[] = [
                 'group_key'            => $g['group_key'],
@@ -202,7 +206,7 @@ class DailyProcessInventoryService
     public function createDailyVoucher(array $payload, ?int $userId = null): array
     {
         $voucherType = ($payload['voucher_type'] ?? 'issue') === 'receipt' ? 'receipt' : 'issue';
-        $step = in_array($payload['step'] ?? 'pressing', ['pressing', 'cnc'], true) ? $payload['step'] : 'pressing';
+        $step = in_array($payload['step'] ?? 'pressing', ['pressing', 'plate-export', 'cnc'], true) ? $payload['step'] : 'pressing';
         $warehouse = Warehouse::findOrFail((int) $payload['warehouse_id']);
         $date = !empty($payload['date']) ? Carbon::parse($payload['date'])->toDateString() : now()->toDateString();
 
@@ -228,7 +232,11 @@ class DailyProcessInventoryService
             throw new \InvalidArgumentException('Chưa có dòng vật tư hợp lệ (đã chọn vật tư kho và số lượng > 0).');
         }
 
-        $stepLabel = $step === 'cnc' ? 'Cắt CNC' : 'Ép ván';
+        $stepLabel = match ($step) {
+            'cnc'          => 'Cắt CNC',
+            'plate-export' => 'Xuất tấm',
+            default        => 'Ép ván',
+        };
         $dateDisp = Carbon::parse($date)->format('d/m/Y');
         $userNote = trim((string) ($payload['notes'] ?? ''));
         $tagNote = "[Cuối ngày {$stepLabel} {$dateDisp}]" . ($userNote !== '' ? ' ' . $userNote : '');

@@ -118,6 +118,12 @@
                     <span>Ép ván</span>
                 </a>
             </li>
+            <li class="{{ request()->routeIs('processes.plate-export') ? 'active-page' : '' }}">
+                <a href="{{ route('processes.plate-export') }}">
+                    <iconify-icon icon="lucide:qr-code" class="menu-icon"></iconify-icon>
+                    <span>Xuất tấm</span>
+                </a>
+            </li>
             @endcan
 
             @can('view cnc')

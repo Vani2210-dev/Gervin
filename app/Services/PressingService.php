@@ -653,4 +653,146 @@ class PressingService
             ]
         ];
     }
+
+    /**
+     * Chỉ quét mã QR tem tấm để ghi nhận Xuất tấm / Hoàn tác Xuất tấm (tách riêng với Ép ván).
+     */
+    public function completePlateExportOrRollback(array $data): array
+    {
+        $codeStr = trim((string) ($data['product_code'] ?? ''));
+        if (str_contains($codeStr, '_')) {
+            $codeStr = explode('_', $codeStr)[0];
+        }
+        $codeStr = trim($codeStr, "?* \t\n\r\0\x0B");
+
+        if ($codeStr === '') {
+            return [
+                'success'     => false,
+                'status_code' => 422,
+                'message'     => 'Vui lòng nhập hoặc quét mã QR tem tấm.',
+            ];
+        }
+
+        $notes = !empty($data['notes']) ? trim((string) $data['notes']) : null;
+        $isRollback = (($data['action_type'] ?? 'complete') === 'rollback');
+        $logTime = now()->toDateTimeString();
+        $operatorName = Auth::user()->name ?? 'Hệ thống';
+
+        $codeRecord = AcrylicOrderItemCode::where('product_id', $codeStr)->first();
+        $type = 'acrylic';
+        $nameField = 'product_name';
+        $item = $codeRecord?->acrylicOrderItem;
+
+        if (!$codeRecord) {
+            $codeRecord = GlassOrderItemCode::where('product_id', $codeStr)->first();
+            $type = 'glass';
+            $nameField = 'product_name';
+            $item = $codeRecord?->glassOrderItem;
+        }
+
+        if (!$codeRecord) {
+            $codeRecord = MinLateOrderItemCode::where('product_id', $codeStr)->first();
+            $type = 'min_late';
+            $nameField = 'name';
+            $item = $codeRecord?->minLateOrderItem;
+        }
+
+        if (!$codeRecord || !$item) {
+            return [
+                'success'     => false,
+                'status_code' => 404,
+                'message'     => 'Chỉ cho quét tem tấm (mã QR đơn hàng). Không tìm thấy mã QR hợp lệ: ' . $codeStr,
+            ];
+        }
+
+        $currentStatus = is_array($codeRecord->status) ? $codeRecord->status : [];
+        $plateExportActions = ['xuất tấm', 'quay lại xuất tấm'];
+        $latestExportLog = null;
+        $latestExportIndex = -1;
+
+        for ($i = count($currentStatus) - 1; $i >= 0; $i--) {
+            $log = $currentStatus[$i] ?? null;
+            if (!is_array($log)) {
+                continue;
+            }
+            $actLower = mb_strtolower(trim((string) ($log['action'] ?? '')));
+            if (in_array($actLower, $plateExportActions, true)) {
+                $latestExportLog = $log;
+                $latestExportIndex = $i;
+                break;
+            }
+        }
+
+        if ($isRollback) {
+            if (!$latestExportLog || mb_strtolower(trim((string) ($latestExportLog['action'] ?? ''))) !== 'xuất tấm') {
+                return [
+                    'success'     => false,
+                    'status_code' => 400,
+                    'message'     => 'Tấm này chưa được quét xuất tấm nên không thể quay lại.',
+                ];
+            }
+
+            // Chỉ gỡ đúng log "xuất tấm" gần nhất, giữ nguyên log của các công đoạn khác (ép ván, CNC...)
+            array_splice($currentStatus, $latestExportIndex, 1);
+            $currentStatus[] = [
+                'action'      => 'quay lại xuất tấm',
+                'operator'    => $operatorName,
+                'operator_id' => Auth::id(),
+                'time'        => $logTime,
+                'notes'       => $notes,
+            ];
+            $codeRecord->status = $currentStatus;
+            $codeRecord->save();
+
+            $msg = "Đã hoàn tác quét xuất tấm cho mã QR {$codeStr}.";
+        } else {
+            if ($latestExportLog && mb_strtolower(trim((string) ($latestExportLog['action'] ?? ''))) === 'xuất tấm') {
+                return [
+                    'success'     => false,
+                    'status_code' => 400,
+                    'message'     => "Mã QR tấm {$codeStr} đã được quét xuất tấm trước đó.",
+                ];
+            }
+
+            $currentStatus[] = [
+                'action'      => 'xuất tấm',
+                'operator'    => $operatorName,
+                'operator_id' => Auth::id(),
+                'time'        => $logTime,
+                'notes'       => $notes,
+            ];
+            $codeRecord->status = $currentStatus;
+            $codeRecord->save();
+
+            if ($notes) {
+                $item->notes = $notes;
+                $item->save();
+            }
+            \App\Models\Order::markInProductionFromItem($item);
+
+            $msg = "Đã quét xuất tấm cho mã QR {$codeStr} thành công!";
+        }
+
+        $productName = $item->$nameField ?? '—';
+        $item->loadMissing('orderSupply.order');
+        $order = $item->orderSupply?->order;
+
+        return [
+            'success'     => true,
+            'status_code' => 200,
+            'is_bulk'     => false,
+            'message'     => $msg,
+            'data'        => [
+                'product_code'  => $codeRecord->product_id,
+                'product_name'  => $productName,
+                'customer_name' => $order?->customer_name ?: '—',
+                'order_code'    => $order?->order_code ?: null,
+                'type'          => $type,
+                'operator'      => $operatorName,
+                'time'          => $logTime,
+                'notes'         => $notes ?? $msg,
+                'action'        => $isRollback ? 'quay lại xuất tấm' : 'xuất tấm',
+            ],
+        ];
+    }
 }
