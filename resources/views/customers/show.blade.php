@@ -666,6 +666,7 @@
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Ngày / Tháng">Ngày</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em;" title="Khách Hàng / Nội Dung">Nội dung</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Số Đơn Hàng">Số ĐH</th>
+                                    <th style="border: 1px solid #cbd5e1; padding: 9px 10px; text-align: center; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Loại Đơn Hàng">Loại</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Tổng Tiền Đơn Hàng">Tiền đơn</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;" title="Thanh Toán">Tiền về</th>
                                     <th style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; background-color: #fefce8; color: #854d0e;" title="Chiết khấu tháng">CK Tháng</th>
@@ -679,7 +680,7 @@
                                 {{-- Dòng Dư Nợ Mang Sang --}}
                                 <tr style="background-color: #e0f2fe; color: #0f172a; font-weight: 700;">
                                     <td style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 12px; color: #0f172a;">{{ $openingDebtDate ?: '' }}</td>
-                                    <td colspan="2" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #0f172a;">Dư Nợ Mang Sang</td>
+                                    <td colspan="3" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px; color: #0f172a;">Dư Nợ Mang Sang</td>
                                     <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right;"></td>
                                     <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right;"></td>
                                     <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right;"></td>
@@ -729,6 +730,43 @@
                                                     {{ $row['order_code'] }}
                                                 </a>
                                             </td>
+                                            <td style="border: 1px solid #e2e8f0; padding: 7px 8px; text-align: center; white-space: nowrap;">
+                                                @php
+                                                    $isReworkRowType = ($row['relation_type'] ?? null) === 'rework';
+                                                    $ledgerTypeColors = [
+                                                        'acrylic'     => 'bg-primary-100 text-primary-600 border border-primary-200',
+                                                        'min_late'    => 'bg-warning-100 text-warning-600 border border-warning-200',
+                                                        'min_late_bm' => 'bg-teal-100 text-teal-700 border border-teal-300',
+                                                        'glass'       => 'bg-info-100 text-info-600 border border-info-200',
+                                                        'Flywood'     => 'bg-amber-100 text-amber-700 border border-amber-300',
+                                                        'lic'         => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                                        'service'     => 'bg-purple-100 text-purple-700 border border-purple-300',
+                                                    ];
+                                                    $ledgerTypeLabels = [
+                                                        'acrylic'     => 'Acrylic',
+                                                        'min_late'    => 'Min-Late',
+                                                        'min_late_bm' => 'Min-Late BM',
+                                                        'glass'       => 'Glass',
+                                                        'Flywood'     => 'Flywood',
+                                                        'lic'         => 'Gia công lic',
+                                                        'service'     => 'Dịch vụ & Vật tư',
+                                                    ];
+                                                    $rowOrderType = (string) ($row['type'] ?? '');
+                                                    $ledgerTypeBadgeClass = $isReworkRowType
+                                                        ? 'bg-orange-100 text-orange-700 border border-orange-200'
+                                                        : ($ledgerTypeColors[$rowOrderType] ?? 'bg-neutral-100 text-neutral-600 border border-neutral-200');
+                                                    $ledgerTypeLabel = $isReworkRowType
+                                                        ? 'Sửa tấm'
+                                                        : ($ledgerTypeLabels[$rowOrderType] ?? ($rowOrderType !== '' ? $rowOrderType : ''));
+                                                @endphp
+                                                @if($ledgerTypeLabel !== '')
+                                                    <span class="px-2 py-0.5 rounded text-[11px] font-semibold {{ $ledgerTypeBadgeClass }}">
+                                                        {{ $ledgerTypeLabel }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-neutral-400">—</span>
+                                                @endif
+                                            </td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right; white-space: nowrap; font-weight: 600; color: #0f172a;">
                                                 @if($row['debit'] > 0)
                                                     {{ number_format($row['debit'], 0, ',', '.') }}
@@ -753,6 +791,14 @@
                                                        title="Xem chi tiết đơn hàng">
                                                         <iconify-icon icon="solar:eye-bold" class="text-sm"></iconify-icon>
                                                     </a>
+                                                    @can('view order')
+                                                    <button type="button"
+                                                        onclick="openOrderPreviewModal({{ $row['id'] }})"
+                                                        class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-700 transition cursor-pointer"
+                                                        title="Xem trước đơn hàng &amp; chụp ảnh gửi Zalo">
+                                                        <iconify-icon icon="solar:document-text-bold-duotone" class="text-sm"></iconify-icon>
+                                                    </button>
+                                                    @endcan
                                                 </div>
                                             </td>
                                         </tr>
@@ -795,6 +841,7 @@
                                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[10.5px]">Thanh toán</span>
                                                 @endif
                                             </td>
+                                            <td style="border: 1px solid #e2e8f0; padding: 7px 8px; text-align: center;"></td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right;"></td>
                                             <td style="border: 1px solid #e2e8f0; padding: 7px 12px; text-align: right; white-space: nowrap; color: #059669; font-weight: 700;">
                                                 @if(abs($cPaid) > 0)
@@ -841,7 +888,7 @@
                                     @endif
                                 @empty
                                     <tr>
-                                        <td colspan="10" style="border: 1px solid #e2e8f0; padding: 24px; text-align: center;" class="text-neutral-400">
+                                        <td colspan="11" style="border: 1px solid #e2e8f0; padding: 24px; text-align: center;" class="text-neutral-400">
                                             Chưa có phát sinh đơn hàng hoặc thanh toán nào trong khoảng thời gian đã chọn.
                                         </td>
                                     </tr>
@@ -871,7 +918,7 @@
                                 @endphp
                                 {{-- Tổng phát sinh trong kỳ --}}
                                 <tr style="background-color: #e2e8f0; color: #0f172a; font-weight: 700;">
-                                    <td colspan="3" style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: left;">Tổng Phát Sinh {{ $ledgerStatement['month_title'] }}{{ $hasActiveLedgerRowFilter ? ' (Theo bộ lọc)' : '' }}</td>
+                                    <td colspan="4" style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: left;">Tổng Phát Sinh {{ $ledgerStatement['month_title'] }}{{ $hasActiveLedgerRowFilter ? ' (Theo bộ lọc)' : '' }}</td>
                                     <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #0f172a;">{{ number_format($displayOrderTotalVal, 0, ',', '.') }}</td>
                                     <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #059669;">{{ number_format($displayPaidOnlyTotalVal, 0, ',', '.') }}</td>
                                     <td style="border: 1px solid #cbd5e1; border-top: 2px solid #94a3b8; padding: 8px 12px; text-align: right; white-space: nowrap; color: #b45309;">{{ number_format($displayDiscountTotalVal, 0, ',', '.') }}</td>
@@ -882,14 +929,14 @@
                                 </tr>
                                 {{-- Tổng Nợ cuối kỳ --}}
                                 <tr style="background-color: {{ $isPeriodRowFinal ? '#fde047' : '#dbeafe' }}; color: #0f172a; font-weight: 800;">
-                                    <td colspan="8" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: {{ $isPeriodRowFinal ? '13.5px' : '12.5px' }};">Tổng Nợ {{ $ledgerStatement['month_title'] }}</td>
+                                    <td colspan="9" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: {{ $isPeriodRowFinal ? '13.5px' : '12.5px' }};">Tổng Nợ {{ $ledgerStatement['month_title'] }}</td>
                                     <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; font-size: {{ $isPeriodRowFinal ? '14px' : '13px' }}; font-weight: 900; color: {{ $periodClosingDebtVal > 0 ? '#be123c' : '#047857' }};">{{ number_format($periodClosingDebtVal, 0, ',', '.') }}</td>
                                     <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                 </tr>
                                 @if($hasEligibleLedgerDisc)
                                     @php $afterDiscountDebt = $periodClosingDebtVal - $ledgerDiscount['discount_amount']; @endphp
                                     <tr style="background-color: #fef08a; color: #92400e; font-weight: 700;">
-                                        <td colspan="8" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left;">
+                                        <td colspan="9" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left;">
                                             Chiết Khấu {{ $ledgerDiscount['discount_percent'] }}% DS Lic {{ $ledgerStatement['month_title'] }} (Dự kiến chưa chốt)
                                         </td>
                                         <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; color: #b45309; font-weight: 800;">
@@ -898,7 +945,7 @@
                                         <td class="ledger-no-capture" style="border: 1px solid #cbd5e1;"></td>
                                     </tr>
                                     <tr style="background-color: #fef3c7; color: #0f172a; font-weight: 800;">
-                                        <td colspan="8" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px;">
+                                        <td colspan="9" style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12.5px;">
                                             Tổng Nợ {{ $ledgerStatement['month_title'] }} Sau Trừ Chiết Khấu
                                         </td>
                                         <td style="border: 1px solid #cbd5e1; padding: 8px 12px; text-align: right; white-space: nowrap; font-size: 13px; font-weight: 800; color: {{ $afterDiscountDebt > 0 ? '#be123c' : '#047857' }};">
@@ -909,7 +956,7 @@
                                 @endif
                                 @if($hasFinalTodayRow)
                                     <tr style="background-color: #fde047; color: #0f172a; font-weight: 900;">
-                                        <td colspan="8" style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-size: 13.5px;">
+                                        <td colspan="9" style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-size: 13.5px;">
                                             Tổng Nợ Tính Đến {{ now()->format('d/m/Y') }}
                                         </td>
                                         <td style="border: 1px solid #cbd5e1; padding: 9px 12px; text-align: right; white-space: nowrap; font-size: 14px; font-weight: 900; color: {{ $currentDebtVal > 0 ? '#be123c' : '#047857' }};">
@@ -1209,9 +1256,19 @@
                             <tr class="hover:bg-neutral-50/50">
                                 <td class="text-center font-semibold text-neutral-500 py-2">{{ $idx + 1 }}</td>
                                 <td class="py-2">
-                                    <a href="{{ route('orders.show', $order) }}" target="_blank" class="font-bold text-primary-600 hover:underline">
-                                        {{ $order->order_code }}
-                                    </a>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ route('orders.show', $order) }}" target="_blank" class="font-bold text-primary-600 hover:underline">
+                                            {{ $order->order_code }}
+                                        </a>
+                                        @can('view order')
+                                        <button type="button"
+                                            onclick="openOrderPreviewModal({{ $order->id }})"
+                                            class="w-6 h-6 inline-flex items-center justify-center rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-700 transition cursor-pointer"
+                                            title="Xem trước đơn hàng &amp; chụp ảnh gửi Zalo">
+                                            <iconify-icon icon="solar:document-text-bold-duotone" class="text-xs"></iconify-icon>
+                                        </button>
+                                        @endcan
+                                    </div>
                                 </td>
                                 <td class="py-2 font-medium text-neutral-800">{{ $order->customer_name ?: '—' }}</td>
                                 <td class="text-center py-2">
@@ -2791,6 +2848,66 @@ async function downloadCustomerLedgerImage() {
         </div>
     </form>
 </x-modal>
+
+<div id="order-preview-modal-container"></div>
+<script>
+function openOrderPreviewModal(orderId) {
+    const container = document.getElementById('order-preview-modal-container');
+    if (!container) return;
+
+    const loadingEl = document.createElement('div');
+    loadingEl.id = 'preview-order-loading-indicator';
+    loadingEl.style.cssText = 'position:fixed; inset:0; z-index:99999999; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.45); backdrop-filter:blur(2px);';
+    loadingEl.innerHTML = `
+        <div class="bg-white rounded-2xl px-6 py-4 shadow-2xl flex items-center gap-3 border border-neutral-200">
+            <iconify-icon icon="line-md:loading-loop" class="text-2xl text-emerald-600 animate-spin"></iconify-icon>
+            <span class="text-xs font-bold text-neutral-800">Đang tải bản xem trước đơn hàng...</span>
+        </div>
+    `;
+    document.body.appendChild(loadingEl);
+
+    fetch(`/orders/${orderId}/preview`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(res => {
+        if (!res.ok) throw new Error('Không thể tải bản xem trước đơn hàng');
+        return res.text();
+    })
+    .then(html => {
+        loadingEl.remove();
+
+        const oldModal = document.getElementById('preview-order-modal');
+        if (oldModal) oldModal.remove();
+
+        container.innerHTML = html;
+
+        const scripts = container.querySelectorAll('script');
+        scripts.forEach(s => {
+            const newScript = document.createElement('script');
+            if (s.src) {
+                newScript.src = s.src;
+            } else {
+                newScript.textContent = s.textContent;
+            }
+            document.body.appendChild(newScript);
+        });
+
+        if (typeof previewOrder === 'function') {
+            previewOrder();
+        } else {
+            const m = document.getElementById('preview-order-modal');
+            if (m) {
+                m.style.display = 'flex';
+                document.body.style.overflow = 'hidden';
+            }
+        }
+    })
+    .catch(err => {
+        loadingEl.remove();
+        alert(err.message || 'Lỗi khi tải bản xem trước');
+    });
+}
+</script>
 
 <style>
 select.tomselected {

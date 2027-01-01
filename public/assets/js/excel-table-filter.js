@@ -498,7 +498,7 @@
             } else if (sortDir) {
                 btn.innerHTML = `<span style="font-size:13px;font-weight:800;line-height:1;">${sortDir === 'asc' ? '↑' : '↓'}</span>`;
             } else {
-                btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
+                btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
             }
         });
     }
@@ -573,19 +573,19 @@
         style.id = 'excel-auto-filter-styles';
         style.textContent = `
             th.excel-filter-th {
-                padding-right: 30px !important;
+                padding-right: 34px !important;
             }
             .excel-col-filter-btn {
                 position: absolute;
                 right: 4px;
                 top: 50%;
                 transform: translateY(-50%);
-                width: 22px;
-                height: 22px;
+                width: 24px;
+                height: 24px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                border-radius: 4px;
+                border-radius: 5px;
                 border: 1px solid #94a3b8;
                 background: rgba(255, 255, 255, 0.96);
                 color: #334155;
@@ -1195,6 +1195,7 @@
 
     function enhanceTable(table) {
         if (!shouldEnhanceTable(table)) return;
+        ensureStyles();
 
         const leafHeaders = getLeafColumnHeaders(table);
         leafHeaders.forEach(({ th }) => {
@@ -1212,7 +1213,7 @@
             btn.className = 'excel-col-filter-btn ledger-no-capture';
             btn.title = `Lọc & Sắp xếp cột "${title}"`;
             btn.setAttribute('draggable', 'false');
-            btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
+            btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4l4 4 4-4H2z"/></svg>`;
 
             btn.addEventListener('mousedown', e => e.stopPropagation());
             btn.addEventListener('dragstart', e => { e.preventDefault(); e.stopPropagation(); });
@@ -1268,6 +1269,7 @@
 
     function init() {
         if (!isDesktopMode()) return;
+        ensureStyles();
         enhanceAllTables();
 
         const observer = new MutationObserver(mutations => {
