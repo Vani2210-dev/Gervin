@@ -97,13 +97,17 @@ class VehicleController extends Controller
      */
     public function show(Vehicle $vehicle, Request $request)
     {
+        $dateFilter = $this->getDateFilterParams($request);
+        $startDate = $dateFilter['start_date'];
+        $endDate = $dateFilter['end_date'];
+
         $query = $vehicle->fuelLogs()->orderBy('date', 'asc')->orderBy('id', 'asc');
 
-        if ($request->filled('from_date')) {
-            $query->whereDate('date', '>=', $request->from_date);
+        if ($startDate) {
+            $query->whereDate('date', '>=', $startDate);
         }
-        if ($request->filled('to_date')) {
-            $query->whereDate('date', '<=', $request->to_date);
+        if ($endDate) {
+            $query->whereDate('date', '<=', $endDate);
         }
         if ($request->filled('log_type')) {
             $query->where('type', $request->log_type);

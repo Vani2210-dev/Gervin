@@ -66,8 +66,8 @@
             {{-- Phía Phải: Bộ lọc ngày/tháng nhanh, Nút Lọc, Xóa Lọc, Cài Đặt, Nút Xuất Excel --}}
             <div class="flex items-center gap-2 flex-wrap">
 
-                {{-- Bộ lọc Ngày / Tháng linh hoạt --}}
-                <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :showAll="false" :showYear="false" />
+                {{-- Bộ lọc Kỳ & Khoảng ngày thống nhất --}}
+                <x-flexible-date-filter :preset="$datePreset ?? null" :startDate="$filterStartDate ?? null" :endDate="$filterEndDate ?? null" :dateMode="$dateMode" :dateVal="$dateVal" :showAll="true" />
 
                 {{-- Nút Lọc chuẩn giống trang Đơn hàng --}}
                 <button type="button" onclick="openModal('revenue-filter-modal')"
@@ -1426,86 +1426,22 @@
             @endif
             <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
 
-                {{-- 1. Chế độ xem & Thời gian báo cáo --}}
+                {{-- 1. Thời gian báo cáo --}}
                 <div class="space-y-3">
                     <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
                         <iconify-icon icon="lucide:calendar-range" class="text-sm"></iconify-icon>
                         <span>1. Thời gian báo cáo</span>
                     </div>
-                    <div class="grid grid-cols-3 gap-3">
-                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'day' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
-                            onclick="selectFilterViewMode('day')">
-                            <input type="radio" name="view_mode" value="day" class="hidden" {{ $viewMode === 'day' ? 'checked' : '' }} id="filter_mode_day">
-                            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-date-bold-duotone" class="text-base"></iconify-icon>
-                            </div>
-                            <div class="text-xs font-bold text-neutral-900 leading-tight">Theo từng ngày</div>
-                        </label>
-
-                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'range' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
-                            onclick="selectFilterViewMode('range')">
-                            <input type="radio" name="view_mode" value="range" class="hidden" {{ $viewMode === 'range' ? 'checked' : '' }} id="filter_mode_range">
-                            <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-minimalistic-bold-duotone" class="text-base"></iconify-icon>
-                            </div>
-                            <div class="text-xs font-bold text-neutral-900 leading-tight">Khoảng ngày</div>
-                        </label>
-
-                        <label class="filter-mode-card border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 transition-all {{ $viewMode === 'month' ? 'border-primary-600 bg-primary-50/50 shadow-xs' : 'border-neutral-200 bg-white hover:border-neutral-300' }}"
-                            onclick="selectFilterViewMode('month')">
-                            <input type="radio" name="view_mode" value="month" class="hidden" {{ $viewMode === 'month' ? 'checked' : '' }} id="filter_mode_month">
-                            <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                <iconify-icon icon="solar:calendar-bold-duotone" class="text-base"></iconify-icon>
-                            </div>
-                            <div class="text-xs font-bold text-neutral-900 leading-tight">Tổng của tháng</div>
-                        </label>
-                    </div>
-
-                    <div id="filter-date-container" class="{{ $viewMode === 'day' ? 'block' : 'hidden' }}">
-                        <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Ngày xem báo cáo</label>
-                        <input type="date" name="date" id="modal_filter_date" value="{{ $selectedDate }}" max="{{ $todayDate }}"
-                            class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                    </div>
-
-                    <div id="filter-range-container" class="{{ $viewMode === 'range' ? 'block' : 'hidden' }}">
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Từ ngày</label>
-                                <input type="date" name="from_date" id="modal_filter_from_date"
-                                    value="{{ $defaultExportFromDate }}" max="{{ $todayDate }}"
-                                    onchange="handleFilterFromDateChange()"
-                                    class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                            </div>
-                            <div>
-                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đến ngày</label>
-                                <input type="date" name="to_date" id="modal_filter_to_date"
-                                    value="{{ $defaultExportToDate }}" max="{{ $todayDate }}"
-                                    onchange="handleFilterToDateChange()"
-                                    class="form-control rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="filter-month-container" class="{{ $viewMode === 'month' ? 'block' : 'hidden' }}">
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tháng</label>
-                                <select name="month" id="modal_filter_month" class="form-select rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                                    @for($m = 1; $m <= 12; $m++)
-                                        <option value="{{ $m }}" {{ $month == $m ? 'selected' : '' }}>Tháng {{ $m }}</option>
-                                    @endfor
-                                </select>
-                            </div>
-                            <div>
-                                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Năm</label>
-                                <select name="year" id="modal_filter_year" class="form-select rounded-lg text-xs font-semibold border-neutral-300 bg-neutral-50 focus:bg-white w-full">
-                                    @for($y = now()->year - 2; $y <= now()->year + 1; $y++)
-                                        <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>Năm {{ $y }}</option>
-                                    @endfor
-                                </select>
-                            </div>
-                        </div>
-                    </div>
+                    <x-date-filter
+                        :preset="$datePreset ?? null"
+                        :startDate="$filterStartDate ?? null"
+                        :endDate="$filterEndDate ?? null"
+                        :standalone="false"
+                        formId="revenue-filter-form"
+                        prefix="rev_modal_df"
+                        :showAll="true"
+                        class="w-full"
+                    />
                 </div>
 
                 {{-- 2. Khách hàng & Phân loại đơn hàng (Chuẩn giống Lọc đơn hàng) --}}
@@ -1658,13 +1594,15 @@
             form.querySelectorAll('input:not([type="hidden"]):not([type="radio"]), select').forEach(el => {
                 if (el.tomselect) {
                     el.tomselect.clear();
-                } else if (el.id !== 'modal_filter_date' && el.id !== 'modal_filter_from_date' && el.id !== 'modal_filter_to_date' && el.id !== 'modal_filter_month' && el.id !== 'modal_filter_year') {
+                } else if (el.id !== 'rev_modal_df_preset' && el.id !== 'rev_modal_df_start' && el.id !== 'rev_modal_df_end') {
                     el.value = '';
                 }
             });
-            selectFilterViewMode('day');
-            const dateInput = document.getElementById('modal_filter_date');
-            if (dateInput) dateInput.value = '{{ $todayDate }}';
+            const presetEl = document.getElementById('rev_modal_df_preset');
+            if (presetEl) presetEl.value = 'today';
+            if (typeof window.rev_modal_df_onPresetChange === 'function') {
+                window.rev_modal_df_onPresetChange('today');
+            }
         }
 
         let currentTrackingBlock = 'all';
@@ -1839,27 +1777,12 @@
 
         // Validate form bộ lọc trước khi submit
         function validateFilterForm(e) {
-            const rangeRadio = document.getElementById('filter_mode_range');
-            if (rangeRadio && rangeRadio.checked) {
-                const fromInput = document.getElementById('modal_filter_from_date');
-                const toInput = document.getElementById('modal_filter_to_date');
-                if (!fromInput?.value || !toInput?.value) {
-                    alert('Vui lòng chọn đầy đủ Từ ngày và Đến ngày.');
-                    if (e) e.preventDefault();
-                    return false;
-                }
-                if (fromInput.value > toInput.value) {
-                    alert('Lỗi: "Từ ngày" phải nhỏ hơn hoặc bằng "Đến ngày"!');
-                    if (e) e.preventDefault();
-                    return false;
-                }
-                const fromMonth = fromInput.value.substring(0, 7);
-                const toMonth = toInput.value.substring(0, 7);
-                if (fromMonth !== toMonth) {
-                    alert('Lỗi: Khoảng ngày xem báo cáo phải nằm trong cùng một tháng!');
-                    if (e) e.preventDefault();
-                    return false;
-                }
+            const sEl = document.getElementById('rev_modal_df_start');
+            const eEl = document.getElementById('rev_modal_df_end');
+            if (sEl?.value && eEl?.value && sEl.value > eEl.value) {
+                alert('Lỗi: "Từ ngày" phải nhỏ hơn hoặc bằng "Đến ngày"!');
+                if (e) e.preventDefault();
+                return false;
             }
             return true;
         }
@@ -1978,13 +1901,6 @@
                 }
                 if (fromInput.value > toInput.value) {
                     alert('Lỗi: "Từ ngày" phải nhỏ hơn hoặc bằng "Đến ngày"!');
-                    if (e) e.preventDefault();
-                    return false;
-                }
-                const fromMonth = fromInput.value.substring(0, 7);
-                const toMonth = toInput.value.substring(0, 7);
-                if (fromMonth !== toMonth) {
-                    alert('Lỗi: Khoảng ngày xuất phải nằm trong cùng một tháng!');
                     if (e) e.preventDefault();
                     return false;
                 }

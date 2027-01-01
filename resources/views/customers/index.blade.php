@@ -1060,7 +1060,7 @@ function previewCustomerPhotos(photos, custName) {
 
             <div class="form-group md:col-span-2">
                 <label class="form-label font-semibold text-sm text-neutral-600 mb-1.5 block">Thời gian phát sinh / Thanh toán</label>
-                <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :standalone="false" formId="customerFilterModalForm" prefix="modal_cust_fdf" />
+                <x-flexible-date-filter :preset="$dateMode" :startDate="$startDate" :endDate="$endDate" :dateMode="$dateMode" :dateVal="$dateVal" :standalone="false" formId="customerFilterModalForm" prefix="modal_cust_fdf" />
             </div>
         </div>
         <div class="px-6 py-4 border-t border-neutral-200 flex items-center justify-between flex-wrap gap-3">
@@ -2462,12 +2462,25 @@ body > .ts-dropdown {
 @endif
 
 {{-- ===== MODAL XUẤT GỘP EXCEL CHI TIẾT CÔNG NỢ ===== --}}
-<x-modal name="export-bulk-ledgers-modal" maxWidth="md">
+<x-modal name="export-bulk-ledgers-modal" maxWidth="xl">
     @php
-        $bulkDefaultMode = (!empty($startDate) && !empty($endDate)) ? 'range' : 'month';
         $bulkDefaultMonth = $discountMonth ?? now()->format('Y-m');
-        $bulkDefaultStart = !empty($startDate) ? \Carbon\Carbon::parse($startDate)->format('Y-m-d') : now()->startOfMonth()->format('Y-m-d');
-        $bulkDefaultEnd   = !empty($endDate) ? \Carbon\Carbon::parse($endDate)->format('Y-m-d') : now()->format('Y-m-d');
+        $bulkDefaultPreset = (!empty($dateMode) && $dateMode !== 'all') ? $dateMode : 'this_month';
+        if (!empty($startDate) && !empty($endDate)) {
+            $bulkDefaultStart = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+            $bulkDefaultEnd   = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+        } else {
+            $bulkMonthCarbon  = \Carbon\Carbon::parse($bulkDefaultMonth . '-01');
+            $bulkDefaultStart = $bulkMonthCarbon->copy()->startOfMonth()->format('Y-m-d');
+            $bulkDefaultEnd   = $bulkMonthCarbon->copy()->endOfMonth()->format('Y-m-d');
+            if ($bulkDefaultMonth === now()->format('Y-m')) {
+                $bulkDefaultPreset = 'this_month';
+            } elseif ($bulkDefaultMonth === now()->subMonthNoOverflow()->format('Y-m')) {
+                $bulkDefaultPreset = 'last_month';
+            } else {
+                $bulkDefaultPreset = 'custom';
+            }
+        }
     @endphp
     <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
@@ -2493,7 +2506,7 @@ body > .ts-dropdown {
                     }
                 }
             };
-            $renderBulkHidden(request()->except(['page', 'ledger_period_mode', 'ledger_month', 'ledger_start_date', 'ledger_end_date', 'skip_empty']));
+            $renderBulkHidden(request()->except(['page', 'ledger_period_mode', 'ledger_date_preset', 'ledger_month', 'ledger_start_date', 'ledger_end_date', 'skip_empty']));
         @endphp
         <div class="p-6 space-y-4">
             <div class="rounded-xl bg-blue-50/80 border border-blue-200 px-3.5 py-2.5 text-xs text-blue-900 flex items-start gap-2.5">
@@ -2506,47 +2519,19 @@ body > .ts-dropdown {
 
             <div>
                 <label class="form-label font-semibold text-xs text-neutral-700 mb-2 block">Chọn kỳ sao kê sổ chi tiết</label>
-                <div class="grid grid-cols-3 gap-2">
-                    <label class="cursor-pointer">
-                        <input type="radio" name="ledger_period_mode" value="month" class="peer sr-only"
-                            {{ $bulkDefaultMode === 'month' ? 'checked' : '' }}
-                            onchange="toggleBulkLedgerPeriodInputs()">
-                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
-                            Theo tháng
-                        </div>
-                    </label>
-                    <label class="cursor-pointer">
-                        <input type="radio" name="ledger_period_mode" value="range" class="peer sr-only"
-                            {{ $bulkDefaultMode === 'range' ? 'checked' : '' }}
-                            onchange="toggleBulkLedgerPeriodInputs()">
-                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
-                            Từ ngày - Đến ngày
-                        </div>
-                    </label>
-                    <label class="cursor-pointer">
-                        <input type="radio" name="ledger_period_mode" value="all" class="peer sr-only"
-                            onchange="toggleBulkLedgerPeriodInputs()">
-                        <div class="text-center text-xs font-semibold py-2 px-2.5 rounded-lg border border-neutral-200 bg-white text-neutral-700 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
-                            Tất cả thời gian
-                        </div>
-                    </label>
-                </div>
-            </div>
-
-            <div id="bulkLedgerMonthWrap" class="{{ $bulkDefaultMode === 'month' ? '' : 'hidden' }}">
-                <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Tháng công nợ</label>
-                <input type="month" name="ledger_month" value="{{ $bulkDefaultMonth }}" class="form-control rounded-lg text-sm">
-            </div>
-
-            <div id="bulkLedgerRangeWrap" class="grid grid-cols-2 gap-3 {{ $bulkDefaultMode === 'range' ? '' : 'hidden' }}">
-                <div>
-                    <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Từ ngày</label>
-                    <input type="date" name="ledger_start_date" value="{{ $bulkDefaultStart }}" class="form-control rounded-lg text-sm">
-                </div>
-                <div>
-                    <label class="form-label font-semibold text-xs text-neutral-600 mb-1 block">Đến ngày</label>
-                    <input type="date" name="ledger_end_date" value="{{ $bulkDefaultEnd }}" class="form-control rounded-lg text-sm">
-                </div>
+                <x-date-filter
+                    presetName="ledger_date_preset"
+                    startName="ledger_start_date"
+                    endName="ledger_end_date"
+                    :preset="$bulkDefaultPreset"
+                    :startDate="$bulkDefaultStart"
+                    :endDate="$bulkDefaultEnd"
+                    :standalone="false"
+                    formId="exportBulkLedgersForm"
+                    prefix="bulk_ledger_df"
+                    :showAll="true"
+                    class="w-full"
+                />
             </div>
 
             <label class="flex items-center gap-2.5 text-xs text-neutral-700 cursor-pointer pt-1">

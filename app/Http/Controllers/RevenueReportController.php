@@ -25,27 +25,149 @@ class RevenueReportController extends Controller
         });
     }
 
-    /**
-     * Báo cáo doanh thu theo ngày - Bám sát 100% cấu trúc bảng Excel
-     */
-    public function index(Request $request)
+    private function raiseResourceLimits(): void
     {
-        $currentUser = auth()->user();
-        $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
-        $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+        @set_time_limit(180);
+        @ini_set('memory_limit', '512M');
+    }
 
-        $activeTab = $request->input('tab', 'tracking');
-        if (!in_array($activeTab, ['tracking', 'debt', 'yearly_summary', 'collections'], true)) {
-            $activeTab = 'tracking';
+    /**
+     * Resolve unified period preset + start/end dates for revenue & collections reports.
+     */
+    private function resolveReportPeriod(Request $request, string $defaultViewMode = 'day'): array
+    {
+        $todayDate = now()->toDateString();
+
+        $hasModernParams = $request->hasAny(['date_preset', 'start_date', 'end_date', 'filter_start_date', 'filter_end_date']);
+        if ($hasModernParams) {
+            $df = $this->getDateFilterParams($request);
+            $datePreset = $df['preset'];
+            $s = $df['start_date'];
+            $e = $df['end_date'];
+
+            if ($datePreset === 'all' && !$s && !$e) {
+                $minOrderDate = Order::whereNotNhapKho()
+                    ->whereNotIn('status', ['draft', 'cancelled'])
+                    ->whereNotNull('order_date')
+                    ->min(\Illuminate\Support\Facades\DB::raw('DATE(order_date)'));
+                $fromDate = $minOrderDate ? (string) $minOrderDate : Carbon::today()->startOfYear()->toDateString();
+                $toDate = $todayDate;
+                $selectedCarbon = Carbon::parse($fromDate);
+                $toCarbon = Carbon::parse($toDate);
+                if ($selectedCarbon->gt($toCarbon)) {
+                    $fromDate = $toDate;
+                    $selectedCarbon = Carbon::parse($fromDate);
+                }
+
+                return [
+                    'viewMode'        => 'range',
+                    'datePreset'      => 'all',
+                    'filterStartDate' => '',
+                    'filterEndDate'   => '',
+                    'selectedDate'    => $fromDate,
+                    'selectedCarbon'  => $selectedCarbon,
+                    'year'            => $selectedCarbon->year,
+                    'month'           => $selectedCarbon->month,
+                    'fromDate'        => $fromDate,
+                    'toDate'          => $toDate,
+                    'prevDate'        => $selectedCarbon->copy()->subDay()->toDateString(),
+                    'nextDate'        => $toCarbon->copy()->addDay()->toDateString(),
+                    'daysInRange'     => max(1, $selectedCarbon->diffInDays($toCarbon) + 1),
+                    'startOfMonth'    => $selectedCarbon->copy()->startOfMonth()->toDateString(),
+                    'endOfMonth'      => $toCarbon->copy()->endOfMonth()->toDateString(),
+                    'periodStartStr'  => $fromDate,
+                    'periodEndStr'    => $toDate,
+                ];
+            }
+
+            $s = $s ?: $e;
+            $e = $e ?: $s;
+            $fromCarbon = Carbon::parse($s);
+            $toCarbon = Carbon::parse($e);
+            if ($fromCarbon->gt($toCarbon)) {
+                [$fromCarbon, $toCarbon] = [$toCarbon, $fromCarbon];
+            }
+            $s = $fromCarbon->toDateString();
+            $e = $toCarbon->toDateString();
+
+            $isSingleMonth = (substr($s, 0, 7) === substr($e, 0, 7))
+                && ($s === $fromCarbon->copy()->startOfMonth()->toDateString())
+                && ($e === $fromCarbon->copy()->endOfMonth()->toDateString());
+
+            if ($s === $e) {
+                return [
+                    'viewMode'        => 'day',
+                    'datePreset'      => $datePreset,
+                    'filterStartDate' => $s,
+                    'filterEndDate'   => $e,
+                    'selectedDate'    => $s,
+                    'selectedCarbon'  => $fromCarbon,
+                    'year'            => $fromCarbon->year,
+                    'month'           => $fromCarbon->month,
+                    'fromDate'        => $s,
+                    'toDate'          => $e,
+                    'prevDate'        => $fromCarbon->copy()->subDay()->toDateString(),
+                    'nextDate'        => $fromCarbon->copy()->addDay()->toDateString(),
+                    'daysInRange'     => 1,
+                    'startOfMonth'    => $fromCarbon->copy()->startOfMonth()->toDateString(),
+                    'endOfMonth'      => $fromCarbon->copy()->endOfMonth()->toDateString(),
+                    'periodStartStr'  => $s,
+                    'periodEndStr'    => $e,
+                ];
+            }
+
+            if ($isSingleMonth) {
+                return [
+                    'viewMode'        => 'month',
+                    'datePreset'      => $datePreset,
+                    'filterStartDate' => $s,
+                    'filterEndDate'   => $e,
+                    'selectedDate'    => $s,
+                    'selectedCarbon'  => $fromCarbon,
+                    'year'            => $fromCarbon->year,
+                    'month'           => $fromCarbon->month,
+                    'fromDate'        => $s,
+                    'toDate'          => $e,
+                    'prevDate'        => $fromCarbon->copy()->subMonth()->format('Y-m-d'),
+                    'nextDate'        => $fromCarbon->copy()->addMonth()->format('Y-m-d'),
+                    'daysInRange'     => $fromCarbon->daysInMonth,
+                    'startOfMonth'    => $s,
+                    'endOfMonth'      => $e,
+                    'periodStartStr'  => $s,
+                    'periodEndStr'    => $e,
+                ];
+            }
+
+            return [
+                'viewMode'        => 'range',
+                'datePreset'      => $datePreset,
+                'filterStartDate' => $s,
+                'filterEndDate'   => $e,
+                'selectedDate'    => $s,
+                'selectedCarbon'  => $fromCarbon,
+                'year'            => $fromCarbon->year,
+                'month'           => $fromCarbon->month,
+                'fromDate'        => $s,
+                'toDate'          => $e,
+                'prevDate'        => $fromCarbon->copy()->subDay()->toDateString(),
+                'nextDate'        => $toCarbon->copy()->addDay()->toDateString(),
+                'daysInRange'     => max(1, $fromCarbon->diffInDays($toCarbon) + 1),
+                'startOfMonth'    => $fromCarbon->copy()->startOfMonth()->toDateString(),
+                'endOfMonth'      => $toCarbon->copy()->endOfMonth()->toDateString(),
+                'periodStartStr'  => $s,
+                'periodEndStr'    => $e,
+            ];
         }
 
-        // 1. Chế độ xem: 'day' (theo từng ngày), 'range' (khoảng ngày từ... đến...), hoặc 'month' (tổng của tháng; mặc định 'month' khi mở tab Tiền về)
-        $viewMode = $request->input('view_mode', $activeTab === 'collections' ? 'month' : 'day');
-        $todayDate = now()->toDateString();
+        // Legacy fallback: view_mode / date_mode / date_val / year / month / date / from_date / to_date
+        $viewMode = $request->input('view_mode', $defaultViewMode);
         $selectedDate = $request->input('date', $todayDate);
         if ($selectedDate > $todayDate) {
             $selectedDate = $todayDate;
         }
+
+        $yearOverride = $request->input('year');
+        $monthOverride = $request->input('month');
 
         if ($request->filled('date_mode')) {
             $fMode = $request->input('date_mode');
@@ -53,10 +175,8 @@ class RevenueReportController extends Controller
             if ($fMode === 'month') {
                 $viewMode = 'month';
                 if ($fVal && strlen($fVal) >= 7) {
-                    $request->merge([
-                        'year' => (int) substr($fVal, 0, 4),
-                        'month' => (int) substr($fVal, 5, 2),
-                    ]);
+                    $yearOverride = (int) substr($fVal, 0, 4);
+                    $monthOverride = (int) substr($fVal, 5, 2);
                 }
             } elseif ($fMode === 'day') {
                 $viewMode = 'day';
@@ -74,46 +194,135 @@ class RevenueReportController extends Controller
         }
 
         if ($viewMode === 'month') {
-            $year = (int) $request->input('year', now()->year);
-            $month = (int) $request->input('month', now()->month);
+            $year = (int) ($yearOverride ?? now()->year);
+            $month = (int) ($monthOverride ?? now()->month);
             $selectedCarbon = Carbon::createFromDate($year, $month, 1);
             $selectedDate = $selectedCarbon->toDateString();
-            $prevDate = $selectedCarbon->copy()->subMonth()->format('Y-m-d');
-            $nextDate = $selectedCarbon->copy()->addMonth()->format('Y-m-d');
-            $daysInRange = $selectedCarbon->daysInMonth;
-        } elseif ($viewMode === 'range') {
+            $s = $selectedCarbon->copy()->startOfMonth()->toDateString();
+            $e = $selectedCarbon->copy()->endOfMonth()->toDateString();
+            $ym = $selectedCarbon->format('Y-m');
+            $datePreset = ($ym === now()->format('Y-m'))
+                ? 'this_month'
+                : (($ym === now()->subMonthNoOverflow()->format('Y-m')) ? 'last_month' : 'custom');
+
+            return [
+                'viewMode'        => 'month',
+                'datePreset'      => $datePreset,
+                'filterStartDate' => $s,
+                'filterEndDate'   => $e,
+                'selectedDate'    => $selectedDate,
+                'selectedCarbon'  => $selectedCarbon,
+                'year'            => $year,
+                'month'           => $month,
+                'fromDate'        => $s,
+                'toDate'          => $e,
+                'prevDate'        => $selectedCarbon->copy()->subMonth()->format('Y-m-d'),
+                'nextDate'        => $selectedCarbon->copy()->addMonth()->format('Y-m-d'),
+                'daysInRange'     => $selectedCarbon->daysInMonth,
+                'startOfMonth'    => $s,
+                'endOfMonth'      => $e,
+                'periodStartStr'  => $s,
+                'periodEndStr'    => $e,
+            ];
+        }
+
+        if ($viewMode === 'range') {
             $fromCarbon = Carbon::parse($fromDate);
             $toCarbon = Carbon::parse($toDate);
-
-            // Giới hạn khoảng ngày nằm trong cùng một tháng của ngày bắt đầu (giống như xuất Excel)
-            if ($fromCarbon->year !== $toCarbon->year || $fromCarbon->month !== $toCarbon->month) {
-                $toCarbon = $fromCarbon->copy()->endOfMonth();
-            }
             if ($fromCarbon->gt($toCarbon)) {
-                $tmp = $fromCarbon;
-                $fromCarbon = $toCarbon;
-                $toCarbon = $tmp;
+                [$fromCarbon, $toCarbon] = [$toCarbon, $fromCarbon];
             }
-            if ($toCarbon->gt(Carbon::today())) {
-                $toCarbon = Carbon::today();
-            }
-
             $fromDate = $fromCarbon->toDateString();
             $toDate = $toCarbon->toDateString();
-            $selectedCarbon = $fromCarbon;
-            $year = $fromCarbon->year;
-            $month = $fromCarbon->month;
-            $prevDate = $fromCarbon->copy()->subDay()->toDateString();
-            $nextDate = $toCarbon->copy()->addDay()->toDateString();
-            $daysInRange = $fromCarbon->diffInDays($toCarbon) + 1;
-        } else {
-            $selectedCarbon = Carbon::parse($selectedDate);
-            $year = $selectedCarbon->year;
-            $month = $selectedCarbon->month;
-            $prevDate = $selectedCarbon->copy()->subDay()->toDateString();
-            $nextDate = $selectedCarbon->copy()->addDay()->toDateString();
-            $daysInRange = 1;
+
+            return [
+                'viewMode'        => 'range',
+                'datePreset'      => 'custom',
+                'filterStartDate' => $fromDate,
+                'filterEndDate'   => $toDate,
+                'selectedDate'    => $fromDate,
+                'selectedCarbon'  => $fromCarbon,
+                'year'            => $fromCarbon->year,
+                'month'           => $fromCarbon->month,
+                'fromDate'        => $fromDate,
+                'toDate'          => $toDate,
+                'prevDate'        => $fromCarbon->copy()->subDay()->toDateString(),
+                'nextDate'        => $toCarbon->copy()->addDay()->toDateString(),
+                'daysInRange'     => max(1, $fromCarbon->diffInDays($toCarbon) + 1),
+                'startOfMonth'    => $fromCarbon->copy()->startOfMonth()->toDateString(),
+                'endOfMonth'      => $toCarbon->copy()->endOfMonth()->toDateString(),
+                'periodStartStr'  => $fromDate,
+                'periodEndStr'    => $toDate,
+            ];
         }
+
+        try {
+            $selectedCarbon = Carbon::parse($selectedDate);
+        } catch (\Throwable $e) {
+            $selectedCarbon = Carbon::today();
+        }
+        $selectedDate = $selectedCarbon->toDateString();
+        $datePreset = ($selectedDate === $todayDate)
+            ? 'today'
+            : (($selectedDate === Carbon::yesterday()->toDateString()) ? 'yesterday' : 'custom');
+
+        return [
+            'viewMode'        => 'day',
+            'datePreset'      => $datePreset,
+            'filterStartDate' => $selectedDate,
+            'filterEndDate'   => $selectedDate,
+            'selectedDate'    => $selectedDate,
+            'selectedCarbon'  => $selectedCarbon,
+            'year'            => $selectedCarbon->year,
+            'month'           => $selectedCarbon->month,
+            'fromDate'        => $selectedDate,
+            'toDate'          => $selectedDate,
+            'prevDate'        => $selectedCarbon->copy()->subDay()->toDateString(),
+            'nextDate'        => $selectedCarbon->copy()->addDay()->toDateString(),
+            'daysInRange'     => 1,
+            'startOfMonth'    => $selectedCarbon->copy()->startOfMonth()->toDateString(),
+            'endOfMonth'      => $selectedCarbon->copy()->endOfMonth()->toDateString(),
+            'periodStartStr'  => $selectedDate,
+            'periodEndStr'    => $selectedDate,
+        ];
+    }
+
+    /**
+     * Báo cáo doanh thu theo ngày - Bám sát 100% cấu trúc bảng Excel
+     */
+    public function index(Request $request)
+    {
+        $this->raiseResourceLimits();
+
+        $currentUser = auth()->user();
+        $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
+        $isAdmin = $currentUser && $currentUser->hasRole('Admin');
+
+        $activeTab = $request->input('tab', 'tracking');
+        if (!in_array($activeTab, ['tracking', 'debt', 'yearly_summary', 'collections'], true)) {
+            $activeTab = 'tracking';
+        }
+
+        // 1. Chế độ xem & Kỳ báo cáo
+        $todayDate = now()->toDateString();
+        $period = $this->resolveReportPeriod($request, $activeTab === 'collections' ? 'month' : 'day');
+        $viewMode        = $period['viewMode'];
+        $datePreset      = $period['datePreset'];
+        $filterStartDate = $period['filterStartDate'];
+        $filterEndDate   = $period['filterEndDate'];
+        $selectedDate    = $period['selectedDate'];
+        $selectedCarbon  = $period['selectedCarbon'];
+        $year            = $period['year'];
+        $month           = $period['month'];
+        $fromDate        = $period['fromDate'];
+        $toDate          = $period['toDate'];
+        $prevDate        = $period['prevDate'];
+        $nextDate        = $period['nextDate'];
+        $daysInRange     = $period['daysInRange'];
+        $startOfMonth    = $period['startOfMonth'];
+        $endOfMonth      = $period['endOfMonth'];
+        $periodStartStr  = $period['periodStartStr'];
+        $periodEndStr    = $period['periodEndStr'];
 
         // 2. Mục tiêu doanh thu tháng & ngày từ CSDL (bảng revenue_targets)
         $targetRecord = RevenueTarget::where('year', $year)->where('month', $month)->first();
@@ -177,12 +386,6 @@ class RevenueReportController extends Controller
         }
         $customersById = $customers->keyBy('id');
         $customerIds = $customers->pluck('id')->all();
-        $startOfMonth = ($viewMode === 'range')
-            ? Carbon::parse($fromDate)->startOfMonth()->toDateString()
-            : $selectedCarbon->copy()->startOfMonth()->toDateString();
-        $endOfMonth = ($viewMode === 'range')
-            ? Carbon::parse($toDate)->endOfMonth()->toDateString()
-            : $selectedCarbon->copy()->endOfMonth()->toDateString();
 
         // 4. Lấy đơn hàng và thanh toán từ đầu tháng được chọn trở đi (sử dụng >= yyyy-mm-dd 00:00:00 để tận dụng index DB)
         $monthOrders = new \Illuminate\Database\Eloquent\Collection();
@@ -221,9 +424,6 @@ class RevenueReportController extends Controller
             $rawPd = $mp->getRawOriginal('payment_date') ?? (string) $mp->payment_date;
             $mp->_date_str = substr((string) $rawPd, 0, 10);
         }
-
-        $periodStartStr = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
-        $periodEndStr = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
 
         $periodOrders = $monthOrders->filter(fn($o) => $o->_date_str >= $periodStartStr && $o->_date_str <= $periodEndStr)->values();
         $periodPayments = $monthPayments->filter(fn($p) => $p->_date_str >= $periodStartStr && $p->_date_str <= $periodEndStr)->values();
@@ -267,6 +467,11 @@ class RevenueReportController extends Controller
 
         if ($reportFilters['filter_supply_code'] !== '') {
             $periodOrders->loadMissing('supplies');
+        }
+        $reworkPeriodOrders = $periodOrders->filter(fn($o) => $o->relation_type === 'rework')->values();
+        if ($reworkPeriodOrders->isNotEmpty()) {
+            (new \Illuminate\Database\Eloquent\Collection($reworkPeriodOrders->all()))
+                ->loadMissing('supplies:id,order_id,order_supply_code,supply_name');
         }
         $hasOrderFilters = $this->hasActiveOrderFilters($reportFilters);
 
@@ -364,7 +569,10 @@ class RevenueReportController extends Controller
             $cFlywoodCommercial = 0.0;
 
             foreach ($cRevOrders as $ro) {
-                if ($ro->relation_type === 'warranty') {
+                $isReworkOrder = ($ro->relation_type === 'rework');
+                $isReworkWithGv = $isReworkOrder && strtolower((string) $ro->type) !== 'glass' && $ro->hasGvSupplies();
+
+                if ($ro->relation_type === 'warranty' || ($isReworkOrder && !$isReworkWithGv)) {
                     $cAcrylicWarranty++;
                     continue;
                 }
@@ -372,7 +580,7 @@ class RevenueReportController extends Controller
                     continue;
                 }
                 $rAmt = (float) $ro->total_amount;
-                if ($ro->type === 'acrylic') {
+                if ($ro->type === 'acrylic' || $isReworkWithGv) {
                     $cAcrylicMain += $rAmt;
                 } elseif ($ro->type === 'glass') {
                     $cGlass += $rAmt;
@@ -597,7 +805,8 @@ class RevenueReportController extends Controller
             'displayDebtVsPolicy', 'debtVsPolicyPercent', 'displayLaminateCommercial', 'displayFlywoodCommercial',
             'staffUsers', 'filterUserId', 'selectedStaffUser', 'search', 'orderTypeFilter',
             'filterCustomers', 'marketGroups', 'reportFilters',
-            'dateMode', 'dateVal', 'activeTab', 'trackingReport',
+            'dateMode', 'dateVal', 'datePreset', 'filterStartDate', 'filterEndDate', 'periodStartStr', 'periodEndStr',
+            'activeTab', 'trackingReport',
             'summaryYear', 'yearlySummaryReport', 'collectionsReport'
         ));
     }
@@ -607,6 +816,8 @@ class RevenueReportController extends Controller
      */
     public function export(Request $request)
     {
+        $this->raiseResourceLimits();
+
         $currentUser = auth()->user();
         $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
         $isAdmin = $currentUser && $currentUser->hasRole('Admin');
@@ -626,10 +837,6 @@ class RevenueReportController extends Controller
             $fromCarbon = Carbon::parse($fromDate);
             $toCarbon = Carbon::parse($toDate);
 
-            // Giới hạn trong cùng một tháng của ngày bắt đầu
-            if ($fromCarbon->year !== $toCarbon->year || $fromCarbon->month !== $toCarbon->month) {
-                $toCarbon = $fromCarbon->copy()->endOfMonth();
-            }
             if ($fromCarbon->gt($toCarbon)) {
                 $tmp = $fromCarbon;
                 $fromCarbon = $toCarbon;
@@ -637,6 +844,9 @@ class RevenueReportController extends Controller
             }
             if ($toCarbon->gt(Carbon::today())) {
                 $toCarbon = Carbon::today();
+            }
+            if ($fromCarbon->diffInDays($toCarbon) > 366) {
+                $toCarbon = $fromCarbon->copy()->addDays(366);
             }
             $dates = [];
             $cur = $fromCarbon->copy();
@@ -980,8 +1190,21 @@ class RevenueReportController extends Controller
                 $cPeriodPayments = $monthPayments->where('customer_id', $cust->id)
                     ->filter(fn($p) => Carbon::parse($p->payment_date)->toDateString() >= $periodStartDateStr && Carbon::parse($p->payment_date)->toDateString() <= $periodEndDateStr);
 
-                $cMonthAcrylicM = (float) $cPeriodOrders->where('type', 'acrylic')->filter(fn($o) => $o->relation_type !== 'warranty' && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cMonthAcrylicW = (float) $cPeriodOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
+                $cMonthAcrylicM = (float) $cPeriodOrders->filter(function ($o) {
+                    if ($o->board_return_status === 'returned' || $o->relation_type === 'warranty') {
+                        return false;
+                    }
+                    if ($o->relation_type === 'rework') {
+                        return strtolower((string) $o->type) !== 'glass' && $o->hasGvSupplies();
+                    }
+                    return $o->type === 'acrylic';
+                })->sum('total_amount');
+                $cMonthAcrylicW = (float) $cPeriodOrders->filter(function ($o) {
+                    if ($o->relation_type === 'warranty') {
+                        return true;
+                    }
+                    return $o->relation_type === 'rework' && !(strtolower((string) $o->type) !== 'glass' && $o->hasGvSupplies());
+                })->sum('total_amount');
                 $cMonthGlass = (float) $cPeriodOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cMonthLaminateTM = (float) $cPeriodOrders->filter(fn($o) => in_array($o->type, ['min_late', 'min_late_bm'], true))
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
@@ -1239,8 +1462,21 @@ class RevenueReportController extends Controller
                     }
                 }
 
-                $cAcrylicM = (float) $cDayOrders->where('type', 'acrylic')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
-                $cAcrylicW = (float) $cDayOrders->filter(fn($o) => in_array($o->relation_type, ['warranty', 'rework'], true))->sum('total_amount');
+                $cAcrylicM = (float) $cDayOrders->filter(function ($o) {
+                    if ($o->board_return_status === 'returned' || $o->relation_type === 'warranty') {
+                        return false;
+                    }
+                    if ($o->relation_type === 'rework') {
+                        return strtolower((string) $o->type) !== 'glass' && $o->hasGvSupplies();
+                    }
+                    return $o->type === 'acrylic';
+                })->sum('total_amount');
+                $cAcrylicW = (float) $cDayOrders->filter(function ($o) {
+                    if ($o->relation_type === 'warranty') {
+                        return true;
+                    }
+                    return $o->relation_type === 'rework' && !(strtolower((string) $o->type) !== 'glass' && $o->hasGvSupplies());
+                })->sum('total_amount');
                 $cGla = (float) $cDayOrders->where('type', 'glass')->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')->sum('total_amount');
                 $cLam = (float) $cDayOrders->filter(fn($o) => in_array($o->type, ['min_late', 'min_late_bm'], true))
                     ->filter(fn($o) => !in_array($o->relation_type, ['warranty', 'rework'], true) && $o->board_return_status !== 'returned')
@@ -1516,7 +1752,9 @@ class RevenueReportController extends Controller
             || ($orderCode !== '' && (preg_match('/-\d+$/', $orderCode) === 1 || preg_match('/^\d+\.\d+\.\d+$/', $orderCode) === 1));
 
         $isGlass = ($order->type === 'glass');
-        $isWarranty = in_array($order->relation_type, ['warranty', 'rework'], true);
+        $isReworkOrder = ($order->relation_type === 'rework');
+        $isReworkWithGv = $isReworkOrder && !$isGlass && $order->hasGvSupplies();
+        $isWarranty = ($order->relation_type === 'warranty') || ($isReworkOrder && !$isReworkWithGv);
 
         $custCode = strtoupper(trim((string) ($order->customer?->customer_code ?? '')));
         $custName = mb_strtoupper(trim((string) ($order->customer?->name ?? $order->customer_name ?? '')));
@@ -1573,6 +1811,14 @@ class RevenueReportController extends Controller
         } else {
             if ($isWarranty) {
                 $bucket = 'lic_warranty';
+            } elseif ($isReworkWithGv) {
+                if ($isMayHouse) {
+                    $bucket = 'lic_may_house_lic';
+                } elseif ($isDiscountNoKd) {
+                    $bucket = 'lic_discount_no_kd';
+                } else {
+                    $bucket = 'lic_main';
+                }
             } elseif ($isMayHouse) {
                 $bucket = in_array(strtolower((string) $order->type), ['min_late', 'min_late_bm', 'flywood'], true)
                     ? 'lic_may_house_min_late'
@@ -2193,6 +2439,8 @@ class RevenueReportController extends Controller
      */
     public function exportYearlySummary(Request $request)
     {
+        $this->raiseResourceLimits();
+
         $currentUser = auth()->user();
         $canViewAll = $currentUser && $currentUser->canViewAllMarketGroups();
         $filterUserId = $canViewAll ? $request->input('user_id') : null;
@@ -2428,9 +2676,9 @@ class RevenueReportController extends Controller
                     $ordersChunk->loadMissing('supplies:id,order_id,supply_name,order_supply_code');
                 }
 
-                $minLateChunk = $ordersChunk->filter(fn($o) => strtolower((string) $o->type) === 'min_late')->values();
-                if ($minLateChunk->isNotEmpty()) {
-                    (new \Illuminate\Database\Eloquent\Collection($minLateChunk->all()))
+                $reworkMinLateChunk = $ordersChunk->filter(fn($o) => strtolower((string) $o->type) === 'min_late' || $o->relation_type === 'rework')->values();
+                if ($reworkMinLateChunk->isNotEmpty()) {
+                    (new \Illuminate\Database\Eloquent\Collection($reworkMinLateChunk->all()))
                         ->loadMissing([
                             'supplies:id,order_id,supply_name,order_supply_code',
                             'supplies.minLateItems:id,order_supply_id,name',
@@ -2498,6 +2746,8 @@ class RevenueReportController extends Controller
      */
     public function exportCollections(Request $request)
     {
+        $this->raiseResourceLimits();
+
         $data = $this->buildCollectionsReportData($request);
         $rows = $data['tableRows'];
         $totals = $data['totals'];
@@ -2632,78 +2882,21 @@ class RevenueReportController extends Controller
         $isAdmin = $currentUser && $currentUser->hasRole('Admin');
 
         $todayDate = now()->toDateString();
-        $viewMode = $request->input('view_mode', 'month');
-        $selectedDate = $request->input('date', $todayDate);
-        if ($selectedDate > $todayDate) {
-            $selectedDate = $todayDate;
-        }
-
-        if ($request->filled('date_mode')) {
-            $fMode = $request->input('date_mode');
-            $fVal  = $request->input('date_val');
-            if ($fMode === 'month') {
-                $viewMode = 'month';
-                if ($fVal && strlen($fVal) >= 7) {
-                    $request->merge([
-                        'year'  => (int) substr($fVal, 0, 4),
-                        'month' => (int) substr($fVal, 5, 2),
-                    ]);
-                }
-            } elseif ($fMode === 'day') {
-                $viewMode = 'day';
-                if ($fVal) {
-                    $selectedDate = $fVal;
-                }
-            }
-        }
-
-        $fromDate = $request->input('from_date');
-        $toDate = $request->input('to_date');
-        if (!$fromDate || !$toDate) {
-            $fromDate = Carbon::today()->startOfMonth()->toDateString();
-            $toDate = $todayDate;
-        }
-
-        if ($viewMode === 'range') {
-            $fromCarbon = Carbon::parse($fromDate);
-            $toCarbon = Carbon::parse($toDate);
-            if ($fromCarbon->year !== $toCarbon->year || $fromCarbon->month !== $toCarbon->month) {
-                $toCarbon = $fromCarbon->copy()->endOfMonth();
-            }
-            if ($fromCarbon->gt($toCarbon)) {
-                $tmp = $fromCarbon;
-                $fromCarbon = $toCarbon;
-                $toCarbon = $tmp;
-            }
-            if ($toCarbon->gt(Carbon::today())) {
-                $toCarbon = Carbon::today();
-            }
-            $fromDate = $fromCarbon->toDateString();
-            $toDate = $toCarbon->toDateString();
-            $selectedCarbon = $fromCarbon;
-            $year = $fromCarbon->year;
-            $month = $fromCarbon->month;
-        } elseif ($viewMode === 'day') {
-            $selectedCarbon = Carbon::parse($selectedDate);
-            $year = $selectedCarbon->year;
-            $month = $selectedCarbon->month;
-        } else {
-            $viewMode = 'month';
-            $year = (int) $request->input('year', now()->year);
-            $month = (int) $request->input('month', now()->month);
-            $selectedCarbon = Carbon::createFromDate($year, $month, 1);
-            $selectedDate = $selectedCarbon->toDateString();
-        }
-
-        $startOfMonth = ($viewMode === 'range')
-            ? Carbon::parse($fromDate)->startOfMonth()->toDateString()
-            : $selectedCarbon->copy()->startOfMonth()->toDateString();
-        $endOfMonth = ($viewMode === 'range')
-            ? Carbon::parse($toDate)->endOfMonth()->toDateString()
-            : $selectedCarbon->copy()->endOfMonth()->toDateString();
-
-        $periodStartStr = ($viewMode === 'month') ? $startOfMonth : (($viewMode === 'range') ? $fromDate : $selectedDate);
-        $periodEndStr = ($viewMode === 'month') ? $endOfMonth : (($viewMode === 'range') ? $toDate : $selectedDate);
+        $period = $this->resolveReportPeriod($request, 'month');
+        $viewMode        = $period['viewMode'];
+        $datePreset      = $period['datePreset'];
+        $filterStartDate = $period['filterStartDate'];
+        $filterEndDate   = $period['filterEndDate'];
+        $selectedDate    = $period['selectedDate'];
+        $selectedCarbon  = $period['selectedCarbon'];
+        $year            = $period['year'];
+        $month           = $period['month'];
+        $fromDate        = $period['fromDate'];
+        $toDate          = $period['toDate'];
+        $startOfMonth    = $period['startOfMonth'];
+        $endOfMonth      = $period['endOfMonth'];
+        $periodStartStr  = $period['periodStartStr'];
+        $periodEndStr    = $period['periodEndStr'];
 
         $customerQuery = Customer::with('users:id,name')
             ->whereNotIn('customer_code', ['NK', 'NHAPKHO'])
@@ -2795,8 +2988,8 @@ class RevenueReportController extends Controller
         $histMinLateOrders = $monthOrders->filter(function ($mo) use ($calcStartDate, $periodEndStr) {
             return $mo->_date_str >= $calcStartDate
                 && $mo->_date_str <= $periodEndStr
-                && $mo->type === 'min_late'
-                && !in_array($mo->relation_type, ['warranty', 'rework'], true)
+                && ($mo->type === 'min_late' || $mo->relation_type === 'rework')
+                && $mo->relation_type !== 'warranty'
                 && $mo->board_return_status !== 'returned';
         })->values();
         if ($histMinLateOrders->isNotEmpty()) {
@@ -2833,6 +3026,9 @@ class RevenueReportController extends Controller
         };
 
         $classifyCollectionBucket = function (Order $ro): string {
+            if ($ro->relation_type === 'rework' && strtolower((string) $ro->type) !== 'glass' && $ro->hasGvSupplies()) {
+                return 'acrylic';
+            }
             $oTypeLower = strtolower((string) $ro->type);
             if ($oTypeLower === 'acrylic') {
                 return 'acrylic';
@@ -2882,7 +3078,8 @@ class RevenueReportController extends Controller
                     }
                 }
 
-                if ($dStr > $periodEndStr || in_array($mo->relation_type, ['warranty', 'rework'], true) || $mo->board_return_status === 'returned') {
+                $isReworkGvOrder = ($mo->relation_type === 'rework') && strtolower((string) $mo->type) !== 'glass' && $mo->hasGvSupplies();
+                if ($dStr > $periodEndStr || $mo->relation_type === 'warranty' || ($mo->relation_type === 'rework' && !$isReworkGvOrder) || $mo->board_return_status === 'returned') {
                     continue;
                 }
                 if ($dStr >= $periodStartStr) {
@@ -3094,7 +3291,7 @@ class RevenueReportController extends Controller
             'selectedDate', 'selectedCarbon', 'year', 'month', 'fromDate', 'toDate', 'todayDate',
             'tableRows', 'totals', 'staffUsers', 'filterUserId', 'selectedStaffUser',
             'search', 'orderTypeFilter', 'filterCustomers', 'marketGroups', 'reportFilters',
-            'dateMode', 'dateVal'
+            'dateMode', 'dateVal', 'datePreset', 'filterStartDate', 'filterEndDate', 'periodStartStr', 'periodEndStr'
         );
     }
 }

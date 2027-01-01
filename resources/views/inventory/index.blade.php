@@ -676,19 +676,10 @@
                 </select>
             </div>
 
-            {{-- Khoảng ngày phát sinh tùy chọn --}}
+            {{-- Kỳ & Khoảng ngày phát sinh --}}
             <div class="border-t border-neutral-200 pt-3">
-                <label class="form-label text-xs font-semibold text-neutral-700 mb-1 block">Hoặc lọc theo khoảng ngày phát sinh</label>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <span class="text-[11px] text-neutral-500 block mb-1">Từ ngày</span>
-                        <input type="date" name="filter_start_date" value="{{ request('filter_start_date') }}" class="form-control rounded-lg w-full border-neutral-300 px-3 py-2 text-xs">
-                    </div>
-                    <div>
-                        <span class="text-[11px] text-neutral-500 block mb-1">Đến ngày</span>
-                        <input type="date" name="filter_end_date" value="{{ request('filter_end_date') }}" class="form-control rounded-lg w-full border-neutral-300 px-3 py-2 text-xs">
-                    </div>
-                </div>
+                <label class="form-label text-xs font-semibold text-neutral-700 mb-1.5 block">Kỳ &amp; Khoảng ngày phát sinh</label>
+                <x-date-filter :standalone="false" formId="inventoryFilterForm" prefix="inv_modal_df" :showAll="true" class="w-full" />
             </div>
         </div>
 

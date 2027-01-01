@@ -154,8 +154,8 @@
             </button>
         </form>
 
-        {{-- Bộ lọc Ngày / Tháng / Năm linh hoạt (1 ô date duy nhất) --}}
-        <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" />
+        {{-- Bộ lọc Kỳ & Khoảng ngày thống nhất --}}
+        <x-flexible-date-filter :preset="$dateMode" :startDate="$startDate" :endDate="$endDate" :dateMode="$dateMode" :dateVal="$dateVal" />
 
         {{-- Nút toggle chỉ xem khách có cập nhật trong kỳ & Ô tìm kiếm --}}
         <div class="flex flex-wrap items-center gap-3">

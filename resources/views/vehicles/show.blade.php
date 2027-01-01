@@ -139,31 +139,21 @@
 {{-- Bộ lọc & Bảng nhật ký --}}
 <div class="bg-white border border-neutral-200 rounded-2xl shadow-2xs overflow-hidden mb-8">
     <div class="p-4 border-b border-neutral-200 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-neutral-50/50">
-        <form method="GET" action="{{ route('vehicles.show', $vehicle->id) }}" class="flex flex-wrap items-center gap-2">
-            <div class="flex items-center gap-2 text-xs text-neutral-600">
-                <span>Từ ngày:</span>
-                <input type="date" name="from_date" value="{{ request('from_date') }}"
-                       class="px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white">
-            </div>
+        <form method="GET" action="{{ route('vehicles.show', $vehicle->id) }}" id="vehicleShowFilterForm" class="flex flex-wrap items-center gap-2">
+            <x-date-filter :standalone="false" formId="vehicleShowFilterForm" prefix="veh_show_df" :showAll="true" />
 
-            <div class="flex items-center gap-2 text-xs text-neutral-600">
-                <span>Đến ngày:</span>
-                <input type="date" name="to_date" value="{{ request('to_date') }}"
-                       class="px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white">
-            </div>
-
-            <select name="log_type" class="px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white">
+            <select name="log_type" class="px-3 py-1.5 text-xs border border-neutral-300 rounded-lg bg-white">
                 <option value="">-- Tất cả loại --</option>
                 <option value="fuel" {{ request('log_type') == 'fuel' ? 'selected' : '' }}>Chỉ lần đổ dầu</option>
                 <option value="oil_change" {{ request('log_type') == 'oil_change' ? 'selected' : '' }}>Chỉ lần thay dầu</option>
             </select>
 
-            <button type="submit" class="px-3 py-2 bg-neutral-800 hover:bg-neutral-900 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1">
-                <iconify-icon icon="lucide:filter"></iconify-icon> Lọc
+            <button type="submit" class="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1">
+                <iconify-icon icon="lucide:filter"></iconify-icon> Lấy dữ liệu
             </button>
 
-            @if(request()->anyFilled(['from_date', 'to_date', 'log_type']))
-            <a href="{{ route('vehicles.show', $vehicle->id) }}" class="px-3 py-2 text-xs text-neutral-500 hover:text-neutral-700">
+            @if(request()->anyFilled(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'log_type']) && request('date_preset') !== 'all')
+            <a href="{{ route('vehicles.show', $vehicle->id) }}" class="px-3 py-1.5 text-xs text-neutral-500 hover:text-neutral-700">
                 Đặt lại
             </a>
             @endif

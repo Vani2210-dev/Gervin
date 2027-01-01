@@ -40,7 +40,7 @@
 
             {{-- Phía Phải: Bộ lọc ngày/tháng, Lọc chi tiết, Xóa lọc, Xuất Excel --}}
             <div class="flex items-center gap-2 flex-wrap">
-                <x-flexible-date-filter :dateMode="$dateMode" :dateVal="$dateVal" :showAll="false" :showYear="false" />
+                <x-flexible-date-filter :preset="$datePreset ?? null" :startDate="$filterStartDate ?? null" :endDate="$filterEndDate ?? null" :dateMode="$dateMode" :dateVal="$dateVal" :showAll="true" />
 
                 <button type="button" onclick="openModal('collections-filter-modal')"
                     class="btn bg-light-600 text-sm btn-sm px-2.5 py-2 rounded-lg flex items-center gap-2 {{ $activeFilterCount > 0 ? 'border border-primary-300 text-primary-700 font-semibold' : '' }}">
@@ -345,55 +345,16 @@
             <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
                 <div class="space-y-3">
                     <div class="text-xs font-bold uppercase tracking-wider text-primary-700 border-b border-neutral-100 pb-1.5">1. Thời gian báo cáo</div>
-                    <div class="grid grid-cols-3 gap-3">
-                        <label class="border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 {{ $viewMode === 'month' ? 'border-primary-600 bg-primary-50/50' : 'border-neutral-200 bg-white' }}" onclick="selectColFilterMode('month')">
-                            <input type="radio" name="view_mode" value="month" id="col_mode_month" class="hidden" {{ $viewMode === 'month' ? 'checked' : '' }}>
-                            <span class="text-xs font-bold">Theo Tháng</span>
-                        </label>
-                        <label class="border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 {{ $viewMode === 'range' ? 'border-primary-600 bg-primary-50/50' : 'border-neutral-200 bg-white' }}" onclick="selectColFilterMode('range')">
-                            <input type="radio" name="view_mode" value="range" id="col_mode_range" class="hidden" {{ $viewMode === 'range' ? 'checked' : '' }}>
-                            <span class="text-xs font-bold">Khoảng Ngày</span>
-                        </label>
-                        <label class="border-2 rounded-xl p-2.5 cursor-pointer flex flex-col items-center text-center gap-1 {{ $viewMode === 'day' ? 'border-primary-600 bg-primary-50/50' : 'border-neutral-200 bg-white' }}" onclick="selectColFilterMode('day')">
-                            <input type="radio" name="view_mode" value="day" id="col_mode_day" class="hidden" {{ $viewMode === 'day' ? 'checked' : '' }}>
-                            <span class="text-xs font-bold">Theo Ngày</span>
-                        </label>
-                    </div>
-
-                    <div id="col-filter-month-wrap" class="{{ $viewMode === 'month' ? 'grid grid-cols-2 gap-3' : 'hidden' }}">
-                        <div>
-                            <label class="text-xs font-semibold text-neutral-600 mb-1 block">Tháng</label>
-                            <select name="month" class="form-select rounded-lg text-xs">
-                                @for($m = 1; $m <= 12; $m++)
-                                    <option value="{{ $m }}" {{ $month == $m ? 'selected' : '' }}>Tháng {{ $m }}</option>
-                                @endfor
-                            </select>
-                        </div>
-                        <div>
-                            <label class="text-xs font-semibold text-neutral-600 mb-1 block">Năm</label>
-                            <select name="year" class="form-select rounded-lg text-xs">
-                                @for($y = now()->year - 2; $y <= now()->year + 1; $y++)
-                                    <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>Năm {{ $y }}</option>
-                                @endfor
-                            </select>
-                        </div>
-                    </div>
-
-                    <div id="col-filter-range-wrap" class="{{ $viewMode === 'range' ? 'grid grid-cols-2 gap-3' : 'hidden' }}">
-                        <div>
-                            <label class="text-xs font-semibold text-neutral-600 mb-1 block">Từ ngày</label>
-                            <input type="date" name="from_date" value="{{ $fromDate }}" max="{{ $todayDate }}" class="form-control rounded-lg text-xs">
-                        </div>
-                        <div>
-                            <label class="text-xs font-semibold text-neutral-600 mb-1 block">Đến ngày</label>
-                            <input type="date" name="to_date" value="{{ $toDate }}" max="{{ $todayDate }}" class="form-control rounded-lg text-xs">
-                        </div>
-                    </div>
-
-                    <div id="col-filter-day-wrap" class="{{ $viewMode === 'day' ? 'block' : 'hidden' }}">
-                        <label class="text-xs font-semibold text-neutral-600 mb-1 block">Ngày</label>
-                        <input type="date" name="date" value="{{ $selectedDate }}" max="{{ $todayDate }}" class="form-control rounded-lg text-xs">
-                    </div>
+                    <x-date-filter
+                        :preset="$datePreset ?? null"
+                        :startDate="$filterStartDate ?? null"
+                        :endDate="$filterEndDate ?? null"
+                        :standalone="false"
+                        formId="collections-filter-form"
+                        prefix="col_modal_df"
+                        :showAll="true"
+                        class="w-full"
+                    />
                 </div>
 
                 <div class="space-y-3">

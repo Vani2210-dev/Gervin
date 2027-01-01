@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Support\DateFilterHelper;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -9,44 +10,64 @@ use Illuminate\Http\Request;
 trait HasDateFilter
 {
     /**
+     * Resolve [start_date, end_date] (YYYY-MM-DD or null) for a named period preset.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public static function resolvePresetDates(string $preset, ?Carbon $referenceDate = null): array
+    {
+        return DateFilterHelper::resolvePresetDates($preset, $referenceDate);
+    }
+
+    /**
      * Parse date filter from request.
-     * Supports:
-     * - date_preset: today, yesterday, 7_days, this_month, last_month, this_year, all, custom
-     * - start_date, end_date (or from_date, to_date, filter_start_date, filter_end_date)
-     * - date_mode, date_val (legacy)
      */
     public function getDateFilterParams(?Request $request = null): array
     {
         $request = $request ?? request();
 
         $preset = $request->input('date_preset');
-        $startDate = $request->input('start_date') 
-            ?? $request->input('from_date') 
+        $startDate = $request->input('start_date')
+            ?? $request->input('from_date')
             ?? $request->input('filter_start_date');
-        $endDate = $request->input('end_date') 
-            ?? $request->input('to_date') 
+        $endDate = $request->input('end_date')
+            ?? $request->input('to_date')
             ?? $request->input('filter_end_date');
 
-        // Check legacy date_mode & date_val
+        $startDate = $startDate !== null ? trim((string) $startDate) : null;
+        $endDate = $endDate !== null ? trim((string) $endDate) : null;
+        if ($startDate === '') $startDate = null;
+        if ($endDate === '') $endDate = null;
+
+        // Check legacy date_mode & date_val when no modern preset or range is given
         $dateMode = $request->input('date_mode');
         $dateVal = $request->input('date_val');
 
-        if (!$preset && $dateMode) {
+        if (!$preset && $dateMode && !$startDate && !$endDate) {
             if ($dateMode === 'day' && $dateVal) {
-                $startDate = $dateVal;
-                $endDate = $dateVal;
-                $preset = ($dateVal === Carbon::today()->toDateString()) ? 'today' : 'custom';
+                try {
+                    $d = Carbon::parse($dateVal)->toDateString();
+                    $startDate = $d;
+                    $endDate = $d;
+                    $preset = ($d === Carbon::today()->toDateString())
+                        ? 'today'
+                        : (($d === Carbon::yesterday()->toDateString()) ? 'yesterday' : 'custom');
+                } catch (\Throwable $e) {}
             } elseif ($dateMode === 'month' && $dateVal) {
                 try {
                     $c = Carbon::parse($dateVal . '-01');
                     $startDate = $c->copy()->startOfMonth()->toDateString();
                     $endDate = $c->copy()->endOfMonth()->toDateString();
-                    $preset = ($dateVal === Carbon::now()->format('Y-m')) ? 'this_month' : 'custom';
-                } catch (\Exception $e) {}
-            } elseif ($dateMode === 'year' && $dateVal) {
+                    $preset = ($dateVal === Carbon::now()->format('Y-m'))
+                        ? 'this_month'
+                        : (($dateVal === Carbon::now()->subMonthNoOverflow()->format('Y-m')) ? 'last_month' : 'custom');
+                } catch (\Throwable $e) {}
+            } elseif ($dateMode === 'year' && $dateVal && preg_match('/^\d{4}$/', (string) $dateVal)) {
                 $startDate = $dateVal . '-01-01';
                 $endDate = $dateVal . '-12-31';
-                $preset = ($dateVal === Carbon::now()->format('Y')) ? 'this_year' : 'custom';
+                $preset = ($dateVal === Carbon::now()->format('Y'))
+                    ? 'this_year'
+                    : (($dateVal === Carbon::now()->subYear()->format('Y')) ? 'last_year' : 'custom');
             } elseif ($dateMode === 'all') {
                 $preset = 'all';
                 $startDate = null;
@@ -54,41 +75,29 @@ trait HasDateFilter
             }
         }
 
+        // Normalize start/end date if provided
+        if ($startDate) {
+            try {
+                $startDate = Carbon::parse($startDate)->toDateString();
+            } catch (\Throwable $e) {
+                $startDate = null;
+            }
+        }
+        if ($endDate) {
+            try {
+                $endDate = Carbon::parse($endDate)->toDateString();
+            } catch (\Throwable $e) {
+                $endDate = null;
+            }
+        }
+
         // Handle presets
-        if ($preset) {
-            switch ($preset) {
-                case 'today':
-                    $startDate = Carbon::today()->toDateString();
-                    $endDate = Carbon::today()->toDateString();
-                    break;
-                case 'yesterday':
-                    $startDate = Carbon::yesterday()->toDateString();
-                    $endDate = Carbon::yesterday()->toDateString();
-                    break;
-                case '7_days':
-                    $startDate = Carbon::today()->subDays(6)->toDateString();
-                    $endDate = Carbon::today()->toDateString();
-                    break;
-                case 'this_month':
-                    $startDate = Carbon::now()->startOfMonth()->toDateString();
-                    $endDate = Carbon::now()->endOfMonth()->toDateString();
-                    break;
-                case 'last_month':
-                    $startDate = Carbon::now()->subMonth()->startOfMonth()->toDateString();
-                    $endDate = Carbon::now()->subMonth()->endOfMonth()->toDateString();
-                    break;
-                case 'this_year':
-                    $startDate = Carbon::now()->startOfYear()->toDateString();
-                    $endDate = Carbon::now()->endOfYear()->toDateString();
-                    break;
-                case 'all':
-                    $startDate = null;
-                    $endDate = null;
-                    break;
-                case 'custom':
-                default:
-                    // Keep start_date and end_date as provided
-                    break;
+        if ($preset && array_key_exists($preset, DateFilterHelper::DATE_PRESETS)) {
+            if ($preset === 'all') {
+                $startDate = null;
+                $endDate = null;
+            } elseif ($preset !== 'custom') {
+                [$startDate, $endDate] = DateFilterHelper::resolvePresetDates($preset);
             }
         } elseif ($startDate || $endDate) {
             $preset = 'custom';
@@ -96,6 +105,10 @@ trait HasDateFilter
             $preset = 'all';
             $startDate = null;
             $endDate = null;
+        }
+
+        if ($startDate && $endDate && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
         }
 
         // Generate human-friendly label

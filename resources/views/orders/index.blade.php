@@ -894,34 +894,18 @@
                     $modalPreset = request('date_preset', ($dateMode === 'all' ? 'all' : 'custom'));
                 @endphp
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div class="md:col-span-2 bg-neutral-50 border border-neutral-200 rounded-xl p-3 space-y-2.5">
-                        <div class="flex items-center justify-between flex-wrap gap-2">
-                            <span class="text-xs font-semibold text-neutral-700">Ngày đặt đơn (Chọn nhanh hoặc khoảng ngày):</span>
-                            <input type="hidden" name="date_preset" id="modalOrderDatePreset" value="{{ $modalPreset }}">
-                            <div class="flex flex-wrap gap-1">
-                                @foreach(['all' => 'Tất cả', 'today' => 'Hôm nay', 'yesterday' => 'Hôm qua', '7_days' => '7 ngày', 'this_month' => 'Tháng này', 'last_month' => 'Tháng trước', 'this_year' => 'Năm nay'] as $pKey => $pLabel)
-                                    <button type="button" onclick="setOrderModalDatePreset('{{ $pKey }}')"
-                                            data-modal-preset-btn="{{ $pKey }}"
-                                            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition {{ $modalPreset === $pKey ? 'bg-primary-600 text-white shadow-2xs' : 'bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100' }}">
-                                        {{ $pLabel }}
-                                    </button>
-                                @endforeach
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="text-[11px] text-neutral-500 font-semibold block mb-1">Đặt đơn từ ngày</label>
-                                <input type="date" name="start_date" id="modalOrderStartDate" value="{{ $startDate }}"
-                                       onchange="markOrderModalCustomDate()"
-                                       class="form-control rounded-lg text-xs bg-white">
-                            </div>
-                            <div>
-                                <label class="text-[11px] text-neutral-500 font-semibold block mb-1">Đặt đơn đến ngày</label>
-                                <input type="date" name="end_date" id="modalOrderEndDate" value="{{ $endDate }}"
-                                       onchange="markOrderModalCustomDate()"
-                                       class="form-control rounded-lg text-xs bg-white">
-                            </div>
-                        </div>
+                    <div class="md:col-span-2">
+                        <label class="text-xs font-semibold text-neutral-700 block mb-1.5">Ngày đặt đơn (Kỳ hoặc Từ ngày → Đến ngày):</label>
+                        <x-date-filter
+                            :preset="$modalPreset"
+                            :startDate="$startDate"
+                            :endDate="$endDate"
+                            :standalone="false"
+                            formId="orderFilterModalForm"
+                            prefix="ord_modal_df"
+                            :showAll="true"
+                            class="w-full"
+                        />
                     </div>
 
                     <div>
@@ -962,61 +946,6 @@
 </x-modal>
 
 <script>
-    function setOrderModalDatePreset(preset) {
-        const presetInput = document.getElementById('modalOrderDatePreset');
-        const startEl = document.getElementById('modalOrderStartDate');
-        const endEl = document.getElementById('modalOrderEndDate');
-        if (presetInput) presetInput.value = preset;
-
-        const fmt = (d) => {
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            return `${y}-${m}-${day}`;
-        };
-        const now = new Date();
-        let s = '', e = '';
-        if (preset === 'today') {
-            s = e = fmt(now);
-        } else if (preset === 'yesterday') {
-            const y = new Date(now);
-            y.setDate(now.getDate() - 1);
-            s = e = fmt(y);
-        } else if (preset === '7_days') {
-            const d7 = new Date(now);
-            d7.setDate(now.getDate() - 6);
-            s = fmt(d7);
-            e = fmt(now);
-        } else if (preset === 'this_month') {
-            s = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
-            e = fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-        } else if (preset === 'last_month') {
-            s = fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-            e = fmt(new Date(now.getFullYear(), now.getMonth(), 0));
-        } else if (preset === 'this_year') {
-            s = `${now.getFullYear()}-01-01`;
-            e = `${now.getFullYear()}-12-31`;
-        }
-
-        if (startEl) startEl.value = s;
-        if (endEl) endEl.value = e;
-
-        document.querySelectorAll('[data-modal-preset-btn]').forEach(btn => {
-            const active = btn.getAttribute('data-modal-preset-btn') === preset;
-            btn.className = active
-                ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-primary-600 text-white shadow-2xs'
-                : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100';
-        });
-    }
-
-    function markOrderModalCustomDate() {
-        const presetInput = document.getElementById('modalOrderDatePreset');
-        if (presetInput) presetInput.value = 'custom';
-        document.querySelectorAll('[data-modal-preset-btn]').forEach(btn => {
-            btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100';
-        });
-    }
-
     function resetOrderFilterModal() {
         const form = document.getElementById('orderFilterModalForm');
         if (!form) return;
@@ -1025,11 +954,15 @@
                 el.tomselect.clear();
             } else if (el.name === 'filter_warehouse_status') {
                 el.value = 'all';
+            } else if (el.id === 'ord_modal_df_preset') {
+                el.value = 'all';
             } else {
                 el.value = '';
             }
         });
-        setOrderModalDatePreset('all');
+        if (typeof window.ord_modal_df_onPresetChange === 'function') {
+            window.ord_modal_df_onPresetChange('all');
+        }
     }
 </script>
 

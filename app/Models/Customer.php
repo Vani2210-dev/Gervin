@@ -335,15 +335,14 @@ class Customer extends Model
             $startOfMonth = $cDate->copy()->startOfMonth()->toDateTimeString();
             $endOfMonth = $cDate->copy()->endOfMonth()->toDateTimeString();
 
-            // Lấy tất cả đơn hàng Acrylic hợp lệ trong tháng (bao gồm cả đơn bán foil, loại trừ min_late, glass, flywood/service)
+            // Lấy tất cả đơn hàng tính Doanh số Acrylic (DS Lic: đơn Acrylic thường/foil và đơn Sửa tấm có mã GV)
             $acrylicOrders = $this->orders()
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereLicDiscountCandidate()
                 ->whereBetween('order_date', [$startOfMonth, $endOfMonth])
                 ->with('supplies')
                 ->orderBy('order_date', 'asc')
                 ->get()
+                ->filter(fn($order) => $order->isEligibleForLicRevenue())
                 ->values();
         }
 

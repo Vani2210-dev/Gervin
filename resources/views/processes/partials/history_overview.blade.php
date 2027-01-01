@@ -102,7 +102,7 @@
             <iconify-icon icon="lucide:tv-2" class="text-lg"></iconify-icon>
             <span>Màn hình TV</span>
         </button>
-        @if(in_array($stepSlug, ['pressing', 'plate-export', 'cnc', 'cnc-don', 'cnc-doi'], true))
+        @if($stepSlug === 'plate-export')
             <button type="button" onclick="openDailyInventoryModal()"
                 class="btn w-full sm:w-auto px-4 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
                 style="background-color: #4f46e5; color: #ffffff; border: none;"

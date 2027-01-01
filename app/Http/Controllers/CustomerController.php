@@ -142,16 +142,11 @@ class CustomerController extends Controller
         $policyCustomers = $policyScopeQuery->get();
         $policyCustomerIds = $policyCustomers->pluck('id')->all();
 
-        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->orderBy('order_date', 'asc')
-                ->get()
-                ->groupBy('customer_id');
+        $policyAcrylicOrdersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $policyCustomerIds,
+            $discountMonthStart,
+            $discountMonthEnd
+        );
 
         $eligibleCustomerIds = [];
         $appliedCustomerIds  = [];
@@ -273,19 +268,14 @@ class CustomerController extends Controller
         $paidStartDate = $startDate;
         $paidEndDate   = $endDate;
 
-        // Batch-load đơn Acrylic cho các khách hàng ở trang hiện tại chưa có trong danh sách policy
+        // Batch-load đơn DS Lic cho các khách hàng ở trang hiện tại chưa có trong danh sách policy
         $pageCustomerIds = $customers->pluck('id')->all();
         $missingPageIds = array_values(array_diff($pageCustomerIds, $policyCustomerIds));
-        $extraAcrylicOrdersByCustomer = empty($missingPageIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $missingPageIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->orderBy('order_date', 'asc')
-                ->get()
-                ->groupBy('customer_id');
+        $extraAcrylicOrdersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $missingPageIds,
+            $discountMonthStart,
+            $discountMonthEnd
+        );
 
         foreach ($customers as $c) {
             $cPaymentQuery = $c->customerPayments();
@@ -413,25 +403,8 @@ class CustomerController extends Controller
         $status    = $request->input('status', 'all');
         $dateMode  = $request->input('date_mode', 'all');
         $dateVal   = $request->input('date_val', '');
-        $startDate = $request->input('start_date');
-        $endDate   = $request->input('end_date');
 
-        if ($dateMode && $dateMode !== 'custom') {
-            if ($dateMode === 'day' && $dateVal) {
-                $startDate = $dateVal;
-                $endDate = $dateVal;
-            } elseif ($dateMode === 'month' && $dateVal) {
-                $cDate = \Carbon\Carbon::parse($dateVal . '-01');
-                $startDate = $cDate->copy()->startOfMonth()->toDateString();
-                $endDate = $cDate->copy()->endOfMonth()->toDateString();
-            } elseif ($dateMode === 'year' && $dateVal) {
-                $startDate = $dateVal . '-01-01';
-                $endDate = $dateVal . '-12-31';
-            } elseif ($dateMode === 'all' && $request->has('date_mode')) {
-                $startDate = null;
-                $endDate = null;
-            }
-        }
+        [$ledgerMonthInput, $startDate, $endDate] = $this->resolveCustomerLedgerPeriodParams($request);
 
         $ordersQuery = $customer->orders()->with([
             'orderPayments',
@@ -492,7 +465,6 @@ class CustomerController extends Controller
         $filterType = trim((string) $request->input('filter_type', ''));
         $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
 
-        $ledgerMonthInput = $request->input('ledger_month');
         $ledgerStatement = $this->buildCustomerLedgerStatement(
             $customer,
             $ledgerMonthInput,
@@ -1036,14 +1008,11 @@ class CustomerController extends Controller
             return redirect()->back()->with('error', "Không có khách hàng nào đã cài đặt chính sách chiết khấu tháng {$monthLabel}.");
         }
 
-        $ordersByCustomer = \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
-            ->whereNotNhapKho()
-            ->where('type', 'acrylic')
-            ->whereNotIn('status', ['draft', 'cancelled'])
-            ->whereBetween('order_date', [$monthStart, $monthEnd])
-            ->orderBy('order_date', 'asc')
-            ->get()
-            ->groupBy('customer_id');
+        $ordersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $policyCustomerIds,
+            $monthStart,
+            $monthEnd
+        );
 
         $appliedCount = 0;
         $totalDiscountAmount = 0;
@@ -1308,17 +1277,12 @@ class CustomerController extends Controller
             $reconcileMap = $debtImportService->getReconciliationMap($customerIds, $debtsById, $activeSnapshotDate);
         }
 
-        // Batch-load đơn Acrylic cho toàn bộ danh sách xuất
-        $acrylicOrdersByCustomer = empty($customerIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $customerIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->orderBy('order_date', 'asc')
-                ->get()
-                ->groupBy('customer_id');
+        // Batch-load đơn DS Lic cho toàn bộ danh sách xuất
+        $acrylicOrdersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $customerIds,
+            $discountMonthStart,
+            $discountMonthEnd
+        );
 
         // Batch-load tổng thanh toán trong kỳ
         $paidQuery = \App\Models\CustomerPayment::selectRaw('customer_id, SUM(amount) as total_paid')
@@ -1592,6 +1556,36 @@ class CustomerController extends Controller
         ]);
     }
 
+    private function resolveCustomerLedgerPeriodParams(Request $request): array
+    {
+        $ledgerMonthInput = $request->input('ledger_month');
+        $startDate = null;
+        $endDate = null;
+
+        if ($request->hasAny(['date_preset', 'start_date', 'end_date', 'from_date', 'to_date', 'filter_start_date', 'filter_end_date', 'date_mode'])) {
+            $df = $this->getDateFilterParams($request);
+            if ($df['preset'] === 'all') {
+                return ['all', null, null];
+            }
+            $s = $df['start_date'];
+            $e = $df['end_date'];
+            if ($s && $e) {
+                try {
+                    $sc = \Carbon\Carbon::parse($s);
+                    $ec = \Carbon\Carbon::parse($e);
+                    if (substr($s, 0, 7) === substr($e, 0, 7)
+                        && $s === $sc->copy()->startOfMonth()->toDateString()
+                        && $e === $ec->copy()->endOfMonth()->toDateString()) {
+                        return [substr($s, 0, 7), null, null];
+                    }
+                } catch (\Throwable $th) {}
+            }
+            return ['custom', $s, $e];
+        }
+
+        return [$ledgerMonthInput, null, null];
+    }
+
     public function exportLedgerExcel(Request $request, Customer $customer)
     {
         $user = auth()->user();
@@ -1601,9 +1595,7 @@ class CustomerController extends Controller
         $status = $request->input('status', 'all');
         $filterType = trim((string) $request->input('filter_type', ''));
         $filterRelationType = trim((string) $request->input('filter_relation_type', ''));
-        $ledgerMonthInput = $request->input('ledger_month');
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
+        [$ledgerMonthInput, $startDate, $endDate] = $this->resolveCustomerLedgerPeriodParams($request);
 
         $ledgerStatement = $this->buildCustomerLedgerStatement(
             $customer,
@@ -1755,16 +1747,11 @@ class CustomerController extends Controller
         $policyCustomers = $policyScopeQuery->get();
         $policyCustomerIds = $policyCustomers->pluck('id')->all();
 
-        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->orderBy('order_date', 'asc')
-                ->get()
-                ->groupBy('customer_id');
+        $policyAcrylicOrdersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $policyCustomerIds,
+            $discountMonthStart,
+            $discountMonthEnd
+        );
 
         $eligibleCustomerIds = [];
         $appliedCustomerIds  = [];
@@ -1842,15 +1829,47 @@ class CustomerController extends Controller
             $this->applyCustomerSort($customersQuery, $sortBy);
         }
 
-        $customers = $customersQuery->get();
+        $customers = $customersQuery->with(['marketGroup', 'marketGroups'])->get();
 
-        // Xác định kỳ sao kê sổ chi tiết (tách biệt với bộ lọc khách hàng)
+        // Xác định kỳ sao kê sổ chi tiết (ưu tiên ledger_date_preset + ledger_start_date/ledger_end_date)
         $ledgerMode = $request->input('ledger_period_mode', 'month');
         $ledgerMonthInput = null;
         $ledgerStartDate = null;
         $ledgerEndDate = null;
 
-        if ($ledgerMode === 'all') {
+        if ($request->hasAny(['ledger_date_preset', 'ledger_start_date', 'ledger_end_date'])) {
+            $subReq = Request::create('', 'GET', [
+                'date_preset' => $request->input('ledger_date_preset'),
+                'start_date'  => $request->input('ledger_start_date'),
+                'end_date'    => $request->input('ledger_end_date'),
+            ]);
+            $ldf = $this->getDateFilterParams($subReq);
+            if ($ldf['preset'] === 'all') {
+                $ledgerMode = 'all';
+                $ledgerMonthInput = 'all';
+            } else {
+                $ls = $ldf['start_date'];
+                $le = $ldf['end_date'];
+                $isSingleCalMonth = false;
+                if ($ls && $le) {
+                    try {
+                        $sc = \Carbon\Carbon::parse($ls);
+                        $ec = \Carbon\Carbon::parse($le);
+                        $isSingleCalMonth = substr($ls, 0, 7) === substr($le, 0, 7)
+                            && $ls === $sc->copy()->startOfMonth()->toDateString()
+                            && $le === $ec->copy()->endOfMonth()->toDateString();
+                    } catch (\Throwable $th) {}
+                }
+                if ($isSingleCalMonth) {
+                    $ledgerMode = 'month';
+                    $ledgerMonthInput = substr($ls, 0, 7);
+                } else {
+                    $ledgerMode = 'range';
+                    $ledgerStartDate = $ls;
+                    $ledgerEndDate = $le;
+                }
+            }
+        } elseif ($ledgerMode === 'all') {
             $ledgerMonthInput = 'all';
         } elseif ($ledgerMode === 'range') {
             $ledgerStartDate = $request->input('ledger_start_date');
@@ -1870,8 +1889,7 @@ class CustomerController extends Controller
         $detailSheet = $spreadsheet->createSheet();
         $detailSheet->setTitle('Chi_tiet_cong_no');
 
-        $curDetailRow = 1;
-        $summaryEntries = [];
+        $groupedBuckets = [];
         $periodTitleForBanner = '';
 
         foreach ($customers as $customer) {
@@ -1899,22 +1917,93 @@ class CustomerController extends Controller
                 }
             }
 
-            $blockMeta = $this->writeCustomerLedgerBlockToSheet(
-                $detailSheet,
-                $customer,
-                $ledgerStatement,
-                $curDetailRow,
-                false,
-                false
-            );
+            $effectiveGroups = $customer->effective_market_groups;
+            $primaryGroup = $effectiveGroups->first();
+            $groupKey = $primaryGroup ? ('group_' . $primaryGroup->id) : 'ungrouped';
+            $groupLabel = $primaryGroup ? (string) $primaryGroup->name : 'Chưa phân nhóm';
+            $revenueVal = (float) ($ledgerStatement['period_order_total'] ?? 0);
 
-            $summaryEntries[] = [
-                'customer'  => $customer,
-                'statement' => $ledgerStatement,
-                'meta'      => $blockMeta,
+            if (!isset($groupedBuckets[$groupKey])) {
+                $groupedBuckets[$groupKey] = [
+                    'label'         => $groupLabel,
+                    'is_ungrouped'  => ($primaryGroup === null),
+                    'total_revenue' => 0.0,
+                    'items'         => [],
+                ];
+            }
+
+            $groupedBuckets[$groupKey]['total_revenue'] += $revenueVal;
+            $groupedBuckets[$groupKey]['items'][] = [
+                'customer'     => $customer,
+                'statement'    => $ledgerStatement,
+                'revenue'      => $revenueVal,
+                'current_debt' => (float) ($ledgerStatement['current_debt'] ?? 0),
             ];
+        }
 
-            $curDetailRow = $blockMeta['next_row'] + 2;
+        // Sắp xếp các nhóm (nhóm có doanh thu kỳ cao trên, thấp dưới; chưa phân nhóm xuống cuối)
+        uasort($groupedBuckets, function (array $a, array $b) {
+            if ($a['is_ungrouped'] !== $b['is_ungrouped']) {
+                return $a['is_ungrouped'] <=> $b['is_ungrouped'];
+            }
+            if (abs($b['total_revenue'] - $a['total_revenue']) > 0.01) {
+                return $b['total_revenue'] <=> $a['total_revenue'];
+            }
+            return strcasecmp($a['label'], $b['label']);
+        });
+
+        // Trong mỗi nhóm, sắp xếp khách hàng có doanh thu cao trên, thấp dưới
+        foreach ($groupedBuckets as &$bucket) {
+            usort($bucket['items'], function (array $a, array $b) {
+                if (abs($b['revenue'] - $a['revenue']) > 0.01) {
+                    return $b['revenue'] <=> $a['revenue'];
+                }
+                if (abs($b['current_debt'] - $a['current_debt']) > 0.01) {
+                    return $b['current_debt'] <=> $a['current_debt'];
+                }
+                return strcasecmp((string) $a['customer']->name, (string) $b['customer']->name);
+            });
+        }
+        unset($bucket);
+
+        $curDetailRow = 1;
+        $summaryEntries = [];
+
+        foreach ($groupedBuckets as $bucket) {
+            $groupBannerTitle = 'NHÓM KHÁCH HÀNG: ' . mb_strtoupper($bucket['label'])
+                . ' (' . count($bucket['items']) . ' KH · Doanh thu kỳ: '
+                . number_format($bucket['total_revenue'], 0, ',', '.') . ' đ)';
+            $detailSheet->setCellValue("A{$curDetailRow}", $groupBannerTitle);
+            $detailSheet->mergeCells("A{$curDetailRow}:I{$curDetailRow}");
+            $detailSheet->getStyle("A{$curDetailRow}:I{$curDetailRow}")->applyFromArray([
+                'font'      => ['bold' => true, 'size' => 12, 'color' => ['argb' => 'FFFFFFFF']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
+                'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF0F172A']],
+            ]);
+            $detailSheet->getRowDimension($curDetailRow)->setRowHeight(26);
+            $curDetailRow += 2;
+
+            foreach ($bucket['items'] as $entry) {
+                $customer = $entry['customer'];
+                $ledgerStatement = $entry['statement'];
+
+                $blockMeta = $this->writeCustomerLedgerBlockToSheet(
+                    $detailSheet,
+                    $customer,
+                    $ledgerStatement,
+                    $curDetailRow,
+                    false,
+                    false
+                );
+
+                $summaryEntries[] = [
+                    'customer'  => $customer,
+                    'statement' => $ledgerStatement,
+                    'meta'      => $blockMeta,
+                ];
+
+                $curDetailRow = $blockMeta['next_row'] + 2;
+            }
         }
 
         if ($periodTitleForBanner === '') {
@@ -1941,14 +2030,27 @@ class CustomerController extends Controller
             $detailSheet->getStyle('A1')->getFont()->setItalic(true)->getColor()->setARGB('FF64748B');
         }
 
+        // Ngày hiển thị trên cột Nợ Cuối Kỳ và Nợ Hiện Tại của Bảng tổng hợp
+        $closingDateLabel = date('d/m/Y');
+        if ($ledgerMode === 'month' && $ledgerMonthInput && $ledgerMonthInput !== 'all') {
+            try {
+                $closingDateLabel = \Carbon\Carbon::parse($ledgerMonthInput . '-01')->endOfMonth()->format('d/m/Y');
+            } catch (\Throwable $e) {}
+        } elseif ($ledgerMode === 'range' && $ledgerEndDate) {
+            try {
+                $closingDateLabel = \Carbon\Carbon::parse($ledgerEndDate)->format('d/m/Y');
+            } catch (\Throwable $e) {}
+        }
+        $currentDateLabel = date('d/m/Y');
+
         // Sheet 1: Tổng hợp danh sách & liên kết công thức sang Sheet Chi_tiet_cong_no
         $summarySheet->setCellValue('A1', 'BẢNG TỔNG HỢP CÔNG NỢ CHI TIẾT KHÁCH HÀNG ' . $periodTitleForBanner);
-        $summarySheet->mergeCells('A1:K1');
+        $summarySheet->mergeCells('A1:J1');
         $summarySheet->getStyle('A1')->getFont()->setSize(15)->setBold(true)->getColor()->setARGB('FF1E3A8A');
         $summarySheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $summarySheet->setCellValue('A2', 'Số lượng KH: ' . count($summaryEntries) . ' | Ngày lập: ' . date('d/m/Y H:i') . ' | Xem chi tiết từng khách tại sheet "Chi_tiet_cong_no"');
-        $summarySheet->mergeCells('A2:K2');
+        $summarySheet->mergeCells('A2:J2');
         $summarySheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setARGB('FF64748B');
         $summarySheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
@@ -1956,20 +2058,19 @@ class CustomerController extends Controller
             'STT',
             'Mã KH',
             'Tên khách hàng',
-            'SĐT',
-            'Dư Nợ Mang Sang (₫)',
+            'Số dư đầu kỳ (₫)',
             'Phát Sinh Đơn (₫)',
             'Thanh Toán (₫)',
             'CK Tháng (₫)',
             'Đối Trừ (₫)',
-            'Nợ Cuối Kỳ (₫)',
-            'Nợ Hiện Tại (₫)',
+            "Nợ Cuối Kỳ ({$closingDateLabel}) (₫)",
+            "Nợ Hiện Tại ({$currentDateLabel}) (₫)",
         ];
-        $summaryCols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+        $summaryCols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
         foreach ($summaryHeaders as $idx => $h) {
             $summarySheet->setCellValue($summaryCols[$idx] . '4', $h);
         }
-        $summarySheet->getStyle('A4:K4')->applyFromArray([
+        $summarySheet->getStyle('A4:J4')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E293B']],
@@ -1989,15 +2090,14 @@ class CustomerController extends Controller
             $summarySheet->setCellValue('A' . $sRow, $idx + 1);
             $summarySheet->setCellValueExplicit('B' . $sRow, (string) ($c->customer_code ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $summarySheet->setCellValueExplicit('C' . $sRow, (string) $c->name, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $summarySheet->setCellValueExplicit('D' . $sRow, (string) ($c->phone ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
 
-            $summarySheet->setCellValue('E' . $sRow, "={$openingRef}");
-            $summarySheet->setCellValue('F' . $sRow, "='Chi_tiet_cong_no'!D{$periodRef}");
-            $summarySheet->setCellValue('G' . $sRow, "='Chi_tiet_cong_no'!E{$periodRef}");
-            $summarySheet->setCellValue('H' . $sRow, "='Chi_tiet_cong_no'!F{$periodRef}");
-            $summarySheet->setCellValue('I' . $sRow, "='Chi_tiet_cong_no'!G{$periodRef}");
-            $summarySheet->setCellValue('J' . $sRow, "='Chi_tiet_cong_no'!I{$closingRef}");
-            $summarySheet->setCellValue('K' . $sRow, "={$currentRef}");
+            $summarySheet->setCellValue('D' . $sRow, "={$openingRef}");
+            $summarySheet->setCellValue('E' . $sRow, "='Chi_tiet_cong_no'!D{$periodRef}");
+            $summarySheet->setCellValue('F' . $sRow, "='Chi_tiet_cong_no'!E{$periodRef}");
+            $summarySheet->setCellValue('G' . $sRow, "='Chi_tiet_cong_no'!F{$periodRef}");
+            $summarySheet->setCellValue('H' . $sRow, "='Chi_tiet_cong_no'!G{$periodRef}");
+            $summarySheet->setCellValue('I' . $sRow, "='Chi_tiet_cong_no'!I{$closingRef}");
+            $summarySheet->setCellValue('J' . $sRow, "={$currentRef}");
 
             $summarySheet->getCell("C{$sRow}")->getHyperlink()->setUrl("sheet://'Chi_tiet_cong_no'!A{$m['title_row']}");
             $summarySheet->getStyle("C{$sRow}")->getFont()->setBold(true)->getColor()->setARGB('FF1D4ED8');
@@ -2009,29 +2109,28 @@ class CustomerController extends Controller
         $lastSummaryDataRow = $sRow - 1;
         $summaryTotalRow = $sRow;
         $summarySheet->setCellValue('A' . $summaryTotalRow, 'TỔNG CỘNG (' . count($summaryEntries) . ' KHÁCH HÀNG)');
-        $summarySheet->mergeCells("A{$summaryTotalRow}:D{$summaryTotalRow}");
-        foreach (['E', 'F', 'G', 'H', 'I', 'J', 'K'] as $col) {
+        $summarySheet->mergeCells("A{$summaryTotalRow}:C{$summaryTotalRow}");
+        foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $col) {
             if ($lastSummaryDataRow >= $firstSummaryDataRow) {
                 $summarySheet->setCellValue($col . $summaryTotalRow, "=SUM({$col}{$firstSummaryDataRow}:{$col}{$lastSummaryDataRow})");
             } else {
                 $summarySheet->setCellValue($col . $summaryTotalRow, 0);
             }
         }
-        $summarySheet->getStyle("A{$summaryTotalRow}:K{$summaryTotalRow}")->applyFromArray([
+        $summarySheet->getStyle("A{$summaryTotalRow}:J{$summaryTotalRow}")->applyFromArray([
             'font' => ['bold' => true, 'size' => 11, 'color' => ['argb' => 'FF0F172A']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFDE047']],
         ]);
         $summarySheet->getRowDimension($summaryTotalRow)->setRowHeight(26);
 
-        $summarySheet->getStyle("A4:K{$summaryTotalRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
-        $summarySheet->getStyle("A4:K{$summaryTotalRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $summarySheet->getStyle("A4:J{$summaryTotalRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $summarySheet->getStyle("A4:J{$summaryTotalRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
         if ($lastSummaryDataRow >= $firstSummaryDataRow) {
             $summarySheet->getStyle("A{$firstSummaryDataRow}:B{$lastSummaryDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $summarySheet->getStyle("D{$firstSummaryDataRow}:D{$lastSummaryDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
-        $summarySheet->getStyle("E{$firstSummaryDataRow}:K{$summaryTotalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-        $summarySheet->getStyle("E{$firstSummaryDataRow}:K{$summaryTotalRow}")->getNumberFormat()->setFormatCode('#,##0');
-        $summarySheet->getStyle("A{$summaryTotalRow}:K{$summaryTotalRow}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_DOUBLE);
+        $summarySheet->getStyle("D{$firstSummaryDataRow}:J{$summaryTotalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $summarySheet->getStyle("D{$firstSummaryDataRow}:J{$summaryTotalRow}")->getNumberFormat()->setFormatCode('#,##0');
+        $summarySheet->getStyle("A{$summaryTotalRow}:J{$summaryTotalRow}")->getBorders()->getBottom()->setBorderStyle(Border::BORDER_DOUBLE);
 
         foreach ($summaryCols as $col) {
             $summarySheet->getColumnDimension($col)->setAutoSize(true);
@@ -2091,6 +2190,8 @@ class CustomerController extends Controller
 
         $metaParts = [];
         if ($customer->customer_code) $metaParts[] = 'Mã KH: ' . $customer->customer_code;
+        $groupNamesText = $customer->effective_market_groups->pluck('name')->filter()->implode(', ');
+        $metaParts[] = 'Nhóm KH: ' . ($groupNamesText !== '' ? $groupNamesText : 'Chưa phân nhóm');
         if ($customer->phone) $metaParts[] = 'SĐT: ' . $customer->phone;
         $metaParts[] = 'Ngày lập: ' . date('d/m/Y H:i');
         $sheet->setCellValue("A{$metaRow}", implode(' | ', $metaParts));
@@ -3682,15 +3783,11 @@ class CustomerController extends Controller
         }
         $policyCustomers = $policyScopeQuery->get();
         $policyCustomerIds = $policyCustomers->pluck('id')->all();
-        $policyAcrylicOrdersByCustomer = empty($policyCustomerIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $policyCustomerIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$discountMonthStart, $discountMonthEnd])
-                ->get()
-                ->groupBy('customer_id');
+        $policyAcrylicOrdersByCustomer = \App\Models\Order::getLicOrdersByCustomer(
+            $policyCustomerIds,
+            $discountMonthStart,
+            $discountMonthEnd
+        );
 
         $debtAsOfByCustomer = [];
         if ($endDate) {
@@ -3907,15 +4004,11 @@ class CustomerController extends Controller
         $discountMonth       = $ctx['discount_month'];
 
         $missingIds = array_values(array_diff($customerIds, $policyCustomersById->keys()->all()));
-        $extraOrdersByCust = empty($missingIds)
-            ? collect()
-            : \App\Models\Order::whereIn('customer_id', $missingIds)
-                ->whereNotNhapKho()
-                ->where('type', 'acrylic')
-                ->whereNotIn('status', ['draft', 'cancelled'])
-                ->whereBetween('order_date', [$ctx['discount_month_start'], $ctx['discount_month_end']])
-                ->get()
-                ->groupBy('customer_id');
+        $extraOrdersByCust = \App\Models\Order::getLicOrdersByCustomer(
+            $missingIds,
+            $ctx['discount_month_start'],
+            $ctx['discount_month_end']
+        );
 
         $customers = Customer::whereIn('id', $customerIds)->get()->keyBy('id');
         foreach ($customerIds as $cid) {

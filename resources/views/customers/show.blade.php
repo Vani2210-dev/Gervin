@@ -540,7 +540,11 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <form id="ledgerQuickSearchForm" action="{{ route('customers.show', $customer) }}" method="GET" class="flex items-center">
                         <input type="hidden" name="tab" value="orders">
-                        <input type="hidden" name="ledger_month" value="{{ $selMonth }}">
+                        @if(request()->filled('date_preset'))
+                            <input type="hidden" name="date_preset" value="{{ request('date_preset') }}">
+                        @else
+                            <input type="hidden" name="ledger_month" value="{{ $selMonth }}">
+                        @endif
                         @if($ledgerStartDateVal !== '')
                             <input type="hidden" name="start_date" value="{{ $ledgerStartDateVal }}">
                         @endif
@@ -1230,7 +1234,7 @@
                         Danh sách đơn hàng Acrylic trong tháng {{ $monthlyDiscountCalc['month_label'] }} ({{ $monthlyDiscountCalc['acrylic_count'] }} đơn)
                     </span>
                     <span class="text-xs text-neutral-400 italic">
-                        Tính tất cả đơn hàng Acrylic hợp lệ (chờ xử lý, chuyển SX, đang SX, hoàn thành; bao gồm đơn bán foil). Min Late, Cánh kính đã tự động loại trừ.
+                        Tính tất cả đơn hàng Acrylic hợp lệ (bao gồm đơn bán foil) và đơn sửa tấm có mã GV. Min Late, Cánh kính và sửa tấm không có mã GV đã tự động loại trừ.
                     </span>
                 </div>
 
@@ -2155,7 +2159,11 @@ function resetLedgerFilterModal() {
     if (statusEl) statusEl.value = 'all';
     if (typeEl) typeEl.value = '';
     if (relEl) relEl.value = '';
-    setLedgerModalPeriodPreset('this_month');
+    const presetEl = document.getElementById('cust_ledger_df_preset');
+    if (presetEl) presetEl.value = 'this_month';
+    if (typeof window.cust_ledger_df_onPresetChange === 'function') {
+        window.cust_ledger_df_onPresetChange('this_month');
+    }
 }
 
 function syncLedgerExportFilters(anchorEl) {
@@ -2164,7 +2172,7 @@ function syncLedgerExportFilters(anchorEl) {
     if (!form) return true;
     try {
         const url = new URL(anchorEl.href, window.location.origin);
-        const monthInput = form.querySelector('[name="ledger_month"]');
+        const presetInput = form.querySelector('[name="date_preset"]');
         const startInput = form.querySelector('[name="start_date"]');
         const endInput = form.querySelector('[name="end_date"]');
         const searchInput = form.querySelector('[name="search"]');
@@ -2172,7 +2180,12 @@ function syncLedgerExportFilters(anchorEl) {
         const typeInput = form.querySelector('[name="filter_type"]');
         const relInput = form.querySelector('[name="filter_relation_type"]');
 
-        if (monthInput) url.searchParams.set('ledger_month', monthInput.value || 'all');
+        if (presetInput && presetInput.value) {
+            url.searchParams.set('date_preset', presetInput.value);
+        } else {
+            url.searchParams.delete('date_preset');
+        }
+        url.searchParams.delete('ledger_month');
         if (startInput) {
             if (startInput.value) url.searchParams.set('start_date', startInput.value);
             else url.searchParams.delete('start_date');
@@ -2689,23 +2702,39 @@ async function downloadCustomerLedgerImage() {
 {{-- Modal Lọc nâng cao Sổ chi tiết Đơn hàng & Thanh toán --}}
 <x-modal name="ledger-filter-modal" maxWidth="2xl">
     @php
-        $modalLedgerPreset = '';
-        if (!empty($hasLedgerDateRange)) {
-            $todayDateStr = now()->format('Y-m-d');
-            $sevenDaysStr = now()->subDays(6)->format('Y-m-d');
-            if ($ledgerStartDateVal === $todayDateStr && $ledgerEndDateVal === $todayDateStr) {
-                $modalLedgerPreset = 'today';
-            } elseif ($ledgerStartDateVal === $sevenDaysStr && $ledgerEndDateVal === $todayDateStr) {
-                $modalLedgerPreset = '7_days';
+        $modalLedgerPreset = request('date_preset', '');
+        $modalLedgerStart = $ledgerStartDateVal;
+        $modalLedgerEnd = $ledgerEndDateVal;
+
+        if ($modalLedgerPreset === '') {
+            if (!empty($hasLedgerDateRange)) {
+                $todayDateStr = now()->format('Y-m-d');
+                $sevenDaysStr = now()->subDays(6)->format('Y-m-d');
+                if ($ledgerStartDateVal === $todayDateStr && $ledgerEndDateVal === $todayDateStr) {
+                    $modalLedgerPreset = 'today';
+                } elseif ($ledgerStartDateVal === $sevenDaysStr && $ledgerEndDateVal === $todayDateStr) {
+                    $modalLedgerPreset = '7_days';
+                } else {
+                    $modalLedgerPreset = 'custom';
+                }
+            } elseif ($selMonth === 'all') {
+                $modalLedgerPreset = 'all';
+                $modalLedgerStart = '';
+                $modalLedgerEnd = '';
+            } elseif ($selMonth !== '' && $selMonth !== 'custom') {
+                try {
+                    $mCarbon = \Carbon\Carbon::parse($selMonth . '-01');
+                    $modalLedgerStart = $mCarbon->copy()->startOfMonth()->toDateString();
+                    $modalLedgerEnd = $mCarbon->copy()->endOfMonth()->toDateString();
+                    $modalLedgerPreset = ($selMonth === $curMonthYm)
+                        ? 'this_month'
+                        : (($selMonth === $prevMonthYm) ? 'last_month' : 'custom');
+                } catch (\Throwable $th) {
+                    $modalLedgerPreset = 'this_month';
+                }
             } else {
-                $modalLedgerPreset = 'custom';
+                $modalLedgerPreset = 'this_month';
             }
-        } elseif ($selMonth === 'all') {
-            $modalLedgerPreset = 'all';
-        } elseif ($selMonth === $curMonthYm) {
-            $modalLedgerPreset = 'this_month';
-        } elseif ($selMonth === $prevMonthYm) {
-            $modalLedgerPreset = 'last_month';
         }
     @endphp
     <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/70">
@@ -2715,7 +2744,7 @@ async function downloadCustomerLedgerImage() {
             </span>
             <div>
                 <h5 class="font-bold text-base text-neutral-800 m-0">Lọc nâng cao Sổ công nợ &amp; Đơn hàng</h5>
-                <p class="text-[11px] text-neutral-500 m-0">Lọc theo tháng, khoảng ngày tùy chỉnh (Từ ngày → Đến ngày), trạng thái, loại đơn và nguồn đơn</p>
+                <p class="text-[11px] text-neutral-500 m-0">Lọc theo kỳ hoặc khoảng ngày tùy chỉnh (Từ ngày → Đến ngày), trạng thái, loại đơn và nguồn đơn</p>
             </div>
         </div>
         <button type="button" onclick="closeModal('ledger-filter-modal')" class="text-secondary-light hover:text-neutral-700 text-xl leading-none">&times;</button>
@@ -2723,57 +2752,28 @@ async function downloadCustomerLedgerImage() {
 
     <form id="customerLedgerFilterForm" action="{{ route('customers.show', $customer) }}" method="GET">
         <input type="hidden" name="tab" value="orders">
-        <input type="hidden" name="ledger_month" id="modalLedgerMonthHidden" value="{{ $selMonth }}">
 
         <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-            {{-- Nhóm 1: Thời gian công nợ (Theo tháng hoặc Từ ngày - Đến ngày) --}}
+            {{-- Nhóm 1: Thời gian công nợ --}}
             <div class="space-y-3">
                 <div class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5 border-b border-neutral-100 pb-1.5">
                     <iconify-icon icon="lucide:calendar-range" class="text-sm"></iconify-icon>
-                    <span>1. Thời gian công nợ (Tháng hoặc Khoảng ngày)</span>
+                    <span>1. Thời gian công nợ</span>
                 </div>
 
-                <div class="bg-neutral-50 border border-neutral-200 rounded-xl p-3.5 space-y-3">
-                    <div class="flex items-center justify-between flex-wrap gap-2">
-                        <span class="text-xs font-semibold text-neutral-700">Chọn nhanh kỳ công nợ:</span>
-                        <div class="flex flex-wrap gap-1.5">
-                            @foreach(['this_month' => 'Tháng này', 'last_month' => 'Tháng trước', 'today' => 'Hôm nay', '7_days' => '7 ngày', 'all' => 'Tất cả các tháng'] as $pKey => $pLabel)
-                                <button type="button" onclick="setLedgerModalPeriodPreset('{{ $pKey }}')"
-                                        data-ledger-preset-btn="{{ $pKey }}"
-                                        class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition {{ $modalLedgerPreset === $pKey ? 'bg-primary-600 text-white shadow-2xs' : 'bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-100' }}">
-                                    {{ $pLabel }}
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Chọn theo tháng</label>
-                            <input type="month" id="modalLedgerMonthPicker"
-                                   value="{{ ($selMonth !== 'all' && $selMonth !== 'custom') ? $selMonth : '' }}"
-                                   onchange="onLedgerMonthPickerChange(this.value)"
-                                   class="form-control rounded-lg text-xs bg-white font-semibold">
-                        </div>
-                        <div>
-                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Từ ngày</label>
-                            <input type="date" name="start_date" id="modalLedgerStartDate"
-                                   value="{{ $ledgerStartDateVal }}"
-                                   onchange="onLedgerCustomDateChange()"
-                                   class="form-control rounded-lg text-xs bg-white">
-                        </div>
-                        <div>
-                            <label class="text-[11px] text-neutral-600 font-semibold block mb-1">Đến ngày</label>
-                            <input type="date" name="end_date" id="modalLedgerEndDate"
-                                   value="{{ $ledgerEndDateVal }}"
-                                   onchange="onLedgerCustomDateChange()"
-                                   class="form-control rounded-lg text-xs bg-white">
-                        </div>
-                    </div>
-                    <p class="text-[11px] text-neutral-500 m-0">
-                        Khi chọn <strong>Từ ngày / Đến ngày</strong>, hệ thống tự động tính Dư nợ mang sang trước ngày bắt đầu và xuất Excel đúng theo khoảng ngày đã chọn.
-                    </p>
-                </div>
+                <x-date-filter
+                    :preset="$modalLedgerPreset"
+                    :startDate="$modalLedgerStart"
+                    :endDate="$modalLedgerEnd"
+                    :standalone="false"
+                    formId="customerLedgerFilterForm"
+                    prefix="cust_ledger_df"
+                    :showAll="true"
+                    class="w-full"
+                />
+                <p class="text-[11px] text-neutral-500 m-0">
+                    Khi chọn <strong>Kỳ</strong> hoặc <strong>Từ → Đến</strong>, hệ thống tự động tính Dư nợ mang sang trước ngày bắt đầu và xuất Excel đúng theo khoảng ngày đã chọn.
+                </p>
             </div>
 
             {{-- Nhóm 2: Tìm kiếm & Phân loại đơn --}}

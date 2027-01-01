@@ -711,13 +711,88 @@ class Order extends Model
                 return true;
             }
 
-            // Hoặc trường hợp mã để trống nhưng tên vật tư ghi rõ mã GV (ví dụ: Tấm GV01...)
-            if ($code === '' && $name !== '' && preg_match('/(?:^|[^a-zA-Z0-9])GV(?:\d+|[^a-zA-Z0-9]|$)/i', $name)) {
+            // Hoặc tên vật tư ghi rõ mã GV (ví dụ: Tấm GV01...)
+            if ($name !== '' && preg_match('/(?:^|[^a-zA-Z0-9])GV(?:\d+|[^a-zA-Z0-9]|$)/i', $name)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Xác định đơn hàng có được tính vào Doanh thu LIC (DS Lic) hay không:
+     * - Đơn Acrylic hợp lệ (kể cả bán foil), loại trừ bảo hành và trả ván.
+     * - Đơn Sửa tấm (relation_type = 'rework') chỉ tính khi có mã GV (hasGvSupplies()).
+     */
+    public function isEligibleForLicRevenue(): bool
+    {
+        if (in_array($this->status, ['draft', 'cancelled'], true) || $this->board_return_status === 'returned' || $this->isNhapKho()) {
+            return false;
+        }
+        if ($this->relation_type === 'warranty') {
+            return false;
+        }
+        if ($this->relation_type === 'rework') {
+            return strtolower((string) $this->type) !== 'glass' && $this->hasGvSupplies();
+        }
+        return strtolower((string) $this->type) === 'acrylic';
+    }
+
+    /**
+     * Scope lọc tập ứng viên đơn tính DS Lic (gồm Acrylic thường/foil và đơn Sửa tấm có thể chứa mã GV).
+     */
+    public function scopeWhereLicDiscountCandidate($query)
+    {
+        return $query->whereNotNhapKho()
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where(function ($q) {
+                $q->whereNull('board_return_status')
+                  ->orWhere('board_return_status', '!=', 'returned');
+            })
+            ->where(function ($q) {
+                $q->where(function ($aq) {
+                    $aq->where('type', 'acrylic')
+                       ->where(function ($rq) {
+                           $rq->whereNull('relation_type')
+                              ->orWhereNotIn('relation_type', ['warranty', 'rework']);
+                       });
+                })->orWhere('relation_type', 'rework');
+            });
+    }
+
+    /**
+     * Batch-load danh sách đơn tính Doanh thu LIC (DS Lic) theo customer_id.
+     */
+    public static function getLicOrdersByCustomer(array $customerIds, string $startDt, string $endDt, bool $withSupplies = false): \Illuminate\Support\Collection
+    {
+        $customerIds = array_values(array_unique(array_filter(array_map('intval', $customerIds))));
+        if (empty($customerIds)) {
+            return collect();
+        }
+
+        $query = static::whereIn('customer_id', $customerIds)
+            ->whereLicDiscountCandidate()
+            ->whereBetween('order_date', [$startDt, $endDt])
+            ->orderBy('order_date', 'asc');
+
+        if ($withSupplies) {
+            $query->with('supplies');
+        }
+
+        $orders = $query->get();
+
+        if (!$withSupplies) {
+            $reworkOrders = $orders->filter(fn($o) => $o->relation_type === 'rework')->values();
+            if ($reworkOrders->isNotEmpty()) {
+                (new \Illuminate\Database\Eloquent\Collection($reworkOrders->all()))
+                    ->loadMissing('supplies:id,order_id,order_supply_code,supply_name');
+            }
+        }
+
+        return $orders->filter(fn($o) => $o->isEligibleForLicRevenue())
+            ->values()
+            ->groupBy('customer_id');
     }
 
     /**
