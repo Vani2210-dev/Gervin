@@ -211,9 +211,21 @@
                     </select>
                 </div>
                 <div class="lg:col-span-2">
-                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">MST người mua</label>
-                    <input type="text" id="inv_buyer_tax_code" value="{{ $prepareData['buyer_defaults']['buyerTaxCode'] ?? '' }}" placeholder="Để trống nếu khách lẻ"
-                        class="form-control form-control-sm rounded-lg border-neutral-300 text-xs font-mono">
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                        <label class="text-[11px] font-semibold text-neutral-700 m-0">MST người mua</label>
+                        <span id="taxLookupStatus" class="text-[10px] font-medium truncate"></span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <input type="text" id="inv_buyer_tax_code" value="{{ $prepareData['buyer_defaults']['buyerTaxCode'] ?? '' }}" placeholder="Để trống nếu khách lẻ"
+                            oninput="onBuyerTaxCodeInput()"
+                            onkeydown="if(event.key==='Enter'){event.preventDefault();lookupBuyerTaxCode(true);}"
+                            class="form-control form-control-sm rounded-lg border-neutral-300 text-xs font-mono">
+                        <button type="button" id="btnLookupTaxCode" onclick="lookupBuyerTaxCode(true)"
+                            class="btn btn-sm bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg px-2 py-1 text-[11px] font-semibold shrink-0"
+                            title="Tra cứu tự động tên công ty &amp; địa chỉ theo Mã số thuế">
+                            Tra
+                        </button>
+                    </div>
                 </div>
                 <div class="lg:col-span-3">
                     <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Tên người mua</label>
@@ -902,6 +914,106 @@
         renderInvoiceItems();
     }
 
+    let _taxLookupTimer = null;
+    let _lastAutoLookedTax = '';
+    const LOOKUP_TAX_URL = '{{ route("invoices.lookup-tax-code") }}';
+
+    function normalizeTaxInput(raw) {
+        let s = String(raw || '').replace(/\s+/g, '').trim();
+        const m = s.match(/^(\d{10})(\d{3})$/);
+        if (m) s = m[1] + '-' + m[2];
+        return s;
+    }
+
+    function onBuyerTaxCodeInput() {
+        const inp = document.getElementById('inv_buyer_tax_code');
+        const statusEl = document.getElementById('taxLookupStatus');
+        const cleaned = normalizeTaxInput(inp?.value || '');
+
+        clearTimeout(_taxLookupTimer);
+        if (!cleaned) {
+            _lastAutoLookedTax = '';
+            if (statusEl) {
+                statusEl.textContent = '';
+                statusEl.className = 'text-[10px] font-medium truncate';
+            }
+            return;
+        }
+
+        if (/^\d{10}(?:-\d{3})?$/.test(cleaned) && cleaned !== _lastAutoLookedTax) {
+            _taxLookupTimer = setTimeout(() => {
+                lookupBuyerTaxCode(false);
+            }, 350);
+        }
+    }
+
+    async function lookupBuyerTaxCode(force = false) {
+        const inp = document.getElementById('inv_buyer_tax_code');
+        const btn = document.getElementById('btnLookupTaxCode');
+        const statusEl = document.getElementById('taxLookupStatus');
+        const normalized = normalizeTaxInput(inp?.value || '');
+        if (!normalized) {
+            if (force) alert('Vui lòng nhập Mã số thuế trước khi tra cứu.');
+            return;
+        }
+        if (!/^\d{10}(?:-\d{3})?$/.test(normalized)) {
+            if (force) alert('Mã số thuế hợp lệ gồm 10 số hoặc 13 số chi nhánh (VD: 2901946276).');
+            return;
+        }
+        if (inp && inp.value !== normalized) {
+            inp.value = normalized;
+        }
+        if (!force && normalized === _lastAutoLookedTax) return;
+        _lastAutoLookedTax = normalized;
+
+        if (btn) btn.disabled = true;
+        if (statusEl) {
+            statusEl.textContent = 'Đang tra...';
+            statusEl.className = 'text-[10px] font-medium text-indigo-600 truncate';
+        }
+
+        try {
+            const resp = await fetch(`${LOOKUP_TAX_URL}?tax_code=${encodeURIComponent(normalized)}`, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const json = await resp.json();
+            if (!json.ok || !json.data) {
+                if (statusEl) {
+                    statusEl.textContent = 'Không thấy MST';
+                    statusEl.title = json.message || '';
+                    statusEl.className = 'text-[10px] font-semibold text-amber-600 truncate';
+                }
+                return;
+            }
+
+            const d = json.data;
+            if (d.name) {
+                document.getElementById('inv_buyer_legal_name').value = d.name;
+            }
+            if (d.address) {
+                document.getElementById('inv_buyer_address').value = d.address;
+            }
+            persistActiveTabState();
+
+            const stText = String(d.status || '');
+            const isActiveTax = stText === '' || stText.toLowerCase().includes('đang hoạt động');
+            if (statusEl) {
+                statusEl.textContent = isActiveTax ? '✓ Đã điền' : '⚠ Ngừng HĐ';
+                statusEl.title = `${d.name}${stText ? ' (' + stText + ')' : ''}`;
+                statusEl.className = isActiveTax
+                    ? 'text-[10px] font-bold text-emerald-600 truncate'
+                    : 'text-[10px] font-bold text-rose-600 truncate';
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.textContent = 'Lỗi tra MST';
+                statusEl.className = 'text-[10px] font-semibold text-rose-600 truncate';
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     function switchInvoiceMode(mode) {
         currentInvoiceMode = mode;
         const prof = INVOICE_PROFILES[mode] || INVOICE_PROFILES.tpt;
@@ -993,6 +1105,12 @@
         document.getElementById('inv_buyer_address').value = grp.buyer_address || '';
         document.getElementById('inv_buyer_email').value = grp.buyer_email || '';
         document.getElementById('inv_buyer_phone').value = grp.buyer_phone || '';
+        _lastAutoLookedTax = grp.buyer_tax_code || '';
+        const taxStatusEl = document.getElementById('taxLookupStatus');
+        if (taxStatusEl) {
+            taxStatusEl.textContent = '';
+            taxStatusEl.className = 'text-[10px] font-medium truncate';
+        }
         document.getElementById('inv_payment_method').value = grp.payment_method || 'TM/CK';
         document.getElementById('inv_payment_status').checked = grp.payment_status !== false;
         document.getElementById('inv_note').value = grp.invoice_note || '';

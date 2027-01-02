@@ -10,7 +10,9 @@ use App\Services\Vinvoice\VinvoicePayloadBuilder;
 use App\Support\ExcelFilterHelper;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class ElectronicInvoiceController extends Controller
 {
@@ -19,7 +21,7 @@ class ElectronicInvoiceController extends Controller
     ) {
         $this->middleware('permission:view invoice', ['only' => ['index', 'show', 'downloadPdf']]);
         $this->middleware('permission:issue invoice', [
-            'only' => ['prepare', 'previewDraft', 'saveDraft', 'issue', 'cancelDraft', 'saveSettings', 'getTemplates'],
+            'only' => ['prepare', 'lookupTaxCode', 'previewDraft', 'saveDraft', 'issue', 'cancelDraft', 'saveSettings', 'getTemplates'],
         ]);
     }
 
@@ -611,5 +613,73 @@ class ElectronicInvoiceController extends Controller
             }
         }
         return VinvoiceClient::saveConfig($config);
+    }
+
+    /**
+     * Tra cứu nhanh thông tin doanh nghiệp theo Mã số thuế qua VietQR Business API (có cache 12h).
+     */
+    public function lookupTaxCode(Request $request)
+    {
+        $raw = preg_replace('/\s+/', '', trim((string) $request->input('tax_code', '')));
+        if (preg_match('/^(\d{10})(\d{3})$/', $raw, $m)) {
+            $raw = $m[1] . '-' . $m[2];
+        }
+
+        if (!preg_match('/^\d{10}(?:-\d{3})?$/', $raw)) {
+            return response()->json([
+                'ok'      => false,
+                'message' => 'Mã số thuế cần gồm 10 số (hoặc 13 số chi nhánh, VD: 2901946276-001).',
+            ], 422);
+        }
+
+        $cacheKey = 'vietqr_tax_lookup:' . $raw;
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached['name'])) {
+            return response()->json(['ok' => true, 'data' => $cached, 'cached' => true]);
+        }
+
+        try {
+            $httpOptions = [];
+            if (defined('CURLSSLOPT_NATIVE_CA')) {
+                $httpOptions['curl'] = [CURLOPT_SSL_OPTIONS => CURLSSLOPT_NATIVE_CA];
+            }
+            $resp = Http::withOptions($httpOptions)
+                ->timeout(8)
+                ->acceptJson()
+                ->get('https://api.vietqr.io/v2/business/' . urlencode($raw));
+            if (!$resp->successful()) {
+                return response()->json([
+                    'ok'      => false,
+                    'message' => 'Không kết nối được dịch vụ tra cứu MST (HTTP ' . $resp->status() . ').',
+                ]);
+            }
+
+            $json = $resp->json();
+            if (($json['code'] ?? '') !== '00' || empty($json['data']['name'])) {
+                return response()->json([
+                    'ok'      => false,
+                    'message' => $json['desc'] ?? 'Không tìm thấy thông tin doanh nghiệp cho MST ' . $raw . '.',
+                ]);
+            }
+
+            $d = $json['data'];
+            $result = [
+                'tax_code'           => (string) ($d['id'] ?? $raw),
+                'name'               => trim((string) ($d['name'] ?? '')),
+                'short_name'         => trim((string) ($d['shortName'] ?? '')),
+                'international_name' => trim((string) ($d['internationalName'] ?? '')),
+                'address'            => trim((string) ($d['address'] ?? '')),
+                'status'             => trim((string) ($d['status'] ?? '')),
+            ];
+
+            Cache::put($cacheKey, $result, now()->addHours(12));
+
+            return response()->json(['ok' => true, 'data' => $result]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok'      => false,
+                'message' => 'Lỗi tra cứu MST: ' . $e->getMessage(),
+            ]);
+        }
     }
 }
