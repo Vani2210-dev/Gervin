@@ -91,18 +91,21 @@ class OrderInvoiceSummaryService
         }
 
         $vatCalc = $this->computeReverseVat($targetWithVat, $vatPercent);
-        $calibratedItems = $this->allocatePreVatAcrossItems($rawItems, $vatCalc['pre_vat'], $vatPercent);
+        $mergedItems = $this->mergeMonetaryLines($rawItems);
+        $calibratedItems = $this->allocatePreVatAcrossItems($mergedItems, $vatCalc['pre_vat'], $vatPercent);
 
         // Xác định thông tin người mua mặc định từ Khách hàng của đơn hàng / chứng từ
         $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
         $primaryVoucher = $vouchers->first();
 
         return [
-            'orders'              => $orders,
-            'order_summaries'     => $orderSummaries,
-            'vouchers'            => $vouchers,
-            'raw_items'           => $rawItems,
-            'calibrated_items'    => $calibratedItems,
+            'orders'               => $orders,
+            'order_summaries'      => $orderSummaries,
+            'vouchers'             => $vouchers,
+            'raw_items'            => $rawItems,
+            'merged_items'         => $mergedItems,
+            'unmerged_items_count' => count($rawItems),
+            'calibrated_items'     => $calibratedItems,
             'orders_total_amount' => round($ordersTotalAmount, 0),
             'orders_discount_sum' => round($ordersDiscountTotal, 0),
             'raw_items_total'     => round($rawItemsTotal, 0),
@@ -184,20 +187,15 @@ class OrderInvoiceSummaryService
                         }
 
                         $unit = $area > 0 ? 'm2' : (trim((string) ($gItem->unit ?? '')) ?: 'Cánh');
-                        $label = trim((string) ($gItem->product_name ?? ''));
-                        if ($label === '' && $supplyName !== '') {
-                            $label = $supplyName;
-                        }
-                        if ($supplyName !== '' && !str_contains(mb_strtolower($label), mb_strtolower($supplyName))) {
-                            $label = trim($supplyName . ' - ' . $label, ' -');
-                        }
+                        $prodName = trim((string) ($gItem->product_name ?? ''));
+                        $label = $supplyName !== '' ? $supplyName : ($prodName ?: 'Sản phẩm kính');
 
                         $lines[] = [
                             'order_id'   => $order->id,
                             'order_code' => $orderCode,
                             'source'     => 'supply_glass',
-                            'itemCode'   => trim((string) ($gItem->product_code ?: $supplyCode)) ?: 'KINH',
-                            'itemName'   => $label ?: 'Sản phẩm kính',
+                            'itemCode'   => trim((string) ($supplyCode ?: $gItem->product_code)) ?: 'KINH',
+                            'itemName'   => $label,
                             'unitName'   => $unit,
                             'quantity'   => round($qty, 3),
                             'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
@@ -231,11 +229,16 @@ class OrderInvoiceSummaryService
                         }
 
                         $prodName = trim((string) ($aItem->product_name ?? ''));
-                        $label = $prodName;
-                        if ($supplyName !== '' && $prodName !== '' && !str_contains(mb_strtolower($prodName), mb_strtolower($supplyName))) {
-                            $label = $supplyName . ' - ' . $prodName;
-                        } elseif ($label === '') {
-                            $label = $supplyName ?: 'Sản phẩm Acrylic';
+                        $isLaborRow = $prodName !== '' && (
+                            mb_stripos($prodName, 'giả dày', 0, 'UTF-8') !== false
+                            || mb_stripos($prodName, 'công ', 0, 'UTF-8') !== false
+                        );
+                        if ($isLaborRow) {
+                            $label = $prodName;
+                        } elseif ($supplyName !== '') {
+                            $label = $supplyName;
+                        } else {
+                            $label = $prodName ?: 'Sản phẩm Acrylic';
                         }
 
                         $lines[] = [
@@ -305,6 +308,55 @@ class OrderInvoiceSummaryService
         }
 
         return $lines;
+    }
+
+    /**
+     * Tự động gộp các dòng có cùng Tên sản phẩm/màu ván/dịch vụ và cùng Đơn vị tính
+     * across 1 hoặc nhiều đơn hàng để tránh hóa đơn bị tách thành quá nhiều dòng nhỏ.
+     */
+    public function mergeMonetaryLines(array $lines): array
+    {
+        $grouped = [];
+
+        foreach ($lines as $row) {
+            $name = preg_replace('/\s+/u', ' ', trim((string) ($row['itemName'] ?? '')));
+            $unit = preg_replace('/\s+/u', ' ', trim((string) ($row['unitName'] ?? ''))) ?: 'Lô';
+            if ($name === '') {
+                continue;
+            }
+
+            $key = mb_strtolower($name, 'UTF-8') . '||' . mb_strtolower($unit, 'UTF-8');
+            $qty = max(0.0, (float) ($row['quantity'] ?? 0));
+            $amt = (float) ($row['raw_amount'] ?? 0);
+            $orderCode = trim((string) ($row['order_code'] ?? ''));
+
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'order_id'    => $row['order_id'] ?? null,
+                    'order_codes' => $orderCode !== '' ? [$orderCode] : [],
+                    'order_code'  => $orderCode,
+                    'source'      => $row['source'] ?? 'merged',
+                    'itemCode'    => trim((string) ($row['itemCode'] ?? 'SP')) ?: 'SP',
+                    'itemName'    => $name,
+                    'unitName'    => $unit,
+                    'quantity'    => $qty,
+                    'unitPrice'   => $qty > 0 ? round($amt / $qty, 2) : $amt,
+                    'raw_amount'  => $amt,
+                ];
+            } else {
+                $grouped[$key]['quantity'] = round($grouped[$key]['quantity'] + $qty, 3);
+                $grouped[$key]['raw_amount'] = round($grouped[$key]['raw_amount'] + $amt, 0);
+                $newQty = $grouped[$key]['quantity'];
+                $grouped[$key]['unitPrice'] = $newQty > 0 ? round($grouped[$key]['raw_amount'] / $newQty, 2) : $grouped[$key]['raw_amount'];
+
+                if ($orderCode !== '' && !in_array($orderCode, $grouped[$key]['order_codes'], true)) {
+                    $grouped[$key]['order_codes'][] = $orderCode;
+                    $grouped[$key]['order_code'] = implode(', ', $grouped[$key]['order_codes']);
+                }
+            }
+        }
+
+        return array_values($grouped);
     }
 
     /**

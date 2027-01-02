@@ -137,6 +137,117 @@
         })();
     </script>
 
+    {{-- Global Table Row Checkbox Toggle: cho phép bấm vào bất kỳ vị trí trống nào trên dòng để tích checkbox --}}
+    <style>
+        tbody tr.gervin-row-checked {
+            background-color: rgba(79, 70, 229, 0.06);
+        }
+    </style>
+    <script>
+        (function () {
+            var INTERACTIVE_SELECTOR = [
+                'a',
+                'button',
+                'input',
+                'select',
+                'textarea',
+                'label',
+                'summary',
+                '[role="button"]',
+                '[role="link"]',
+                '[onclick]',
+                '[contenteditable="true"]',
+                '.ts-wrapper',
+                '.ts-dropdown',
+                '.no-row-check',
+                '[data-no-row-check]'
+            ].join(', ');
+
+            function getSingleVisibleRowCheckbox(tr) {
+                if (!tr || tr.hasAttribute('data-no-row-check')) return null;
+                var all = tr.querySelectorAll('input[type="checkbox"]:not(:disabled)');
+                if (!all || all.length === 0) return null;
+
+                var visible = [];
+                for (var i = 0; i < all.length; i++) {
+                    var cb = all[i];
+                    var cell = cb.closest('td, th');
+                    if (cell && getComputedStyle(cell).display === 'none') continue;
+                    var st = getComputedStyle(cb);
+                    if (st.display === 'none' || st.visibility === 'hidden' || cb.classList.contains('sr-only')) continue;
+                    if (cb.offsetParent === null && cb.getClientRects().length === 0) continue;
+                    visible.push(cb);
+                }
+
+                return visible.length === 1 ? visible[0] : null;
+            }
+
+            function syncRowCheckedClass(tr) {
+                if (!tr) return;
+                var cb = getSingleVisibleRowCheckbox(tr);
+                tr.classList.toggle('gervin-row-checked', !!(cb && cb.checked));
+            }
+
+            document.addEventListener('mouseover', function (e) {
+                var tr = e.target && e.target.closest ? e.target.closest('tbody tr') : null;
+                if (!tr) return;
+                var cb = getSingleVisibleRowCheckbox(tr);
+                if (cb) {
+                    if (tr.style.cursor !== 'pointer') tr.style.cursor = 'pointer';
+                } else if (tr.style.cursor === 'pointer' && !tr.hasAttribute('onclick')) {
+                    tr.style.cursor = '';
+                }
+            }, true);
+
+            document.addEventListener('click', function (e) {
+                if (e.defaultPrevented) return;
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+
+                var target = e.target;
+                if (!target || !target.closest) return;
+
+                var tr = target.closest('tbody tr');
+                if (!tr || tr.closest('thead, tfoot')) return;
+                if (tr.hasAttribute('onclick')) return;
+
+                var interactive = target.closest(INTERACTIVE_SELECTOR);
+                if (interactive && interactive !== tr) return;
+
+                if (window.getSelection) {
+                    var sel = window.getSelection();
+                    if (sel && sel.type === 'Range' && String(sel.toString() || '').trim().length > 0) {
+                        return;
+                    }
+                }
+
+                var cb = getSingleVisibleRowCheckbox(tr);
+                if (!cb) return;
+
+                cb.click();
+                syncRowCheckedClass(tr);
+            }, false);
+
+            document.addEventListener('change', function (e) {
+                var t = e.target;
+                if (!t || t.type !== 'checkbox') return;
+
+                var tbodyTr = t.closest ? t.closest('tbody tr') : null;
+                if (tbodyTr) {
+                    syncRowCheckedClass(tbodyTr);
+                    return;
+                }
+
+                var table = t.closest ? t.closest('table') : null;
+                if (table && t.closest('thead')) {
+                    var rows = table.querySelectorAll('tbody tr');
+                    for (var i = 0; i < rows.length; i++) {
+                        syncRowCheckedClass(rows[i]);
+                    }
+                }
+            }, false);
+        })();
+    </script>
+
 </body>
 
 </html>

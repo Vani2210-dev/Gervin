@@ -217,8 +217,9 @@
                 <div>
                     <h6 class="text-sm font-bold text-neutral-800 m-0">Chi tiết các dòng có tiền trên hóa đơn</h6>
                     <p class="text-[11px] text-neutral-500 m-0">
-                        Tổng gốc các dòng từ đơn: <strong>{{ number_format($prepareData['raw_items_total'], 0, ',', '.') }}₫</strong>
-                        • Tự động bỏ qua dòng 0₫
+                        Đã tự gộp từ <strong>{{ $prepareData['unmerged_items_count'] ?? count($prepareData['calibrated_items']) }}</strong> dòng gốc thành <strong>{{ count($prepareData['calibrated_items']) }}</strong> dòng theo màu &amp; dịch vụ
+                        • Tổng gốc: <strong>{{ number_format($prepareData['raw_items_total'], 0, ',', '.') }}₫</strong>
+                        • Bỏ qua dòng 0₫
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-1.5">
@@ -461,7 +462,9 @@
                     <input type="text" value="${escapeHtml(row.itemName)}" onchange="invoiceItems[${idx}].itemName = this.value"
                         class="form-control form-control-sm text-xs rounded border-neutral-200 font-medium px-2 py-1">
                 </td>
-                <td class="text-xs text-neutral-500 whitespace-nowrap">${escapeHtml(row.order_code || '—')}</td>
+                <td class="text-xs text-neutral-500">
+                    <div class="max-w-[120px] truncate" title="${escapeHtml(row.order_code || '')}">${escapeHtml(row.order_code || '—')}</div>
+                </td>
                 <td>
                     <input type="text" value="${escapeHtml(row.unitName)}" onchange="invoiceItems[${idx}].unitName = this.value"
                         class="form-control form-control-sm text-xs rounded border-neutral-200 text-center px-1 py-1">
