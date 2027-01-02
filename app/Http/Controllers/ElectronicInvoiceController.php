@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\ElectronicInvoice;
+use App\Models\TaxProduct;
 use App\Services\OrderInvoiceSummaryService;
 use App\Services\Vinvoice\VinvoiceClient;
 use App\Services\Vinvoice\VinvoicePayloadBuilder;
@@ -112,6 +113,26 @@ class ElectronicInvoiceController extends Controller
         $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'ward', 'province', 'tax_code', 'tax_company_name', 'tax_address', 'tax_email']);
         $firstGroup = $groupsData['groups'][0];
 
+        $taxProductsMap = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('tax_products')) {
+                foreach (TaxProduct::all(['id', 'code', 'nature', 'name', 'unit_name']) as $tp) {
+                    $norm = TaxProduct::normalizeCode($tp->code);
+                    if ($norm !== '') {
+                        $taxProductsMap[$norm] = [
+                            'id'        => $tp->id,
+                            'code'      => $tp->code,
+                            'nature'    => $tp->nature,
+                            'name'      => $tp->name,
+                            'unit_name' => $tp->unit_name,
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            $taxProductsMap = [];
+        }
+
         return view('invoices.prepare', [
             'prepareData'       => $firstGroup,
             'groupsData'        => $groupsData,
@@ -119,6 +140,7 @@ class ElectronicInvoiceController extends Controller
             'voucherIds'        => $voucherIds,
             'vinvoiceConfig'    => $vinvoiceConfig,
             'customers'         => $customers,
+            'taxProductsMap'    => $taxProductsMap,
         ]);
     }
 
@@ -169,7 +191,7 @@ class ElectronicInvoiceController extends Controller
             'items.*.itemCode'         => 'nullable|string|max:64',
             'items.*.itemName'         => 'required|string|max:500',
             'items.*.unitName'         => 'nullable|string|max:64',
-            'items.*.quantity'         => 'required|numeric|min:0.001',
+            'items.*.quantity'         => 'required|numeric|min:0.0001',
             'items.*.unitPrice'        => 'nullable|numeric|min:0',
             'items.*.amount'           => 'required|numeric|min:0',
             'items.*.taxPercentage'    => 'nullable|numeric|min:0|max:20',
@@ -243,7 +265,10 @@ class ElectronicInvoiceController extends Controller
         $sumItemsPreVat = 0.0;
         foreach ($validated['items'] as $idx => $item) {
             $amt = round((float) $item['amount'], 0);
-            $qty = max(0.01, (float) $item['quantity']);
+            $rawQty = max(0.0001, (float) $item['quantity']);
+            $prefPrice = isset($item['unitPrice']) && is_numeric($item['unitPrice']) ? (float) $item['unitPrice'] : null;
+            $fitted = VinvoicePayloadBuilder::fitQtyAndUnitPrice($rawQty, $amt, $prefPrice);
+
             $sumItemsPreVat += $amt;
             $itemVatPct = isset($item['taxPercentage']) ? (float) $item['taxPercentage'] : $vatPercent;
             $rawItemsForPayload[] = [
@@ -251,8 +276,8 @@ class ElectronicInvoiceController extends Controller
                 'itemCode'                  => trim((string) ($item['itemCode'] ?? '')) ?: ('SP' . str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT)),
                 'itemName'                  => trim((string) $item['itemName']),
                 'unitName'                  => trim((string) ($item['unitName'] ?? 'Lô')) ?: 'Lô',
-                'quantity'                  => $qty,
-                'unitPrice'                 => $qty > 0 ? round($amt / $qty, 2) : $amt,
+                'quantity'                  => $fitted['quantity'],
+                'unitPrice'                 => $fitted['unitPrice'],
                 'itemTotalAmountWithoutTax' => $amt,
                 'taxPercentage'             => $itemVatPct,
                 'taxAmount'                 => $itemVatPct > 0 ? round($amt * $itemVatPct / 100, 0) : 0.0,

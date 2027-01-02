@@ -77,6 +77,11 @@
                     </div>
 
                     <div class="flex items-center flex-wrap gap-2">
+                        <a href="{{ route('invoices.tax-products.index') }}"
+                            class="btn btn-sm bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-700 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
+                            <iconify-icon icon="lucide:boxes" class="text-base text-indigo-600"></iconify-icon>
+                            <span>Hàng hóa thuế</span>
+                        </a>
                         @can('issue invoice')
                         <button type="button" onclick="openModal('vinvoice-settings-modal')"
                             class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5">

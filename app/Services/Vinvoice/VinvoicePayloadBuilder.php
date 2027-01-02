@@ -13,6 +13,71 @@ class VinvoicePayloadBuilder
     }
 
     /**
+     * Chuẩn hóa cặp (quantity <= 4 số thập phân, unitPrice <= 2 số thập phân)
+     * sao cho quantity * unitPrice khớp với Thành tiền (chênh <= 1đ) để Viettel V-Invoice luôn chấp nhận.
+     */
+    public static function fitQtyAndUnitPrice(float $qty, float $amount, ?float $preferredUnitPrice = null): array
+    {
+        $amt = max(0.0, round($amount, 0));
+        $q2 = max(0.01, round($qty, 2));
+
+        if ($amt <= 0.0) {
+            return ['quantity' => $q2, 'unitPrice' => 0.0];
+        }
+
+        // 1. Giữ đơn giá hiển thị (nếu đã khớp <= 1đ với số lượng 4 số lẻ)
+        $qInit = max(0.0001, round($qty, 4));
+        if ($preferredUnitPrice !== null && $preferredUnitPrice > 0) {
+            $pPref = round($preferredUnitPrice, 2);
+            if ($pPref > 0 && abs($qInit * $pPref - $amt) <= 1.0) {
+                return ['quantity' => $qInit, 'unitPrice' => $pPref];
+            }
+        }
+
+        // 2. Giữ số lượng 2 số lẻ (q2), tinh chỉnh đơn giá tối đa 2 số lẻ
+        $p2 = round($amt / $q2, 2);
+        if ($p2 > 0 && abs($q2 * $p2 - $amt) <= 1.0) {
+            return ['quantity' => $q2, 'unitPrice' => $p2];
+        }
+
+        // 3. Tinh chỉnh số lượng tối đa 4 số lẻ theo đơn giá gốc hoặc p2
+        $pSeed = ($preferredUnitPrice !== null && round($preferredUnitPrice, 2) > 0)
+            ? round($preferredUnitPrice, 2)
+            : ($p2 > 0 ? $p2 : $amt);
+
+        if ($pSeed > 0) {
+            $q4 = max(0.0001, round($amt / $pSeed, 4));
+            if (abs($q4 * $pSeed - $amt) <= 1.0) {
+                return ['quantity' => $q4, 'unitPrice' => $pSeed];
+            }
+        }
+
+        // 4. Dò lân cận ±1.00 quanh đơn giá để tìm cặp (q4, p2) có sai số <= 1đ
+        $best = ['quantity' => $q2, 'unitPrice' => $pSeed, 'diff' => abs($q2 * $pSeed - $amt)];
+        $center = $p2 > 0 ? $p2 : $pSeed;
+        for ($k = -100; $k <= 100; $k++) {
+            $pCand = round($center + ($k * 0.01), 2);
+            if ($pCand <= 0) {
+                continue;
+            }
+            $qCand = max(0.0001, round($amt / $pCand, 4));
+            $diff = abs($qCand * $pCand - $amt);
+            if ($diff < $best['diff']) {
+                $best = ['quantity' => $qCand, 'unitPrice' => $pCand, 'diff' => $diff];
+                if ($diff <= 0.5) {
+                    break;
+                }
+            }
+        }
+
+        if ($best['diff'] <= 1.0 && $best['unitPrice'] > 0) {
+            return ['quantity' => $best['quantity'], 'unitPrice' => $best['unitPrice']];
+        }
+
+        return ['quantity' => 1.0, 'unitPrice' => $amt];
+    }
+
+    /**
      * Build V-Invoice JSON payload from normalized form data.
      * Supports optional exact target_total_with_tax + vat_percent calibration
      * so pre-VAT + VAT always equals the exact cash-flow amount.

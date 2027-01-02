@@ -96,13 +96,14 @@
                     <div class="flex items-center gap-1">
                         <input type="text" id="targetPreVatInput"
                             value="{{ number_format($prepareData['pre_vat_amount'], 0, ',', '.') }}"
+                            style="height: 38px;"
                             class="form-control form-control-sm font-extrabold text-sm text-blue-700 border-blue-300 rounded-lg bg-blue-50/40 w-36 text-right"
                             oninput="onPreVatInputChanged()">
-                        <div class="flex items-center border border-blue-300 rounded-lg bg-blue-50/40 px-1.5 py-0.5">
+                        <div style="height: 38px;" class="flex items-center border border-blue-300 rounded-lg bg-blue-50/40 px-2">
                             <input type="number" id="preVatPercentInput" value="{{ (float) ($prepareData['pre_vat_percent'] ?? 0) }}" min="0" max="100" step="0.5"
-                                class="w-12 bg-transparent border-0 text-right font-bold text-xs text-blue-800 focus:outline-none p-0"
+                                class="w-12 bg-transparent border-0 text-right font-bold text-sm text-blue-800 focus:outline-none p-0 leading-none"
                                 oninput="onPreVatPercentChanged()" title="% tính ngược ra Trước VAT">
-                            <span class="text-[11px] font-bold text-blue-700 ml-0.5">%</span>
+                            <span class="text-xs font-bold text-blue-700 ml-0.5">%</span>
                         </div>
                     </div>
                 </div>
@@ -112,6 +113,7 @@
                     <label class="block text-[11px] font-bold text-amber-800 mb-1">Tiền VAT</label>
                     <input type="text" id="targetTaxAmountInput"
                         value="{{ number_format($prepareData['tax_amount'], 0, ',', '.') }}"
+                        style="height: 38px;"
                         class="form-control form-control-sm font-extrabold text-sm text-amber-700 border-amber-300 rounded-lg bg-amber-50/40 w-32 text-right"
                         oninput="onTaxAmountInputChanged()">
                 </div>
@@ -122,16 +124,18 @@
                     <div class="flex items-center gap-1">
                         <input type="text" id="targetTotalWithVatInput"
                             value="{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}"
+                            style="height: 38px;"
                             class="form-control form-control-sm font-extrabold text-sm text-emerald-700 border-emerald-400 rounded-lg bg-emerald-50/40 w-36 text-right"
                             oninput="onTargetTotalInputChanged()">
-                        <div class="flex items-center border border-emerald-400 rounded-lg bg-emerald-50/40 px-1.5 py-0.5">
+                        <div style="height: 38px;" class="flex items-center border border-emerald-400 rounded-lg bg-emerald-50/40 px-2">
                             <input type="number" id="afterVatPercentInput" value="{{ (float) ($prepareData['after_vat_percent'] ?? $prepareData['vat_percent']) }}" min="0" max="100" step="0.5"
-                                class="w-12 bg-transparent border-0 text-right font-bold text-xs text-emerald-800 focus:outline-none p-0"
+                                class="w-12 bg-transparent border-0 text-right font-bold text-sm text-emerald-800 focus:outline-none p-0 leading-none"
                                 oninput="onAfterVatPercentChanged()" title="% cộng thêm lên Sau VAT">
-                            <span class="text-[11px] font-bold text-emerald-700 ml-0.5">%</span>
+                            <span class="text-xs font-bold text-emerald-700 ml-0.5">%</span>
                         </div>
                         <button type="button" onclick="reallocateItemsToTarget()"
-                            class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ml-0.5"
+                            style="height: 38px;"
+                            class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3 text-xs font-semibold whitespace-nowrap ml-0.5 flex items-center"
                             title="Cân lại số lượng & thành tiền các dòng cho khớp Trước VAT">
                             Phân bổ
                         </button>
@@ -294,6 +298,12 @@
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-1.5">
+                    <a href="{{ route('invoices.tax-products.index') }}" target="_blank"
+                        class="btn btn-sm bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1"
+                        title="Quản lý danh mục Mã & Tên hàng hóa thuế">
+                        <iconify-icon icon="lucide:boxes" class="text-sm text-indigo-600"></iconify-icon>
+                        <span>Hàng hóa thuế</span>
+                    </a>
                     <button type="button" onclick="mergeDuplicateInvoiceItems()"
                         class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-100 text-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1"
                         title="Gộp các dòng có cùng Tên & ĐVT">
@@ -319,7 +329,7 @@
                     <thead>
                         <tr class="bg-neutral-50 text-xs">
                             <th class="text-center" style="width: 40px;">STT</th>
-                            <th style="width: 90px;">Mã</th>
+                            <th style="width: 112px;">Mã</th>
                             <th>Tên hàng hóa / dịch vụ</th>
                             <th style="width: 72px;">Đơn nguồn</th>
                             <th style="width: 68px;">ĐVT</th>
@@ -328,7 +338,7 @@
                             <th class="text-right" style="width: 122px;">Trước VAT</th>
                             <th class="text-right" style="width: 102px;">Thuế VAT</th>
                             <th class="text-right" style="width: 122px;">Sau VAT</th>
-                            <th class="text-center" style="width: 42px;"></th>
+                            <th class="text-center" style="width: 92px;"></th>
                         </tr>
                     </thead>
                     <tbody id="invoiceItemsBody"></tbody>
@@ -413,6 +423,13 @@
     let currentTransactionUuid = '';
     const DEFAULT_INV_MODE = currentInvoiceMode;
 
+    const TAX_PRODUCTS_MAP = @json($taxProductsMap ?? []);
+    const SAVE_TAX_PRODUCT_URL = '{{ route("invoices.tax-products.upsert") }}';
+
+    function normalizeTaxProductCode(code) {
+        return String(code || '').replace(/\s+/g, '').trim().toUpperCase();
+    }
+
     const invoiceGroups = @json($allGroups).map((grp, idx) => ({
         group_index: idx,
         group_key: grp.group_key || ('g_' + idx),
@@ -456,9 +473,11 @@
         items: (grp.calibrated_items || []).map(row => ({
             itemCode: row.itemCode || 'SP',
             itemName: row.itemName || '',
+            tax_product_matched: Boolean(row.tax_product_matched),
+            tax_product_dirty: false,
             order_code: row.order_code || '',
             unitName: row.unitName || 'Lô',
-            quantity: Math.max(0.01, Math.round(Number(row.quantity || 1) * 100) / 100),
+            quantity: Math.max(0.0001, Math.round(Number(row.quantity || 1) * 10000) / 10000),
             unitPrice: Math.round(Number(row.unitPrice || 0) * 100) / 100,
             orig_unit_price: Math.round(Number(row.orig_unit_price || row.unitPrice || 0)),
             amount: Math.round(Number(row.amount || 0)),
@@ -599,16 +618,24 @@
         tbody.innerHTML = invoiceItems.map((row, idx) => {
             const taxAmt = taxes[idx] || 0;
             const withVat = Math.round(row.amount || 0) + taxAmt;
+            const isMatched = !!row.tax_product_matched && !row.tax_product_dirty;
+            const saveBtnCls = isMatched
+                ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 whitespace-nowrap'
+                : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-300 hover:bg-amber-100 whitespace-nowrap';
+            const saveBtnLabel = isMatched ? '✓ Thuế' : 'Lưu SP';
+            const saveBtnTitle = isMatched
+                ? 'Đã khớp tên hàng hóa thuế (bấm để cập nhật lại nếu vừa sửa)'
+                : 'Lưu Mã & Tên hàng hóa này thành hàng hóa thuế mới';
             return `
             <tr>
                 <td class="text-center text-xs text-neutral-500">${idx + 1}</td>
                 <td>
-                    <input type="text" value="${escapeHtml(row.itemCode)}" onchange="invoiceItems[${idx}].itemCode = this.value"
+                    <input type="text" value="${escapeHtml(row.itemCode)}" onchange="onItemCodeChange(${idx}, this.value)"
                         class="form-control form-control-sm text-xs rounded border-neutral-200 font-mono px-1.5 py-1">
                 </td>
                 <td>
-                    <input type="text" value="${escapeHtml(row.itemName)}" onchange="invoiceItems[${idx}].itemName = this.value"
-                        class="form-control form-control-sm text-xs rounded border-neutral-200 font-medium px-2 py-1">
+                    <input type="text" value="${escapeHtml(row.itemName)}" oninput="onItemNameInput(${idx}, this.value)"
+                        class="form-control form-control-sm text-xs rounded ${isMatched ? 'border-emerald-300 bg-emerald-50/20' : 'border-neutral-200'} font-medium px-2 py-1">
                 </td>
                 <td class="text-xs text-neutral-500">
                     <div class="max-w-[120px] truncate" title="${escapeHtml(row.order_code || '')}">${escapeHtml(row.order_code || '—')}</div>
@@ -618,7 +645,7 @@
                         class="form-control form-control-sm text-xs rounded border-neutral-200 text-center px-1 py-1">
                 </td>
                 <td>
-                    <input type="number" step="0.01" min="0.01" value="${Math.round(Number(row.quantity || 0) * 100) / 100}"
+                    <input type="number" step="any" min="0.0001" value="${Math.round(Number(row.quantity || 0) * 10000) / 10000}"
                         onchange="onItemQtyOrPriceChange(${idx}, this.value, null)"
                         class="form-control form-control-sm text-xs rounded border-neutral-200 text-right px-1.5 py-1">
                 </td>
@@ -634,15 +661,88 @@
                 </td>
                 <td class="text-right text-xs font-semibold text-amber-700 whitespace-nowrap">${fmtVnd(taxAmt)}</td>
                 <td class="text-right text-xs font-bold text-emerald-700 whitespace-nowrap">${fmtVnd(withVat)}</td>
-                <td class="text-center">
-                    <button type="button" onclick="removeInvoiceItemRow(${idx})" class="text-danger-600 hover:text-danger-800 p-1" title="Xóa dòng">
-                        <iconify-icon icon="lucide:trash-2" class="text-sm"></iconify-icon>
-                    </button>
+                <td class="text-center whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1">
+                        <button type="button" onclick="saveTaxProductFromRow(${idx})" class="${saveBtnCls}" title="${saveBtnTitle}">
+                            ${saveBtnLabel}
+                        </button>
+                        <button type="button" onclick="removeInvoiceItemRow(${idx})" class="text-danger-600 hover:text-danger-800 p-1" title="Xóa dòng">
+                            <iconify-icon icon="lucide:trash-2" class="text-sm"></iconify-icon>
+                        </button>
+                    </div>
                 </td>
             </tr>`;
         }).join('');
 
         updateSummaryBanner();
+    }
+
+    function onItemCodeChange(idx, newCode) {
+        const row = invoiceItems[idx];
+        if (!row) return;
+        const rawCode = String(newCode || '').trim();
+        row.itemCode = rawCode;
+        const norm = normalizeTaxProductCode(rawCode);
+        if (norm && TAX_PRODUCTS_MAP[norm]) {
+            row.itemCode = TAX_PRODUCTS_MAP[norm].code;
+            row.itemName = TAX_PRODUCTS_MAP[norm].name;
+            row.tax_product_matched = true;
+            row.tax_product_dirty = false;
+            renderInvoiceItems();
+        } else {
+            row.tax_product_matched = false;
+            row.tax_product_dirty = true;
+            renderInvoiceItems();
+        }
+    }
+
+    function onItemNameInput(idx, newName) {
+        const row = invoiceItems[idx];
+        if (!row) return;
+        row.itemName = newName;
+        row.tax_product_dirty = true;
+    }
+
+    async function saveTaxProductFromRow(idx) {
+        const row = invoiceItems[idx];
+        if (!row) return;
+        const code = String(row.itemCode || '').trim();
+        const name = String(row.itemName || '').trim();
+        if (!code || !name) {
+            alert('Cần nhập đủ Mã hàng hóa và Tên hàng hóa trước khi lưu vào danh mục Hàng hóa thuế.');
+            return;
+        }
+        try {
+            const resp = await fetch(SAVE_TAX_PRODUCT_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+                body: JSON.stringify({
+                    code,
+                    name,
+                    nature: 'Hàng hóa',
+                    unit_name: String(row.unitName || '').trim(),
+                }),
+            });
+            const json = await resp.json();
+            if (!json.ok || !json.product) {
+                alert(json.message || 'Không thể lưu hàng hóa thuế.');
+                return;
+            }
+            const p = json.product;
+            TAX_PRODUCTS_MAP[p.normalized_code] = p;
+            row.itemCode = p.code;
+            row.itemName = p.name;
+            row.tax_product_matched = true;
+            row.tax_product_dirty = false;
+            persistActiveTabState();
+            renderInvoiceItems();
+        } catch (err) {
+            alert('Lỗi kết nối khi lưu hàng hóa thuế.');
+        }
     }
 
     function escapeHtml(str) {
@@ -665,15 +765,65 @@
         renderInvoiceItems();
     }
 
+    function fitQtyAndUnitPriceJs(qty, amount, preferredUnitPrice = null) {
+        const amt = Math.max(0, Math.round(Number(amount || 0)));
+        const q2 = Math.max(0.01, Math.round(Number(qty || 1) * 100) / 100);
+        if (amt <= 0) return { quantity: q2, unitPrice: 0 };
+
+        const qInit = Math.max(0.0001, Math.round(Number(qty || 1) * 10000) / 10000);
+        if (preferredUnitPrice && preferredUnitPrice > 0) {
+            const pPref = Math.round(preferredUnitPrice * 100) / 100;
+            if (pPref > 0 && Math.abs(qInit * pPref - amt) <= 1) {
+                return { quantity: qInit, unitPrice: pPref };
+            }
+        }
+
+        const p2 = Math.round((amt / q2) * 100) / 100;
+        if (p2 > 0 && Math.abs(q2 * p2 - amt) <= 1) {
+            return { quantity: q2, unitPrice: p2 };
+        }
+
+        const pSeed = (preferredUnitPrice && Math.round(preferredUnitPrice * 100) > 0)
+            ? (Math.round(preferredUnitPrice * 100) / 100)
+            : (p2 > 0 ? p2 : amt);
+
+        if (pSeed > 0) {
+            const q4 = Math.max(0.0001, Math.round((amt / pSeed) * 10000) / 10000);
+            if (Math.abs(q4 * pSeed - amt) <= 1) {
+                return { quantity: q4, unitPrice: pSeed };
+            }
+        }
+
+        let best = { quantity: q2, unitPrice: pSeed, diff: Math.abs(q2 * pSeed - amt) };
+        const center = p2 > 0 ? p2 : pSeed;
+        for (let k = -100; k <= 100; k++) {
+            const pCand = Math.round((center + k * 0.01) * 100) / 100;
+            if (pCand <= 0) continue;
+            const qCand = Math.max(0.0001, Math.round((amt / pCand) * 10000) / 10000);
+            const diff = Math.abs(qCand * pCand - amt);
+            if (diff < best.diff) {
+                best = { quantity: qCand, unitPrice: pCand, diff };
+                if (diff <= 0.5) break;
+            }
+        }
+        if (best.diff <= 1 && best.unitPrice > 0) {
+            return { quantity: best.quantity, unitPrice: best.unitPrice };
+        }
+        return { quantity: 1, unitPrice: amt };
+    }
+
     function onItemAmountChange(idx, newAmt) {
         const row = invoiceItems[idx];
         if (!row) return;
         row.amount = Math.max(0, Math.round(parseNum(newAmt)));
         const basePrice = Math.max(0, Math.round(Number(row.orig_unit_price || 0)));
+        let qGuess = row.quantity;
         if (basePrice > 0 && (row.amount / basePrice) >= 0.01) {
-            row.quantity = Math.max(0.01, Math.round((row.amount / basePrice) * 100) / 100);
+            qGuess = Math.max(0.01, Math.round((row.amount / basePrice) * 100) / 100);
         }
-        row.unitPrice = row.quantity > 0 ? Math.round((row.amount / row.quantity) * 100) / 100 : row.amount;
+        const fitted = fitQtyAndUnitPriceJs(qGuess, row.amount, basePrice > 0 ? basePrice : row.unitPrice);
+        row.quantity = fitted.quantity;
+        row.unitPrice = fitted.unitPrice;
         renderInvoiceItems();
     }
 
@@ -832,9 +982,10 @@
             }
 
             if (newAmt > (invoiceItems[maxIdx]?.amount ?? -1)) maxIdx = idx;
-            row.quantity = newQty;
-            row.unitPrice = newPrice;
-            row.orig_unit_price = basePrice > 0 ? basePrice : newPrice;
+            const fittedRow = fitQtyAndUnitPriceJs(newQty, newAmt, newPrice);
+            row.quantity = fittedRow.quantity;
+            row.unitPrice = fittedRow.unitPrice;
+            row.orig_unit_price = basePrice > 0 ? basePrice : fittedRow.unitPrice;
             row.amount = newAmt;
             running += newAmt;
         });
@@ -844,17 +995,14 @@
             const maxRow = invoiceItems[maxIdx];
             const newAmt = Math.max(0, maxRow.amount + diff);
             const basePrice = Math.max(0, Math.round(Number(maxRow.orig_unit_price || 0)));
-            if (basePrice > 0 && (newAmt / basePrice) >= 0.01) {
-                maxRow.quantity = Math.max(0.01, Math.round((newAmt / basePrice) * 100) / 100);
-            }
-            const qty = Math.max(0.01, Math.round(Number(maxRow.quantity || 1) * 100) / 100);
-            maxRow.quantity = qty;
+            const qGuess = (basePrice > 0 && (newAmt / basePrice) >= 0.01)
+                ? Math.max(0.01, Math.round((newAmt / basePrice) * 100) / 100)
+                : Math.max(0.01, Number(maxRow.quantity || 1));
+
+            const fittedMax = fitQtyAndUnitPriceJs(qGuess, newAmt, basePrice > 0 ? basePrice : null);
+            maxRow.quantity = fittedMax.quantity;
+            maxRow.unitPrice = fittedMax.unitPrice;
             maxRow.amount = newAmt;
-            const exactUnit = newAmt / qty;
-            const roundedIntUnit = Math.round(exactUnit);
-            maxRow.unitPrice = (Math.abs(Math.round(roundedIntUnit * qty) - newAmt) <= 1)
-                ? roundedIntUnit
-                : Math.round(exactUnit * 100) / 100;
         }
 
         renderInvoiceItems();
@@ -1129,12 +1277,17 @@
             document.getElementById('inv_buyer_tax_code').value = taxCode;
             document.getElementById('inv_buyer_name').value = '';
             _lastAutoLookedTax = taxCode;
-            if (taxCompany) document.getElementById('inv_buyer_legal_name').value = taxCompany;
+            document.getElementById('inv_buyer_legal_name').value = taxCompany;
             if (taxAddress) document.getElementById('inv_buyer_address').value = taxAddress;
             else if (wardProv) document.getElementById('inv_buyer_address').value = wardProv;
             if (taxEmail) document.getElementById('inv_buyer_email').value = taxEmail;
-        } else if (wardProv) {
-            document.getElementById('inv_buyer_address').value = wardProv;
+        } else {
+            document.getElementById('inv_buyer_tax_code').value = '';
+            document.getElementById('inv_buyer_legal_name').value = '';
+            _lastAutoLookedTax = '';
+            if (wardProv) {
+                document.getElementById('inv_buyer_address').value = wardProv;
+            }
         }
         persistActiveTabState();
     }

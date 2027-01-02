@@ -4,10 +4,54 @@ namespace App\Services;
 
 use App\Models\AccountingVoucher;
 use App\Models\Order;
+use App\Models\TaxProduct;
+use App\Services\Vinvoice\VinvoicePayloadBuilder;
 use Illuminate\Support\Collection;
 
 class OrderInvoiceSummaryService
 {
+    private ?array $taxProductLookupCache = null;
+
+    /**
+     * Nạp danh mục hàng hóa thuế (chuẩn hóa theo Mã hàng hóa).
+     *
+     * @return array<string, TaxProduct>
+     */
+    private function getTaxProductLookup(): array
+    {
+        if ($this->taxProductLookupCache !== null) {
+            return $this->taxProductLookupCache;
+        }
+
+        $map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('tax_products')) {
+                foreach (TaxProduct::all(['id', 'code', 'nature', 'name', 'unit_name']) as $tp) {
+                    $norm = TaxProduct::normalizeCode($tp->code);
+                    if ($norm !== '') {
+                        $map[$norm] = $tp;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            $map = [];
+        }
+
+        return $this->taxProductLookupCache = $map;
+    }
+
+    /**
+     * Tìm hàng hóa thuế khớp chính xác mã (bỏ qua khoảng trắng thừa & hoa/thường).
+     */
+    public function resolveTaxProductByCode(?string $code): ?TaxProduct
+    {
+        $norm = TaxProduct::normalizeCode($code);
+        if ($norm === '') {
+            return null;
+        }
+        $lookup = $this->getTaxProductLookup();
+        return $lookup[$norm] ?? null;
+    }
     /**
      * Tổng hợp các dòng có tiền từ danh sách đơn hàng đã chọn
      * và đối chiếu với các chứng từ dòng tiền (nếu có) từ /accounting.
@@ -192,12 +236,14 @@ class OrderInvoiceSummaryService
         $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
         $primaryVoucher = $vouchers->first();
 
-        // Ưu tiên thông tin thuế đã lưu của Khách hàng nếu có MST; khi có MST thì Tên người mua để trống.
-        // Nếu chưa có MST: lấy Xã + Tỉnh từ Khách hàng, Tên người mua/đơn vị từ Kế toán, không lấy SĐT.
+        // Ưu tiên thông tin thuế đã lưu của Khách hàng nếu có MST; khi có MST thì Tên người mua bỏ trống.
+        // Nếu MST trống: CHỈ điền Tên người mua (lấy theo Diễn giải bên Kế toán thay vì Đối tượng), Tên đơn vị (Công ty) bỏ trống.
         $wardPart = trim((string) ($primaryCustomer?->ward ?? ''));
         $provincePart = trim((string) ($primaryCustomer?->province ?? ''));
         $wardProvince = implode(', ', array_values(array_filter([$wardPart, $provincePart])));
+        $accountingDescription = trim((string) ($primaryVoucher?->description ?? ''));
         $accountingObjectName = trim((string) ($primaryVoucher?->object_name ?? ''));
+        $accountingBuyerName = $accountingDescription !== '' ? $accountingDescription : $accountingObjectName;
         $accountingAddress = trim((string) ($primaryVoucher?->address ?? ''));
 
         $savedTaxCode = trim((string) ($primaryCustomer?->tax_code ?? ''));
@@ -227,8 +273,8 @@ class OrderInvoiceSummaryService
             'tax_amount'           => $vatCalc['tax_amount'],
             'buyer_defaults'       => [
                 'customer_id'      => $primaryCustomer?->id,
-                'buyerName'        => $savedTaxCode !== '' ? '' : $accountingObjectName,
-                'buyerLegalName'   => $savedTaxCompany !== '' ? $savedTaxCompany : $accountingObjectName,
+                'buyerName'        => $savedTaxCode !== '' ? '' : $accountingBuyerName,
+                'buyerLegalName'   => $savedTaxCode !== '' ? $savedTaxCompany : '',
                 'buyerTaxCode'     => $savedTaxCode,
                 'buyerAddressLine' => $savedTaxAddress !== '' ? $savedTaxAddress : $fallbackAddr,
                 'buyerPhoneNumber' => '',
@@ -303,18 +349,21 @@ class OrderInvoiceSummaryService
 
                         $cleanQty = max(0.01, round($qty, 2));
                         $cleanPrice = $unitPrice > 0 ? round($unitPrice, 0) : round($amount / $cleanQty, 0);
+                        $itemCodeRaw = trim((string) ($supplyCode ?: $gItem->product_code)) ?: 'KINH';
+                        $taxProd = $this->resolveTaxProductByCode($itemCodeRaw);
 
                         $lines[] = [
-                            'order_id'        => $order->id,
-                            'order_code'      => $orderCode,
-                            'source'          => 'supply_glass',
-                            'itemCode'        => trim((string) ($supplyCode ?: $gItem->product_code)) ?: 'KINH',
-                            'itemName'        => $label,
-                            'unitName'        => $unit,
-                            'quantity'        => $cleanQty,
-                            'unitPrice'       => $cleanPrice,
-                            'orig_unit_price' => $cleanPrice,
-                            'raw_amount'      => $amount,
+                            'order_id'            => $order->id,
+                            'order_code'          => $orderCode,
+                            'source'              => 'supply_glass',
+                            'itemCode'            => $taxProd ? $taxProd->code : $itemCodeRaw,
+                            'itemName'            => $taxProd ? $taxProd->name : $label,
+                            'tax_product_matched' => $taxProd !== null,
+                            'unitName'            => $unit,
+                            'quantity'            => $cleanQty,
+                            'unitPrice'           => $cleanPrice,
+                            'orig_unit_price'     => $cleanPrice,
+                            'raw_amount'          => $amount,
                         ];
                     }
                 } elseif ($supplyType !== 'min_late') {
@@ -358,18 +407,21 @@ class OrderInvoiceSummaryService
 
                         $cleanQty = max(0.01, round($qty, 2));
                         $cleanPrice = $unitPrice > 0 ? round($unitPrice, 0) : round($amount / $cleanQty, 0);
+                        $itemCodeRaw = $supplyCode ?: 'ACRYLIC';
+                        $taxProd = $isLaborRow ? null : $this->resolveTaxProductByCode($itemCodeRaw);
 
                         $lines[] = [
-                            'order_id'        => $order->id,
-                            'order_code'      => $orderCode,
-                            'source'          => 'supply_acrylic',
-                            'itemCode'        => $supplyCode ?: 'ACRYLIC',
-                            'itemName'        => $label,
-                            'unitName'        => $unit,
-                            'quantity'        => $cleanQty,
-                            'unitPrice'       => $cleanPrice,
-                            'orig_unit_price' => $cleanPrice,
-                            'raw_amount'      => $amount,
+                            'order_id'            => $order->id,
+                            'order_code'          => $orderCode,
+                            'source'              => 'supply_acrylic',
+                            'itemCode'            => $taxProd ? $taxProd->code : $itemCodeRaw,
+                            'itemName'            => $taxProd ? $taxProd->name : $label,
+                            'tax_product_matched' => $taxProd !== null,
+                            'unitName'            => $unit,
+                            'quantity'            => $cleanQty,
+                            'unitPrice'           => $cleanPrice,
+                            'orig_unit_price'     => $cleanPrice,
+                            'raw_amount'          => $amount,
                         ];
                     }
                 }
@@ -463,10 +515,11 @@ class OrderInvoiceSummaryService
                     'order_id'        => $row['order_id'] ?? null,
                     'order_codes'     => $orderCode !== '' ? [$orderCode] : [],
                     'order_code'      => $orderCode,
-                    'source'          => $row['source'] ?? 'merged',
-                    'itemCode'        => trim((string) ($row['itemCode'] ?? 'SP')) ?: 'SP',
-                    'itemName'        => $name,
-                    'unitName'        => $unit,
+                    'source'              => $row['source'] ?? 'merged',
+                    'itemCode'            => trim((string) ($row['itemCode'] ?? 'SP')) ?: 'SP',
+                    'itemName'            => $name,
+                    'tax_product_matched' => !empty($row['tax_product_matched']),
+                    'unitName'            => $unit,
                     'quantity'        => $cleanQty,
                     'unitPrice'       => $cleanPrice,
                     'orig_unit_price' => $cleanPrice,
@@ -537,30 +590,28 @@ class OrderInvoiceSummaryService
             }
 
             $runningPreVat += $newAmount;
+            $fitted = VinvoicePayloadBuilder::fitQtyAndUnitPrice($newQty, $newAmount, $newUnitPrice);
             $result[] = array_merge($item, [
-                'quantity'        => $newQty,
-                'unitPrice'       => $newUnitPrice,
-                'orig_unit_price' => $basePrice > 0 ? $basePrice : $newUnitPrice,
+                'quantity'        => $fitted['quantity'],
+                'unitPrice'       => $fitted['unitPrice'],
+                'orig_unit_price' => $basePrice > 0 ? $basePrice : $fitted['unitPrice'],
                 'amount'          => $newAmount,
             ]);
         }
 
-        // Bù phần dư làm tròn vào dòng lớn nhất -> giữ số lượng tối đa 2 số lẻ và chỉ chỉnh nhẹ đơn giá dòng cân đối
+        // Bù phần dư làm tròn vào dòng lớn nhất -> đảm bảo quantity * unitPrice khớp Thành tiền để V-Invoice luôn duyệt
         $diff = round($targetPreVat - $runningPreVat, 0);
         if ($diff != 0.0 && isset($result[$maxIdx])) {
             $newAmt = max(0.0, round($result[$maxIdx]['amount'] + $diff, 0));
             $basePrice = max(0.0, (float) ($result[$maxIdx]['orig_unit_price'] ?? 0));
-            if ($basePrice > 0 && ($newAmt / $basePrice) >= 0.01) {
-                $result[$maxIdx]['quantity'] = max(0.01, round($newAmt / $basePrice, 2));
-            }
-            $qty = max(0.01, round((float) $result[$maxIdx]['quantity'], 2));
-            $result[$maxIdx]['quantity'] = $qty;
+            $qtyGuess = ($basePrice > 0 && ($newAmt / $basePrice) >= 0.01)
+                ? max(0.01, round($newAmt / $basePrice, 2))
+                : max(0.01, (float) $result[$maxIdx]['quantity']);
+
+            $fittedMax = VinvoicePayloadBuilder::fitQtyAndUnitPrice($qtyGuess, $newAmt, $basePrice > 0 ? $basePrice : null);
+            $result[$maxIdx]['quantity'] = $fittedMax['quantity'];
+            $result[$maxIdx]['unitPrice'] = $fittedMax['unitPrice'];
             $result[$maxIdx]['amount'] = $newAmt;
-            $exactUnit = $newAmt / $qty;
-            $roundedIntUnit = round($exactUnit, 0);
-            $result[$maxIdx]['unitPrice'] = (abs(round($roundedIntUnit * $qty, 0) - $newAmt) <= 1)
-                ? $roundedIntUnit
-                : round($exactUnit, 2);
         }
 
         // Tính thuế VAT từng dòng
