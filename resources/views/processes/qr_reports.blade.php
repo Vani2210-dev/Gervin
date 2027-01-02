@@ -159,7 +159,7 @@
                                     @if(!empty($photoUrls))
                                         <div class="flex flex-wrap gap-2 pt-1">
                                             @foreach($photoUrls as $pIdx => $pUrl)
-                                                <button type="button" onclick="openQrReportLightbox(@json($pUrl))"
+                                                <button type="button" data-url="{{ $pUrl }}" onclick="openQrReportLightbox(this.dataset.url)"
                                                     class="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border border-neutral-200 shadow-2xs hover:border-primary-500 transition cursor-pointer">
                                                     <img src="{{ $pUrl }}" alt="Ảnh QR rách {{ $pIdx + 1 }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
                                                     <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-semibold">

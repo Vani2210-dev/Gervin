@@ -114,7 +114,7 @@
                 <span>Xuất / Nhập kho cuối ngày</span>
             </button>
         @endif
-        <button type="button" onclick="openQrDamageReportModal({ step: @json($stepSlug) })"
+        <button type="button" data-step="{{ $stepSlug }}" onclick="openQrDamageReportModal({ step: this.dataset.step })"
             class="btn bg-rose-600 hover:bg-rose-700 text-white w-full sm:w-auto px-3.5 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
             title="Chụp ảnh &amp; báo cáo mã QR bị rách, mờ hoặc mất tem">
             <iconify-icon icon="lucide:camera" class="text-lg"></iconify-icon>
@@ -535,7 +535,11 @@
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button type="button"
-                                onclick="openQrDamageReportModal({ step: STEP_SLUG, orderId: ${Number(order.id || currentDetailOrderId || 0)}, orderCode: ${JSON.stringify(order.order_code || '')}, productCode: ${JSON.stringify(plate.product_code || '')} })"
+                                data-step="${escHtml(STEP_SLUG)}"
+                                data-order-id="${Number(order.id || currentDetailOrderId || 0)}"
+                                data-order-code="${escHtml(order.order_code || '')}"
+                                data-product-code="${escHtml(plate.product_code || '')}"
+                                onclick="openQrDamageReportModal({ step: this.dataset.step, orderId: this.dataset.orderId, orderCode: this.dataset.orderCode, productCode: this.dataset.productCode })"
                                 class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
                                 title="Báo cáo mã QR tấm này bị rách / mờ">
                                 <iconify-icon icon="lucide:camera"></iconify-icon>

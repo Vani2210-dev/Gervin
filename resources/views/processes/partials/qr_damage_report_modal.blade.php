@@ -87,7 +87,7 @@
                 <label class="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">Ghi chú tình trạng</label>
                 <div class="flex flex-wrap gap-1.5 mb-2">
                     @foreach(['Rách khi di chuyển', 'Rách góc không quét được', 'Mờ / nhòe mã QR', 'Bong mất tem', 'Cần in lại tem gấp'] as $chipText)
-                        <button type="button" onclick="appendQrDmgQuickNote(@json($chipText))"
+                        <button type="button" data-note="{{ $chipText }}" onclick="appendQrDmgQuickNote(this.dataset.note)"
                             class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 hover:bg-rose-50 text-neutral-700 hover:text-rose-700 border border-neutral-200 hover:border-rose-200 transition-colors">
                             + {{ $chipText }}
                         </button>
@@ -245,7 +245,8 @@
                     return;
                 }
                 box.innerHTML = orders.map((o) => `
-                    <button type="button" onclick='selectQrDmgOrder(${Number(o.id)}, ${JSON.stringify(o.order_code)})'
+                    <button type="button" data-order-id="${Number(o.id)}" data-order-code="${escQrHtml(o.order_code)}"
+                        onclick="selectQrDmgOrder(this.dataset.orderId, this.dataset.orderCode)"
                         class="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between gap-2 text-xs">
                         <span class="font-mono font-bold text-primary-600">${escQrHtml(o.order_code)}</span>
                         <span class="text-neutral-600 dark:text-neutral-300 truncate">${escQrHtml(o.customer_name)}</span>
@@ -295,7 +296,7 @@
                     return;
                 }
                 chips.innerHTML = plates.slice(0, 60).map((p) => `
-                    <button type="button" onclick='pickQrDmgPlateCode(${JSON.stringify(p.product_code)})'
+                    <button type="button" data-code="${escQrHtml(p.product_code)}" onclick="pickQrDmgPlateCode(this.dataset.code)"
                         class="px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-rose-400 hover:bg-rose-50 text-[11px] font-mono font-semibold text-neutral-700 dark:text-neutral-200 transition-colors"
                         title="${escQrHtml(p.product_name)}">
                         ${escQrHtml(p.product_code)}

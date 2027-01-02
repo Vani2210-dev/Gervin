@@ -135,7 +135,8 @@
                     <span id="stepScanOrderSubmitLabel">Quét ghi nhận</span>
                 </button>
                 <button type="button"
-                    onclick="const curCode = document.getElementById('stepScanOrderInput')?.value?.trim() || ''; if (typeof closeStepScanOrderModal === 'function') closeStepScanOrderModal(); if (typeof openQrDamageReportModal === 'function') openQrDamageReportModal({ step: @json($stepSlug), productCode: curCode });"
+                    data-step="{{ $stepSlug }}"
+                    onclick="const curCode = document.getElementById('stepScanOrderInput')?.value?.trim() || ''; if (typeof closeStepScanOrderModal === 'function') closeStepScanOrderModal(); if (typeof openQrDamageReportModal === 'function') openQrDamageReportModal({ step: this.dataset.step, productCode: curCode });"
                     class="w-full py-1.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
                     <iconify-icon icon="lucide:camera" class="text-sm"></iconify-icon>
                     <span>Mã QR bị rách / mờ? Chụp ảnh báo cáo ngay</span>
