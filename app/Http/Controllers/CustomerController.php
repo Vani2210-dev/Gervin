@@ -336,12 +336,22 @@ class CustomerController extends Controller
         if ($paidEndDate)   $allPaidQuery->where('payment_date', '<=', $paidEndDate);
         $totalPeriodPaidSum = $allPaidQuery->sum('amount');
 
-        $discountPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds)
-            ->where('payment_method', 'discount');
-        if ($paidEndDate) {
-            $discountPaidQuery->where('payment_date', '<=', $paidEndDate);
+        $preDiscountMonthStr = $request->filled('discount_month')
+            ? $discountMonth
+            : ($paidEndDate ? \Carbon\Carbon::parse($paidEndDate)->format('Y-m') : $discountMonth);
+        $preDiscountMonthDate = \Carbon\Carbon::parse($preDiscountMonthStr . '-01');
+        $preDiscountMonthStart = $preDiscountMonthDate->copy()->startOfMonth()->toDateString();
+        $preDiscountMonthEnd = $preDiscountMonthDate->copy()->endOfMonth()->toDateString();
+        if ($paidEndDate && $paidEndDate < $preDiscountMonthEnd) {
+            $preDiscountMonthEnd = $paidEndDate;
         }
-        $totalDiscountDeductedSum = (float) $discountPaidQuery->sum('amount');
+        $preDiscountMonthLabel = $preDiscountMonthDate->format('m/Y');
+
+        $totalDiscountDeductedSum = (float) \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds)
+            ->where('payment_method', 'discount')
+            ->whereDate('payment_date', '>=', $preDiscountMonthStart)
+            ->whereDate('payment_date', '<=', $preDiscountMonthEnd)
+            ->sum('amount');
         $totalPreDiscountDebtSum = (float) $totalDebtSum + $totalDiscountDeductedSum;
 
         $matchingIdsArr = $matchingCustomerIds->all();
@@ -391,7 +401,7 @@ class CustomerController extends Controller
         return view('customers.index', compact(
             'customers', 'perPage', 'search', 'users', 'filterCustomers', 'marketGroups',
             'startDate', 'endDate', 'paidStartDate', 'paidEndDate',
-            'totalCustomersCount', 'totalDebtSum', 'totalPreDiscountDebtSum', 'totalDiscountDeductedSum', 'totalPeriodPaidSum', 'totalPeriodRevenueSum',
+            'totalCustomersCount', 'totalDebtSum', 'totalPreDiscountDebtSum', 'totalDiscountDeductedSum', 'preDiscountMonthLabel', 'totalPeriodPaidSum', 'totalPeriodRevenueSum',
             'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
             'startDate', 'endDate', 'debtAsOfDateLabel',

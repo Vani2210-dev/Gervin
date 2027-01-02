@@ -83,15 +83,13 @@
                     <iconify-icon icon="lucide:percent"></iconify-icon>
                 </div>
                 <div class="min-w-0">
-                    <div class="text-xs text-neutral-500 font-medium mb-0.5 truncate" title="Tổng công nợ trước khi trừ các khoản chiết khấu tháng đã chốt">
+                    <div class="text-xs text-neutral-500 font-medium mb-0.5 truncate" title="Tổng công nợ trước khi trừ chiết khấu tháng {{ $preDiscountMonthLabel ?? $discountMonthLabel }}">
                         Tiền trước chiết khấu
-                        @if(!empty($debtAsOfDateLabel))
-                            <span style="font-size: 9px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</span>
-                        @endif
+                        <span style="font-size: 9px;" class="font-normal text-primary-600">(T{{ $preDiscountMonthLabel ?? $discountMonthLabel }})</span>
                     </div>
                     <div class="text-lg font-bold text-amber-700 truncate">{{ number_format($totalPreDiscountDebtSum ?? 0, 0, ',', '.') }}₫</div>
                     @if(($totalDiscountDeductedSum ?? 0) > 0)
-                        <div class="text-[10px] text-neutral-500 truncate">Đã chốt CK: -{{ number_format($totalDiscountDeductedSum, 0, ',', '.') }}₫</div>
+                        <div class="text-[10px] text-neutral-500 truncate">CK T{{ $preDiscountMonthLabel ?? $discountMonthLabel }}: -{{ number_format($totalDiscountDeductedSum, 0, ',', '.') }}₫</div>
                     @endif
                 </div>
             </div>
