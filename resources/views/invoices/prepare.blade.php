@@ -6,322 +6,213 @@
 
 @section('content')
 
-<div class="grid grid-cols-12 gap-y-5">
+<div class="grid grid-cols-12 gap-y-3">
     {{-- Header Bar --}}
     <div class="col-span-12">
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl shrink-0">
+        <div class="bg-white border border-neutral-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl shrink-0">
                     <iconify-icon icon="hugeicons:invoice-03"></iconify-icon>
                 </div>
-                <div>
-                    <h5 class="text-base font-bold text-neutral-900 m-0">Tổng hợp &amp; Xuất Hóa đơn điện tử V-Invoice</h5>
-                    <p class="text-xs text-neutral-500 m-0 mt-0.5">
-                        Tổng hợp các dòng có tiền từ <strong>{{ count($prepareData['order_summaries']) }} đơn hàng</strong>
+                <div class="min-w-0">
+                    <h5 class="text-sm font-bold text-neutral-900 m-0">Xuất Hóa đơn điện tử V-Invoice</h5>
+                    <p class="text-[11px] text-neutral-500 m-0 mt-0.5 truncate">
+                        {{ count($prepareData['order_summaries']) }} đơn (<strong>{{ collect($prepareData['order_summaries'])->pluck('order_code')->implode(', ') }}</strong>)
+                        • Tổng đơn: <strong class="text-primary-700">{{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫</strong>
                         @if($prepareData['vouchers']->isNotEmpty())
-                            • Đối chiếu <strong>{{ $prepareData['vouchers']->count() }} chứng từ</strong> dòng tiền
+                            • {{ $prepareData['vouchers']->count() }} dòng tiền KT: <strong class="text-emerald-700">{{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫</strong>
                         @endif
                     </p>
                 </div>
             </div>
-            <div class="flex items-center flex-wrap gap-2">
+            <div class="flex items-center flex-wrap gap-1.5">
                 <a href="{{ route('orders.index', array_filter(['invoice_mode' => 1, 'accounting_voucher_ids' => !empty($voucherIds) ? implode(',', $voucherIds) : null])) }}"
-                    class="btn btn-sm bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
-                    <iconify-icon icon="lucide:arrow-left" class="text-base"></iconify-icon>
-                    Chọn lại đơn hàng
+                    class="btn btn-sm bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1">
+                    <iconify-icon icon="lucide:arrow-left" class="text-sm"></iconify-icon>
+                    Chọn lại đơn
                 </a>
                 <button type="button" onclick="openModal('vinvoice-settings-modal')"
-                    class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
-                    <iconify-icon icon="lucide:settings-2" class="text-base text-indigo-600"></iconify-icon>
+                    class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1">
+                    <iconify-icon icon="lucide:settings-2" class="text-sm text-indigo-600"></iconify-icon>
                     Cài đặt V-Invoice
                 </button>
                 <a href="{{ route('invoices.index') }}"
-                    class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg px-3 py-2 text-xs font-semibold flex items-center gap-1.5">
-                    <iconify-icon icon="lucide:history" class="text-base text-primary-600"></iconify-icon>
+                    class="btn btn-sm bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1">
+                    <iconify-icon icon="lucide:history" class="text-sm text-primary-600"></iconify-icon>
                     Lịch sử HĐ
                 </a>
             </div>
         </div>
     </div>
 
-    {{-- Nguồn dữ liệu: Dòng tiền Kế toán + Đơn hàng đã chọn --}}
-    <div class="col-span-12 lg:col-span-6">
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm h-full">
-            <div class="flex items-center justify-between border-b border-neutral-100 pb-2.5 mb-3">
-                <span class="text-xs font-bold uppercase tracking-wide text-indigo-700 flex items-center gap-1.5">
-                    <iconify-icon icon="solar:calculator-minimalistic-bold-duotone" class="text-base"></iconify-icon>
-                    Dòng tiền từ Kế toán
-                </span>
-                @if($prepareData['vouchers']->isNotEmpty())
-                    <span class="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                        Tiền chuyển vào: {{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫
-                    </span>
-                @endif
-            </div>
-
-            @if($prepareData['vouchers']->isNotEmpty())
-                <div class="overflow-x-auto max-h-48 overflow-y-auto">
-                    <table class="table sm-table mb-0 text-xs">
-                        <thead>
-                            <tr class="bg-neutral-50">
-                                <th>Ngày HT</th>
-                                <th>Số CT</th>
-                                <th>Đối tượng</th>
-                                <th class="text-right">Số tiền</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($prepareData['vouchers'] as $vc)
-                            <tr>
-                                <td class="whitespace-nowrap">{{ $vc->accounting_date ? $vc->accounting_date->format('d/m/Y') : '—' }}</td>
-                                <td class="font-semibold text-neutral-800 whitespace-nowrap">{{ $vc->voucher_code ?: ('#' . $vc->id) }}</td>
-                                <td class="truncate max-w-[180px]" title="{{ $vc->object_name }}">{{ $vc->customer?->name ?: ($vc->object_name ?: '—') }}</td>
-                                <td class="text-right font-bold text-emerald-700 whitespace-nowrap">{{ number_format($vc->amount, 0, ',', '.') }}₫</td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @else
-                <div class="p-3 bg-neutral-50 border border-dashed border-neutral-200 rounded-xl text-xs text-neutral-600 flex items-center justify-between gap-2">
-                    <span>Không chọn dòng tiền bên Kế toán. Hệ thống mặc định lấy theo tổng giá trị các đơn hàng bên cạnh (có thể chỉnh sửa Tiền cuối sau VAT).</span>
-                    <a href="{{ route('accounting.index') }}" class="text-indigo-600 font-semibold hover:underline shrink-0">Chọn từ Kế toán</a>
-                </div>
-            @endif
-        </div>
-    </div>
-
-    <div class="col-span-12 lg:col-span-6">
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm h-full">
-            <div class="flex items-center justify-between border-b border-neutral-100 pb-2.5 mb-3">
-                <span class="text-xs font-bold uppercase tracking-wide text-primary-700 flex items-center gap-1.5">
-                    <iconify-icon icon="lucide:shopping-bag" class="text-base"></iconify-icon>
-                    Đơn hàng đã chọn ({{ count($prepareData['order_summaries']) }})
-                </span>
-                <span class="text-xs font-extrabold text-primary-700 bg-primary-50 border border-primary-200 px-2.5 py-0.5 rounded-full">
-                    Tổng đơn: {{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫
-                </span>
-            </div>
-
-            <div class="overflow-x-auto max-h-48 overflow-y-auto">
-                <table class="table sm-table mb-0 text-xs">
-                    <thead>
-                        <tr class="bg-neutral-50">
-                            <th>Mã đơn</th>
-                            <th>Ngày</th>
-                            <th>Khách hàng</th>
-                            <th class="text-center">Số dòng có tiền</th>
-                            <th class="text-right">Tổng đơn</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($prepareData['order_summaries'] as $os)
-                        <tr>
-                            <td>
-                                <a href="{{ route('orders.show', $os['id']) }}" target="_blank" class="font-bold text-primary-600 hover:underline font-mono">{{ $os['order_code'] }}</a>
-                            </td>
-                            <td class="whitespace-nowrap">{{ $os['order_date'] }}</td>
-                            <td class="truncate max-w-[160px]" title="{{ $os['customer_name'] }}">{{ $os['customer_name'] }}</td>
-                            <td class="text-center font-semibold">{{ $os['lines_count'] }}</td>
-                            <td class="text-right font-bold text-neutral-800 whitespace-nowrap">{{ number_format($os['total_amount'], 0, ',', '.') }}₫</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    {{-- Khối Quy đổi tiền cuối Sau VAT -> Trước VAT 10% --}}
+    {{-- Thanh quy đổi gọn: Tiền cuối Sau VAT <-> Trước VAT 10% --}}
     <div class="col-span-12">
-        <div class="bg-gradient-to-r from-indigo-50 via-white to-emerald-50 border border-indigo-200 rounded-2xl p-5 shadow-sm">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                <div class="lg:col-span-4">
-                    <label class="block text-xs font-extrabold uppercase tracking-wide text-indigo-900 mb-1">
-                        Tiền cuối xuất hóa đơn (Sau VAT) <span class="text-danger-500">*</span>
-                    </label>
-                    <div class="flex items-center gap-2">
-                        <input type="text" id="targetTotalWithVatInput"
-                            value="{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}"
-                            class="form-control font-extrabold text-lg text-emerald-700 border-indigo-300 rounded-xl bg-white"
-                            oninput="onTargetTotalInputChanged()">
-                        <button type="button" onclick="reallocateItemsToTarget()"
-                            class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3 py-2.5 text-xs font-bold whitespace-nowrap shadow-xs"
-                            title="Quy đổi tỷ lệ từng dòng hàng sao cho tổng Sau VAT đúng bằng số tiền này">
-                            Phân bổ dòng
-                        </button>
-                    </div>
-                    <div class="flex items-center flex-wrap gap-2 mt-1.5">
-                        @if($prepareData['vouchers_total'] > 0)
-                        <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['vouchers_total'] }})"
-                            class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800">
-                            = Tiền chuyển vào ({{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫)
-                        </button>
-                        @endif
-                        <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['orders_total_amount'] }})"
-                            class="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-800">
-                            = Tổng đơn ({{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫)
-                        </button>
-                    </div>
+        <div class="bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/70 border border-indigo-200 rounded-xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex items-center gap-1.5">
+                    <label class="text-[11px] font-bold uppercase text-indigo-900 whitespace-nowrap m-0">Tiền cuối (Sau VAT):</label>
+                    <input type="text" id="targetTotalWithVatInput"
+                        value="{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}"
+                        class="form-control form-control-sm font-extrabold text-sm text-emerald-700 border-indigo-300 rounded-lg bg-white w-36 text-right"
+                        oninput="onTargetTotalInputChanged()">
+                    <button type="button" onclick="reallocateItemsToTarget()"
+                        class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                        title="Quy đổi tỷ lệ từng dòng hàng sao cho tổng Sau VAT đúng bằng số tiền này">
+                        Phân bổ
+                    </button>
                 </div>
 
-                <div class="lg:col-span-2">
-                    <label class="block text-xs font-extrabold uppercase tracking-wide text-neutral-700 mb-1">Thuế suất VAT</label>
-                    <select id="vatPercentSelect" class="form-select rounded-xl border-neutral-300 font-bold text-neutral-800" onchange="onVatRateChanged()">
-                        @foreach([10 => '10% (Mặc định)', 8 => '8% (Giảm thuế)', 5 => '5%', 0 => '0% (KCT/0%)'] as $rate => $label)
+                <div class="flex items-center gap-1.5">
+                    <label class="text-[11px] font-bold uppercase text-neutral-600 whitespace-nowrap m-0">VAT:</label>
+                    <select id="vatPercentSelect" class="form-select form-select-sm rounded-lg border-neutral-300 font-bold text-xs text-neutral-800 w-auto py-1" onchange="onVatRateChanged()">
+                        @foreach([10 => '10% (Mặc định)', 8 => '8%', 5 => '5%', 0 => '0%'] as $rate => $label)
                             <option value="{{ $rate }}" {{ (float)$prepareData['vat_percent'] == $rate ? 'selected' : '' }}>{{ $label }}</option>
                         @endforeach
                     </select>
                 </div>
 
-                <div class="lg:col-span-6 grid grid-cols-3 gap-3">
-                    <div class="bg-white border border-blue-200 rounded-xl p-3 text-center">
-                        <div class="text-[11px] font-semibold text-neutral-500 uppercase">Tiền trước VAT</div>
-                        <div id="summaryPreVatDisplay" class="text-base sm:text-lg font-extrabold text-blue-700 mt-0.5">
-                            {{ number_format($prepareData['pre_vat_amount'], 0, ',', '.') }}₫
-                        </div>
-                        <div class="text-[10px] text-neutral-400">Sau VAT ÷ (1 + VAT%)</div>
-                    </div>
-                    <div class="bg-white border border-amber-200 rounded-xl p-3 text-center">
-                        <div class="text-[11px] font-semibold text-neutral-500 uppercase">Tiền thuế VAT (<span id="vatRateBadge">{{ (float)$prepareData['vat_percent'] }}</span>%)</div>
-                        <div id="summaryTaxDisplay" class="text-base sm:text-lg font-extrabold text-amber-700 mt-0.5">
-                            {{ number_format($prepareData['tax_amount'], 0, ',', '.') }}₫
-                        </div>
-                        <div class="text-[10px] text-neutral-400">Cân đối tròn từng đồng</div>
-                    </div>
-                    <div class="bg-white border border-emerald-300 rounded-xl p-3 text-center">
-                        <div class="text-[11px] font-semibold text-neutral-500 uppercase">Tổng tiền Sau VAT</div>
-                        <div id="summaryWithVatDisplay" class="text-base sm:text-lg font-extrabold text-emerald-700 mt-0.5">
-                            {{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}₫
-                        </div>
-                        <div id="summaryDeltaBadge" class="text-[10px] text-emerald-600 font-semibold">Khớp tiền chuyển vào</div>
-                    </div>
+                <div class="flex items-center gap-1.5">
+                    @if($prepareData['vouchers_total'] > 0)
+                    <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['vouchers_total'] }})"
+                        class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 whitespace-nowrap">
+                        = Tiền về ({{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫)
+                    </button>
+                    @endif
+                    <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['orders_total_amount'] }})"
+                        class="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-800 whitespace-nowrap">
+                        = Tổng đơn ({{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫)
+                    </button>
                 </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="bg-white border border-blue-200 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
+                    <span class="text-neutral-500 font-medium">Trước VAT:</span>
+                    <span id="summaryPreVatDisplay" class="font-extrabold text-blue-700">{{ number_format($prepareData['pre_vat_amount'], 0, ',', '.') }}₫</span>
+                </div>
+                <div class="bg-white border border-amber-200 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
+                    <span class="text-neutral-500 font-medium">VAT (<span id="vatRateBadge">{{ (float)$prepareData['vat_percent'] }}</span>%):</span>
+                    <span id="summaryTaxDisplay" class="font-extrabold text-amber-700">{{ number_format($prepareData['tax_amount'], 0, ',', '.') }}₫</span>
+                </div>
+                <div class="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
+                    <span class="text-neutral-500 font-medium">Sau VAT:</span>
+                    <span id="summaryWithVatDisplay" class="font-extrabold text-emerald-700">{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}₫</span>
+                </div>
+                <span id="summaryDeltaBadge" class="text-[11px] text-emerald-600 font-semibold whitespace-nowrap">Khớp tiền chuyển vào</span>
             </div>
         </div>
     </div>
 
-    {{-- Khối Cấu hình Phát hành & Thông tin Người mua --}}
-    <div class="col-span-12 lg:col-span-4">
-        <div class="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm space-y-4">
-            <div class="flex items-center justify-between border-b border-neutral-100 pb-2.5">
-                <h6 class="text-sm font-bold text-neutral-800 m-0 flex items-center gap-1.5">
+    {{-- Khối Trên: Hồ sơ V-Invoice & Thông tin Người mua --}}
+    <div class="col-span-12">
+        <div class="bg-white border border-neutral-200 rounded-xl p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-2">
+                <h6 class="text-xs font-bold uppercase tracking-wide text-neutral-800 m-0 flex items-center gap-1.5">
                     <iconify-icon icon="lucide:file-badge" class="text-base text-indigo-600"></iconify-icon>
-                    Hồ sơ V-Invoice &amp; Người mua
+                    Hồ sơ V-Invoice &amp; Thông tin người mua
                 </h6>
                 <div class="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-100">
                     @php $defMode = $vinvoiceConfig['default_mode'] ?? 'tpt'; @endphp
                     <button type="button" id="btnModeTpt" onclick="switchInvoiceMode('tpt')"
-                        class="px-2.5 py-1 rounded-md text-xs font-bold transition {{ $defMode === 'tpt' ? 'bg-blue-600 text-white shadow-xs' : 'text-neutral-600' }}">
+                        class="px-2.5 py-0.5 rounded-md text-xs font-bold transition {{ $defMode === 'tpt' ? 'bg-blue-600 text-white shadow-xs' : 'text-neutral-600' }}">
                         TPT (Thường)
                     </button>
                     <button type="button" id="btnModeMpt" onclick="switchInvoiceMode('mpt')"
-                        class="px-2.5 py-1 rounded-md text-xs font-bold transition {{ $defMode === 'mpt' ? 'bg-purple-600 text-white shadow-xs' : 'text-neutral-600' }}">
+                        class="px-2.5 py-0.5 rounded-md text-xs font-bold transition {{ $defMode === 'mpt' ? 'bg-purple-600 text-white shadow-xs' : 'text-neutral-600' }}">
                         MPT (Tính tiền)
                     </button>
                 </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-2">
-                <div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+                <div class="lg:col-span-1">
                     <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Loại HĐ</label>
                     <input type="text" id="inv_invoice_type" class="form-control form-control-sm rounded-lg border-neutral-300 text-xs"
                         value="{{ $defMode === 'mpt' ? ($vinvoiceConfig['mpt_invoice_type'] ?? '1') : ($vinvoiceConfig['tpt_invoice_type'] ?? '1') }}">
                 </div>
-                <div>
+                <div class="lg:col-span-1">
                     <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Mã mẫu</label>
                     <input type="text" id="inv_template_code" class="form-control form-control-sm rounded-lg border-neutral-300 font-mono text-xs"
                         value="{{ $defMode === 'mpt' ? ($vinvoiceConfig['mpt_template_code'] ?? '') : ($vinvoiceConfig['tpt_template_code'] ?? '') }}">
                 </div>
-                <div>
+                <div class="lg:col-span-2">
                     <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Ký hiệu</label>
                     <input type="text" id="inv_invoice_series" class="form-control form-control-sm rounded-lg border-neutral-300 font-mono text-xs"
                         value="{{ $defMode === 'mpt' ? ($vinvoiceConfig['mpt_invoice_series'] ?? '') : ($vinvoiceConfig['tpt_invoice_series'] ?? '') }}">
                 </div>
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Khách hàng liên kết (Gervin)</label>
-                <select id="inv_customer_id" class="form-select form-select-sm rounded-lg border-neutral-300 text-xs" onchange="fillBuyerFromCustomer(this)">
-                    <option value="">-- Khách lẻ / Tự nhập thông tin --</option>
-                    @foreach($customers as $c)
-                        <option value="{{ $c->id }}"
-                            data-name="{{ $c->name }}"
-                            data-address="{{ $c->address }}"
-                            data-phone="{{ $c->phone }}"
-                            {{ (int)($prepareData['buyer_defaults']['customer_id'] ?? 0) === (int)$c->id ? 'selected' : '' }}>
-                            {{ $c->customer_code ? "[{$c->customer_code}] " : '' }}{{ $c->name }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-neutral-700 mb-1">MST người mua</label>
+                <div class="lg:col-span-3">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Khách hàng liên kết (Gervin)</label>
+                    <select id="inv_customer_id" class="form-select form-select-sm rounded-lg border-neutral-300 text-xs" onchange="fillBuyerFromCustomer(this)">
+                        <option value="">-- Khách lẻ / Tự nhập --</option>
+                        @foreach($customers as $c)
+                            <option value="{{ $c->id }}"
+                                data-name="{{ $c->name }}"
+                                data-address="{{ $c->address }}"
+                                data-phone="{{ $c->phone }}"
+                                {{ (int)($prepareData['buyer_defaults']['customer_id'] ?? 0) === (int)$c->id ? 'selected' : '' }}>
+                                {{ $c->customer_code ? "[{$c->customer_code}] " : '' }}{{ $c->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">MST người mua</label>
                     <input type="text" id="inv_buyer_tax_code" value="{{ $prepareData['buyer_defaults']['buyerTaxCode'] ?? '' }}" placeholder="Để trống nếu khách lẻ"
                         class="form-control form-control-sm rounded-lg border-neutral-300 text-xs font-mono">
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-neutral-700 mb-1">Tên người mua</label>
+                <div class="lg:col-span-3">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Tên người mua</label>
                     <input type="text" id="inv_buyer_name" value="{{ $prepareData['buyer_defaults']['buyerName'] ?? '' }}"
                         class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
                 </div>
-            </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Tên đơn vị (Công ty)</label>
-                <input type="text" id="inv_buyer_legal_name" value="{{ $prepareData['buyer_defaults']['buyerLegalName'] ?? '' }}" placeholder="Tên công ty trên hóa đơn VAT"
-                    class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Địa chỉ người mua</label>
-                <input type="text" id="inv_buyer_address" value="{{ $prepareData['buyer_defaults']['buyerAddressLine'] ?? '' }}"
-                    class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-neutral-700 mb-1">Email nhận HĐ</label>
+                <div class="lg:col-span-4">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Tên đơn vị (Công ty)</label>
+                    <input type="text" id="inv_buyer_legal_name" value="{{ $prepareData['buyer_defaults']['buyerLegalName'] ?? '' }}" placeholder="Tên công ty trên hóa đơn VAT"
+                        class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
+                </div>
+                <div class="lg:col-span-4">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Địa chỉ người mua</label>
+                    <input type="text" id="inv_buyer_address" value="{{ $prepareData['buyer_defaults']['buyerAddressLine'] ?? '' }}"
+                        class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
+                </div>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Email nhận HĐ</label>
                     <input type="email" id="inv_buyer_email" value="{{ $prepareData['buyer_defaults']['buyerEmail'] ?? '' }}" placeholder="email@khachhang.vn"
                         class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-neutral-700 mb-1">Số ĐT / CCCD</label>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Số ĐT / CCCD</label>
                     <input type="text" id="inv_buyer_phone" value="{{ $prepareData['buyer_defaults']['buyerPhoneNumber'] ?? '' }}"
                         class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
                 </div>
-            </div>
 
-            <div class="grid grid-cols-2 gap-3 items-end">
-                <div>
-                    <label class="block text-xs font-semibold text-neutral-700 mb-1">Hình thức TT</label>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Hình thức TT</label>
                     <select id="inv_payment_method" class="form-select form-select-sm rounded-lg border-neutral-300 text-xs">
                         <option value="TM/CK" selected>TM/CK</option>
                         <option value="CK">Chuyển khoản (CK)</option>
                         <option value="TM">Tiền mặt (TM)</option>
                     </select>
                 </div>
-                <div class="pb-1.5">
-                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-700">
+                <div class="lg:col-span-2 pb-1.5">
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-700 m-0">
                         <input type="checkbox" id="inv_payment_status" checked class="form-check-input rounded border-neutral-300 text-indigo-600">
                         <span>Đã thanh toán</span>
                     </label>
                 </div>
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Ghi chú hóa đơn</label>
-                <input type="text" id="inv_note" placeholder="VD: Theo đơn hàng {{ collect($prepareData['order_summaries'])->pluck('order_code')->implode(', ') }}"
-                    class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
+                <div class="lg:col-span-8">
+                    <label class="block text-[11px] font-semibold text-neutral-700 mb-1">Ghi chú hóa đơn</label>
+                    <input type="text" id="inv_note" placeholder="VD: Theo đơn hàng {{ collect($prepareData['order_summaries'])->pluck('order_code')->implode(', ') }}"
+                        class="form-control form-control-sm rounded-lg border-neutral-300 text-xs">
+                </div>
             </div>
         </div>
     </div>
 
-    {{-- Bảng Chi tiết hàng hóa / dịch vụ tổng hợp --}}
-    <div class="col-span-12 lg:col-span-8">
-        <div class="bg-white border border-neutral-200 rounded-2xl shadow-sm overflow-hidden flex flex-col h-full">
+    {{-- Khối Dưới: Bảng Chi tiết hàng hóa / dịch vụ tổng hợp --}}
+    <div class="col-span-12">
+        <div class="bg-white border border-neutral-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
             <div class="px-5 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2 bg-neutral-50/70">
                 <div>
                     <h6 class="text-sm font-bold text-neutral-800 m-0">Chi tiết các dòng có tiền trên hóa đơn</h6>
