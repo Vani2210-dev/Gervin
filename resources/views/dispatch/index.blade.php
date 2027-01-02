@@ -68,11 +68,21 @@
                             <p class="text-[11px] sm:text-xs text-neutral-500 mb-0">Quét mã QR / Barcode tem kiện hoặc chọn kiện bên dưới</p>
                         </div>
                     </div>
-                    <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        <iconify-icon icon="lucide:zap" class="text-emerald-600 dark:text-emerald-400"></iconify-icon>
-                        Tự động đổi trạng thái đơn
-                    </span>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button"
+                            onclick="openQrDamageReportModal({ step: 'dispatch' })"
+                            class="btn bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                            title="Chụp ảnh &amp; báo cáo mã QR bị rách khi di chuyển / giao hàng">
+                            <iconify-icon icon="lucide:camera" class="text-sm"></iconify-icon>
+                            <span>Báo QR rách</span>
+                        </button>
+                        <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <iconify-icon icon="lucide:zap" class="text-emerald-600 dark:text-emerald-400"></iconify-icon>
+                            Tự động đổi trạng thái đơn
+                        </span>
+                    </div>
                 </div>
+                @include('processes.partials.qr_damage_report_modal', ['defaultStep' => 'dispatch'])
 
                 {{-- NHẬN HÀNG --}}
                 <div id="sectionDeliveryMode" class="flex flex-col gap-3.5 sm:gap-5">

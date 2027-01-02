@@ -211,6 +211,26 @@
             </li>
             @endif
 
+            @php
+                $sidebarPendingQrDamageCount = \Illuminate\Support\Facades\Schema::hasTable('qr_damage_reports')
+                    ? \App\Models\QrDamageReport::where('status', 'pending')->count()
+                    : 0;
+            @endphp
+            @if(auth()->user()->can('view sequence') || auth()->user()->can('view pressing') || auth()->user()->can('view cnc') || auth()->user()->can('view edge banding') || auth()->user()->can('view finishing') || auth()->user()->can('view qc') || auth()->user()->can('view packing') || auth()->user()->can('view dispatch') || auth()->user()->can('view delivery') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
+            <li class="{{ request()->routeIs('processes.qr-reports.*') ? 'active-page' : '' }}">
+                <a href="{{ route('processes.qr-reports.index') }}">
+                    <iconify-icon icon="lucide:camera" class="menu-icon text-rose-500"></iconify-icon>
+                    <span class="flex items-center justify-between gap-2 w-full">
+                        <span>Báo cáo QR rách</span>
+                        <span data-role="qr-damage-pending-badge"
+                            class="{{ $sidebarPendingQrDamageCount > 0 ? '' : 'hidden' }} px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none">
+                            {{ $sidebarPendingQrDamageCount }}
+                        </span>
+                    </span>
+                </a>
+            </li>
+            @endif
+
             {{-- Nhóm Kho & Bảng giá --}}
             @if(auth()->user()->can('view warehouse') || auth()->user()->can('view dc stock') || auth()->user()->can('view supply') || auth()->user()->hasRole('Admin'))
             <li class="sidebar-menu-group-title">Kho & Bảng giá</li>

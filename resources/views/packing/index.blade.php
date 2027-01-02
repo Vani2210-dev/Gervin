@@ -103,6 +103,16 @@
                 <span class="packing-page__current-user-name font-semibold text-neutral-900">{{ $currentUser?->name ?? 'Người đóng gói' }}</span>
             </div>
             @include('processes.partials.tv_fullscreen_overlay')
+            @include('processes.partials.qr_damage_report_modal', ['defaultStep' => 'packing'])
+
+            <button type="button"
+                onclick="openQrDamageReportModal({ step: 'packing' })"
+                class="btn bg-rose-600 hover:bg-rose-700 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 font-semibold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap"
+                title="Chụp ảnh &amp; báo cáo mã QR bị rách / mờ khi đóng gói">
+                <iconify-icon icon="lucide:camera" class="text-base sm:text-lg"></iconify-icon>
+                <span class="hidden sm:inline">Báo QR rách</span>
+                <span class="sm:hidden">QR rách</span>
+            </button>
 
     @can('add packing')
                 <button type="button"

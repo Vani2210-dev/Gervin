@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Models\NotificationRecipient;
 use App\Models\NotificationSetting;
 use App\Models\Order;
+use App\Models\QrDamageReport;
 use App\Models\SystemNotification;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class NotificationService
 {
@@ -275,6 +277,62 @@ class NotificationService
             'data'        => [
                 'order_id'   => $order->id,
                 'order_code' => $order->order_code,
+            ],
+        ], $recipients);
+    }
+
+    /**
+     * Bắn thông báo khẩn khi xưởng báo cáo mã QR bị rách / mờ / bong tem (kèm ảnh).
+     */
+    public static function notifyQrDamageReported(QrDamageReport $report): ?SystemNotification
+    {
+        $recipients = self::resolveUserIds('role', ['Admin', 'Kỹ thuật']);
+
+        if ($report->order) {
+            $recipients = array_merge($recipients, self::getOrderNotificationRecipients($report->order));
+        } else {
+            $defaultRoles = (array) NotificationSetting::get('default_notify_roles', ['Admin']);
+            if (!empty($defaultRoles)) {
+                $recipients = array_merge($recipients, self::resolveUserIds('role', $defaultRoles));
+            }
+        }
+
+        $recipients = array_values(array_unique(array_filter(array_map('intval', $recipients))));
+        if (empty($recipients)) {
+            return null;
+        }
+
+        $codePart = $report->order_code ?: ($report->product_code ?: 'Chưa rõ mã');
+        $platePart = ($report->product_code && $report->product_code !== $report->order_code)
+            ? " ({$report->product_code})"
+            : '';
+        $photoUrls = $report->photo_urls;
+        $photoCount = count($photoUrls);
+
+        $title = "Báo cáo {$report->issue_type_label}: {$codePart}{$platePart}";
+        $noteSummary = $report->note ? Str::limit($report->note, 150) : 'Có ảnh chụp đính kèm';
+        $content = "[{$report->step_label}] {$report->reporter_name}: {$noteSummary}"
+            . ($photoCount > 0 ? " ({$photoCount} ảnh chụp)" : '');
+
+        $link = route('processes.qr-reports.index', ['highlight' => $report->id]);
+
+        return self::createNotification([
+            'sender_id'   => $report->reported_by ?: auth()->id(),
+            'type'        => 'qr_damaged',
+            'title'       => $title,
+            'content'     => $content,
+            'link'        => $link,
+            'target_type' => 'role',
+            'target_ids'  => $recipients,
+            'data'        => [
+                'report_id'    => $report->id,
+                'order_id'     => $report->order_id,
+                'order_code'   => $report->order_code,
+                'product_code' => $report->product_code,
+                'process_step' => $report->process_step,
+                'issue_type'   => $report->issue_type,
+                'photo_url'    => $photoUrls[0] ?? null,
+                'photo_count'  => $photoCount,
             ],
         ], $recipients);
     }

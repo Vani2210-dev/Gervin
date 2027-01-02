@@ -231,6 +231,7 @@
                 <h6 class="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate mb-0.5">${item.title}</h6>
                 <p class="text-xs text-neutral-600 dark:text-neutral-300 line-clamp-2">${item.content}</p>
             </div>
+            ${item.photo_url ? `<img src="${item.photo_url}" alt="Ảnh QR" class="w-11 h-11 rounded-lg object-cover border border-neutral-200 shrink-0">` : ''}
             <button type="button" class="text-neutral-400 hover:text-neutral-600 p-1" onclick="event.stopPropagation(); this.closest('div').remove();">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
             </button>
@@ -304,6 +305,7 @@
                             <span class="text-[10px] text-neutral-400 font-medium">${item.sender_name || ''}</span>
                         </div>
                     </div>
+                    ${item.photo_url ? `<img src="${item.photo_url}" alt="Ảnh" class="w-10 h-10 rounded-lg object-cover border border-neutral-200 shrink-0">` : ''}
                 </div>
             `;
         });

@@ -24,6 +24,9 @@
         || request()->filled('to_date')
         || (request()->filled('date_preset') && request('date_preset') !== 'all');
     $isFiltered = $searchVal !== '' || $hasDateFilter || $activeStatus !== 'all';
+    $pendingQrReportsCount = \Illuminate\Support\Facades\Schema::hasTable('qr_damage_reports')
+        ? \App\Models\QrDamageReport::where('status', 'pending')->count()
+        : 0;
 
     $buildStatusUrl = function (string $statusValue) use ($actionRoute) {
         $params = array_merge(request()->except(['page', 'scan_status']), ['scan_status' => $statusValue]);
@@ -111,6 +114,16 @@
                 <span>Xuất / Nhập kho cuối ngày</span>
             </button>
         @endif
+        <button type="button" onclick="openQrDamageReportModal({ step: @json($stepSlug) })"
+            class="btn bg-rose-600 hover:bg-rose-700 text-white w-full sm:w-auto px-3.5 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap"
+            title="Chụp ảnh &amp; báo cáo mã QR bị rách, mờ hoặc mất tem">
+            <iconify-icon icon="lucide:camera" class="text-lg"></iconify-icon>
+            <span>Báo QR rách</span>
+            <span data-role="qr-damage-pending-badge"
+                class="{{ $pendingQrReportsCount > 0 ? '' : 'hidden' }} px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold leading-none">
+                {{ $pendingQrReportsCount }}
+            </span>
+        </button>
         <button type="button" onclick="openStepScanOrderModal()"
             class="btn bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto px-4 sm:px-5 py-2.5 rounded-xl sm:rounded-lg flex items-center justify-center gap-2 font-semibold text-sm shadow-sm transition-colors whitespace-nowrap">
             <iconify-icon icon="lucide:qr-code" class="text-lg sm:text-xl"></iconify-icon>
@@ -520,13 +533,22 @@
                                 </div>
                             ` : ''}
                         </div>
-                        ${!plate.is_scanned && COMPLETE_URL ? `
-                            <button type="button" onclick="quickCompletePlateFromOrderModal('${escHtml(plate.product_code)}', this)"
-                                class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1 shrink-0 transition-colors">
-                                <iconify-icon icon="lucide:check"></iconify-icon>
-                                <span>Quét xong</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button"
+                                onclick="openQrDamageReportModal({ step: STEP_SLUG, orderId: ${Number(order.id || currentDetailOrderId || 0)}, orderCode: ${JSON.stringify(order.order_code || '')}, productCode: ${JSON.stringify(plate.product_code || '')} })"
+                                class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                                title="Báo cáo mã QR tấm này bị rách / mờ">
+                                <iconify-icon icon="lucide:camera"></iconify-icon>
+                                <span>QR rách</span>
                             </button>
-                        ` : ''}
+                            ${!plate.is_scanned && COMPLETE_URL ? `
+                                <button type="button" onclick="quickCompletePlateFromOrderModal('${escHtml(plate.product_code)}', this)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1 transition-colors">
+                                    <iconify-icon icon="lucide:check"></iconify-icon>
+                                    <span>Quét xong</span>
+                                </button>
+                            ` : ''}
+                        </div>
                     </div>
                 `;
             }).join('');

@@ -29,6 +29,7 @@ use App\Http\Controllers\DispatchPackageController;
 use App\Http\Controllers\DeliveryPackageController;
 use App\Http\Controllers\PackingPackageController;
 use App\Http\Controllers\QrScanController;
+use App\Http\Controllers\QrDamageReportController;
 use App\Http\Controllers\CustomerPaymentController;
 use App\Http\Controllers\GlassPriceController;
 use App\Http\Controllers\MinLatePriceController;
@@ -561,6 +562,14 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     Route::post('/qr-scans/config-commands/reset', [QrScanController::class, 'resetConfigCommands'])->name('qr-scans.reset-config-commands');
     Route::post('/qr-scans/devices/{device}', [QrScanController::class, 'updateDevice'])->name('qr-scans.update-device');
     Route::delete('/qr-scans/devices/{device}', [QrScanController::class, 'deleteDevice'])->name('qr-scans.delete-device');
+
+    // Báo cáo mã QR bị rách / mờ / hỏng ngoài xưởng
+    Route::get('/qr-reports', [QrDamageReportController::class, 'index'])->name('qr-reports.index');
+    Route::get('/qr-reports/lookup', [QrDamageReportController::class, 'lookup'])->name('qr-reports.lookup');
+    Route::post('/qr-reports', [QrDamageReportController::class, 'store'])->name('qr-reports.store');
+    Route::post('/qr-reports/{report}/resolve', [QrDamageReportController::class, 'resolve'])->name('qr-reports.resolve');
+    Route::post('/qr-reports/{report}/reopen', [QrDamageReportController::class, 'reopen'])->name('qr-reports.reopen');
+    Route::delete('/qr-reports/{report}', [QrDamageReportController::class, 'destroy'])->name('qr-reports.destroy');
 });
 
 // Public API Endpoint for physical QR/barcode scanner devices

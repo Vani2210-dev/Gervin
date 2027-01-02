@@ -115,6 +115,9 @@
                             } elseif ($notif->type === 'urgent') {
                                 $icon = 'lucide:alert-triangle';
                                 $iconColor = 'text-danger-600 bg-danger-50';
+                            } elseif ($notif->type === 'qr_damaged') {
+                                $icon = 'lucide:qr-code';
+                                $iconColor = 'text-rose-600 bg-rose-50';
                             }
                         @endphp
                         <div class="p-4 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 {{ $unread ? 'bg-primary-50/30 dark:bg-primary-950/15' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/50' }}">
@@ -135,6 +138,11 @@
                                     <p class="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mb-1 leading-relaxed">
                                         {{ $notif->content }}
                                     </p>
+                                    @if(!empty($notif->data['photo_url']))
+                                        <div class="mb-1.5">
+                                            <img src="{{ $notif->data['photo_url'] }}" alt="Ảnh báo cáo QR" class="w-16 h-16 rounded-lg object-cover border border-neutral-200 shadow-2xs">
+                                        </div>
+                                    @endif
                                     <div class="flex flex-wrap items-center gap-3 text-xs text-neutral-400">
                                         <span class="flex items-center gap-1">
                                             <iconify-icon icon="lucide:clock" class="text-xs"></iconify-icon>

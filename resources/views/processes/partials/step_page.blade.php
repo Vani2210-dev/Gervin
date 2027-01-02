@@ -16,6 +16,8 @@
 
 @include('processes.partials.scan_order_modal', ['stepConfig' => $stepConfig])
 
+@include('processes.partials.qr_damage_report_modal', ['defaultStep' => $stepConfig['step'] ?? 'other'])
+
 @if(($stepConfig['step'] ?? '') === 'plate-export')
     @include('processes.partials.daily_inventory_modal', ['stepConfig' => $stepConfig])
 @endif

@@ -191,6 +191,9 @@ class NotificationController extends Controller
             } elseif ($notif->type === 'urgent') {
                 $icon = 'lucide:alert-triangle';
                 $color = 'text-danger-600 bg-danger-50';
+            } elseif ($notif->type === 'qr_damaged') {
+                $icon = 'lucide:qr-code';
+                $color = 'text-rose-600 bg-rose-50';
             }
 
             return [
@@ -199,6 +202,7 @@ class NotificationController extends Controller
                 'title'        => $notif->title,
                 'content'      => $notif->content,
                 'link'         => $notif->link,
+                'photo_url'    => is_array($notif->data) ? ($notif->data['photo_url'] ?? null) : null,
                 'is_read'      => (bool) $r->is_read,
                 'time_ago'     => NotificationService::formatRelativeTime($notif->created_at),
                 'created_at'   => $notif->created_at->toIso8601String(),
