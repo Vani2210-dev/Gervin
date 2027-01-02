@@ -179,6 +179,9 @@
 
                     @php
                         $canCompleteOrders = auth()->user() && auth()->user()->hasRole('Admin');
+                        $canBulkDeleteOrders = auth()->user()?->can('delete order');
+                        $canBulkInvoiceOrders = auth()->user()?->can('issue invoice');
+                        $canBulkSelectOrders = $canBulkDeleteOrders || $canBulkInvoiceOrders;
                     @endphp
                     <div class="flex items-center gap-2">
                         {{-- Nút cài đặt cảnh báo deadline --}}
@@ -208,13 +211,13 @@
                             Tạo đơn hàng
                         </a>
                         @endcan
-                        @can('delete order')
+                        @if($canBulkSelectOrders)
                         <button type="button" onclick="toggleBulkDeleteOrders()"
                             class="js-toggle-bulk-delete btn bg-neutral-600 hover:bg-neutral-700 text-white text-xs btn-sm px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs font-semibold">
                             <iconify-icon icon="lucide:list-checks" class="text-base text-white"></iconify-icon>
                             <span class="bulk-delete-toggle-label">Chọn nhiều</span>
                         </button>
-                        @endcan
+                        @endif
                     </div>
                 </div>
 
@@ -254,10 +257,61 @@
             @endif
 
 
+            @if(!empty($invoiceMode))
             @php
-                $canBulkDeleteOrders = auth()->user()?->can('delete order');
+                $vPosSum = (float) ($invoiceVouchers ?? collect())->filter(fn($v) => (float)$v->amount > 0)->sum('amount');
+                $vNetSum = (float) ($invoiceVouchers ?? collect())->sum('amount');
+                $vTransferAmount = $vPosSum > 0 ? round($vPosSum) : round(abs($vNetSum));
+                $vPreVat10 = $vTransferAmount > 0 ? round($vTransferAmount / 1.1) : 0;
+                $vTax10 = $vTransferAmount - $vPreVat10;
             @endphp
+            <div class="mx-4 mt-4 p-4 bg-indigo-50 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0 flex-1">
+                    <span class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <iconify-icon icon="hugeicons:invoice-03" class="text-xl"></iconify-icon>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="flex items-center flex-wrap gap-2">
+                            <span class="text-sm font-bold text-indigo-950">Chế độ Chọn đơn Xuất hóa đơn V-Invoice</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">Tích chọn ít nhất 1 đơn hàng</span>
+                        </div>
+                        @if(isset($invoiceVouchers) && $invoiceVouchers->isNotEmpty())
+                            <div class="mt-1.5 text-xs text-indigo-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <span>
+                                    Dòng tiền đã chọn ({{ $invoiceVouchers->count() }} CT):
+                                    <strong>{{ $invoiceVouchers->pluck('voucher_code')->filter()->implode(', ') ?: 'Chứng từ #' . $invoiceVouchers->pluck('id')->implode(', #') }}</strong>
+                                </span>
+                                <span>Tiền chuyển vào (Sau VAT): <strong class="text-emerald-700">{{ number_format($vTransferAmount, 0, ',', '.') }}₫</strong></span>
+                                <span>Trước VAT (10%): <strong>{{ number_format($vPreVat10, 0, ',', '.') }}₫</strong></span>
+                                <span>Thuế VAT (10%): <strong>{{ number_format($vTax10, 0, ',', '.') }}₫</strong></span>
+                            </div>
+                        @else
+                            <p class="mt-1 mb-0 text-xs text-indigo-800">
+                                Chưa chọn dòng tiền bên Kế toán — hệ thống sẽ tự tổng hợp theo các đơn hàng bạn chọn (vẫn cho phép nhập lại Tiền chuyển vào sau VAT ở bước tiếp theo).
+                            </p>
+                        @endif
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    @if(request()->filled('filter_customer_id'))
+                    <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'page'])) }}"
+                       class="btn btn-sm bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        Hiện đơn tất cả KH
+                    </a>
+                    @endif
+                    <a href="{{ route('accounting.index') }}"
+                       class="btn btn-sm bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        ← Về Kế toán
+                    </a>
+                    <a href="{{ route('orders.index') }}"
+                       class="btn btn-sm bg-neutral-700 hover:bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        Thoát chế độ xuất HĐ
+                    </a>
+                </div>
+            </div>
+            @endif
 
+            @if($canBulkSelectOrders)
             @if($canBulkDeleteOrders)
             <form id="bulkDeleteForm" method="POST" action="{{ route('orders.bulk-destroy') }}" onsubmit="return confirmBulkDeleteOrders();">
                 @csrf
@@ -270,6 +324,7 @@
                 <input type="hidden" name="filter_start_date" value="{{ request('filter_start_date') }}">
                 <input type="hidden" name="filter_end_date" value="{{ request('filter_end_date') }}">
             </form>
+            @endif
             <div id="bulkOrderActionBar" class="hidden mx-4 mt-4 mb-0 bg-primary-50 border border-primary-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-8 h-8 rounded-full bg-primary-100 text-primary-600 flex items-center justify-center">
@@ -282,11 +337,17 @@
                         <p class="text-xs text-secondary-light mb-0">Thực hiện thao tác với các đơn hàng được chọn.</p>
                     </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <button type="button" onclick="clearBulkOrderSelection()" class="btn btn-sm bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-2 flex items-center gap-2">
                         <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                         Bỏ chọn
                     </button>
+                    @if($canBulkInvoiceOrders)
+                    <button type="button" id="btnBulkIssueInvoice" onclick="goToPrepareInvoice()" class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3 py-2 flex items-center gap-2 font-semibold shadow-sm">
+                        <iconify-icon icon="hugeicons:invoice-03" class="text-base"></iconify-icon>
+                        <span>Xuất hóa đơn</span>
+                    </button>
+                    @endif
                     <button type="button" id="btnExportBulk" onclick="exportBulkOrders()" class="btn btn-sm bg-success-600 hover:bg-success-700 text-white rounded-lg px-3 py-2 flex items-center gap-2">
                         <iconify-icon icon="lucide:file-spreadsheet" class="text-base"></iconify-icon>
                         Xuất Excel
@@ -295,10 +356,12 @@
                         <iconify-icon icon="lucide:table-2" class="text-base"></iconify-icon>
                         Xuất Nesting
                     </button>
+                    @if($canBulkDeleteOrders)
                     <button type="submit" form="bulkDeleteForm" class="btn btn-sm bg-danger-600 hover:bg-danger-700 text-white rounded-lg px-3 py-2 flex items-center gap-2">
                         <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
                         Xóa đã chọn
                     </button>
+                    @endif
                 </div>
             </div>
             @endif
@@ -359,7 +422,7 @@
                     <table class="table bordered-table sm-table mb-0 min-w-[1580px]" id="ordersTable" data-excel-server-url="{{ route('orders.excel-values') }}">
                         <thead>
                             <tr>
-                                @if($canBulkDeleteOrders)
+                                @if($canBulkSelectOrders)
                                 <th scope="col" class="bulk-order-select-col text-center" style="width: 48px; min-width: 48px;">
                                     <input type="checkbox" id="bulkSelectAllOrders" class="form-check-input rounded border-neutral-300 text-primary-600 focus:ring-primary-500">
                                 </th>
@@ -388,7 +451,7 @@
                             @forelse($orders as $index => $order)
                             @php $stt = $orders->firstItem() + $loop->index; @endphp
                             <tr>
-                                @if($canBulkDeleteOrders)
+                                @if($canBulkSelectOrders)
                                 <td class="bulk-order-select-col text-center align-middle whitespace-nowrap">
                                     <input type="checkbox"
                                         name="order_ids[]"
@@ -396,7 +459,7 @@
                                         data-order-code="{{ $order->order_code }}"
                                         data-type="{{ ucfirst($order->type) }}"
                                         data-status="{{ $order->status }}"
-                                        form="bulkDeleteForm"
+                                        @if($canBulkDeleteOrders) form="bulkDeleteForm" @endif
                                         class="bulk-order-checkbox form-check-input rounded border-neutral-300 text-primary-600 focus:ring-primary-500">
                                 </td>
                                 @endif
@@ -997,8 +1060,24 @@
     }
 </script>
 
-@if($canBulkDeleteOrders)
+@if($canBulkSelectOrders)
 <script>
+    const ORDER_INVOICE_VOUCHER_IDS = @json($invoiceVoucherIds ?? []);
+    const ORDER_INVOICE_MODE = @json(!empty($invoiceMode));
+
+    function goToPrepareInvoice() {
+        const selectedIds = Array.from(document.querySelectorAll('.bulk-order-checkbox:checked')).map(cb => cb.value);
+        if (selectedIds.length === 0) {
+            alert('Vui lòng tích chọn ít nhất 1 đơn hàng để xuất hóa đơn.');
+            return;
+        }
+        const params = new URLSearchParams();
+        params.set('order_ids', selectedIds.join(','));
+        if (ORDER_INVOICE_VOUCHER_IDS.length > 0) {
+            params.set('accounting_voucher_ids', ORDER_INVOICE_VOUCHER_IDS.join(','));
+        }
+        window.location.href = '{{ route("invoices.prepare") }}?' + params.toString();
+    }
     function getOrdersListCard() {
         return document.getElementById('orders-list-card');
     }
@@ -1131,7 +1210,11 @@
         });
 
         updateBulkDeleteToggleButton();
-        updateBulkOrderSelection();
+        if (ORDER_INVOICE_MODE) {
+            setBulkDeleteMode(true);
+        } else {
+            updateBulkOrderSelection();
+        }
     });
 </script>
 @endif

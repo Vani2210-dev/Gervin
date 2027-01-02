@@ -11,6 +11,7 @@
         'supply'        => 'Vật tư',
         'customer'      => 'Khách hàng',
         'accounting'    => 'Kế toán',
+        'invoice'       => 'Hóa đơn điện tử',
         'order'         => 'Đơn hàng',
         'market group'  => 'Nhóm thị trường',
         'warehouse'     => 'Kho vật tư',
@@ -35,6 +36,7 @@
         'approve'  => 'Duyệt',
         'complete' => 'Hoàn thành',
         'assign'   => 'Phân công',
+        'issue'    => 'Xuất hóa đơn',
     ];
     $customPermissionLabels = [
         'view all market groups' => 'Xem tất cả (Không bị lọc theo nhóm thị trường)',

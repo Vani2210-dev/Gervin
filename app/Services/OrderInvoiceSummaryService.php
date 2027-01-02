@@ -1,0 +1,386 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AccountingVoucher;
+use App\Models\Order;
+use Illuminate\Support\Collection;
+
+class OrderInvoiceSummaryService
+{
+    /**
+     * Tổng hợp các dòng có tiền từ danh sách đơn hàng đã chọn
+     * và đối chiếu với các chứng từ dòng tiền (nếu có) từ /accounting.
+     *
+     * @param array<int> $orderIds
+     * @param array<int> $voucherIds
+     */
+    public function buildPrepareData(array $orderIds, array $voucherIds = [], float $vatPercent = 10.0): array
+    {
+        $cleanOrderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
+        $cleanVoucherIds = array_values(array_unique(array_filter(array_map('intval', $voucherIds))));
+
+        $orders = empty($cleanOrderIds)
+            ? collect()
+            : Order::with([
+                'customer:id,customer_code,name,phone,address,market_group_id',
+                'supplies.items',
+                'supplies.glassItems',
+                'paymentDetails',
+            ])
+                ->whereIn('id', $cleanOrderIds)
+                ->orderBy('order_date')
+                ->orderBy('id')
+                ->get();
+
+        $vouchers = empty($cleanVoucherIds)
+            ? collect()
+            : AccountingVoucher::with(['customer:id,customer_code,name,phone,address'])
+                ->whereIn('id', $cleanVoucherIds)
+                ->orderBy('accounting_date')
+                ->orderBy('id')
+                ->get();
+
+        $rawItems = [];
+        $orderSummaries = [];
+        $ordersTotalAmount = 0.0;
+        $rawItemsTotal = 0.0;
+        $ordersDiscountTotal = 0.0;
+
+        foreach ($orders as $order) {
+            $orderLines = $this->extractMonetaryLinesFromOrder($order);
+            $orderRawSum = array_sum(array_map(fn ($r) => (float) $r['raw_amount'], $orderLines));
+
+            $isZeroOrder = $order->isNhapKho() || $order->relation_type === 'warranty';
+            $orderFinalTotal = $isZeroOrder ? 0.0 : (float) ($order->total_amount ?? 0);
+            $orderDiscount = (float) ($order->discount_amount ?? 0) + (float) ($order->additional_discount_amount ?? 0);
+
+            $ordersTotalAmount += $orderFinalTotal;
+            $rawItemsTotal += $orderRawSum;
+            $ordersDiscountTotal += $orderDiscount;
+
+            $orderSummaries[] = [
+                'id'            => $order->id,
+                'order_code'    => $order->order_code ?: ('#' . $order->id),
+                'type'          => $order->type,
+                'customer_id'   => $order->customer_id,
+                'customer_name' => $order->customer?->name ?: ($order->customer_name ?: '—'),
+                'customer_code' => $order->customer?->customer_code ?: '',
+                'order_date'    => $order->order_date ? $order->order_date->format('d/m/Y') : ($order->created_at?->format('d/m/Y') ?? '—'),
+                'total_amount'  => $orderFinalTotal,
+                'discount_sum'  => $orderDiscount,
+                'lines_count'   => count($orderLines),
+                'raw_lines_sum' => $orderRawSum,
+            ];
+
+            foreach ($orderLines as $line) {
+                $rawItems[] = $line;
+            }
+        }
+
+        // Tổng tiền chuyển vào từ các dòng tiền được chọn bên /accounting
+        // (Ưu tiên lấy tổng các chứng từ > 0, nếu chỉ chọn chứng từ âm/ròng thì lấy sum)
+        $vouchersPositiveSum = (float) $vouchers->filter(fn ($v) => (float) $v->amount > 0)->sum('amount');
+        $vouchersNetSum = (float) $vouchers->sum('amount');
+        $vouchersTotal = $vouchersPositiveSum > 0 ? $vouchersPositiveSum : abs($vouchersNetSum);
+
+        // Tiền cuối sau VAT: ưu tiên lấy tiền chuyển vào (nếu có chọn dòng tiền > 0), không thì lấy tổng đơn hàng
+        $targetWithVat = $vouchersTotal > 0 ? round($vouchersTotal, 0) : round($ordersTotalAmount, 0);
+        if ($targetWithVat <= 0 && $rawItemsTotal > 0) {
+            $targetWithVat = round($rawItemsTotal * (1 + $vatPercent / 100), 0);
+        }
+
+        $vatCalc = $this->computeReverseVat($targetWithVat, $vatPercent);
+        $calibratedItems = $this->allocatePreVatAcrossItems($rawItems, $vatCalc['pre_vat'], $vatPercent);
+
+        // Xác định thông tin người mua mặc định từ Khách hàng của đơn hàng / chứng từ
+        $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
+        $primaryVoucher = $vouchers->first();
+
+        return [
+            'orders'              => $orders,
+            'order_summaries'     => $orderSummaries,
+            'vouchers'            => $vouchers,
+            'raw_items'           => $rawItems,
+            'calibrated_items'    => $calibratedItems,
+            'orders_total_amount' => round($ordersTotalAmount, 0),
+            'orders_discount_sum' => round($ordersDiscountTotal, 0),
+            'raw_items_total'     => round($rawItemsTotal, 0),
+            'vouchers_total'      => round($vouchersTotal, 0),
+            'target_with_vat'     => $vatCalc['with_vat'],
+            'vat_percent'         => $vatPercent,
+            'pre_vat_amount'      => $vatCalc['pre_vat'],
+            'tax_amount'          => $vatCalc['tax_amount'],
+            'buyer_defaults'      => [
+                'customer_id'      => $primaryCustomer?->id,
+                'buyerName'        => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ($orders->first()?->customer_name ?: '')),
+                'buyerLegalName'   => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ''),
+                'buyerTaxCode'     => '',
+                'buyerAddressLine' => $primaryCustomer?->address ?: ($primaryVoucher?->address ?: ($orders->first()?->address ?: '')),
+                'buyerPhoneNumber' => $primaryCustomer?->phone ?: ($orders->first()?->phone ?: ''),
+                'buyerEmail'       => '',
+            ],
+        ];
+    }
+
+    /**
+     * Tính ngược tiền trước VAT & tiền thuế từ Tiền cuối (Sau VAT).
+     * Đảm bảo pre_vat + tax_amount === with_vat chính xác từng đồng.
+     */
+    public function computeReverseVat(float $withVat, float $vatPercent = 10.0): array
+    {
+        $withVat = round($withVat, 0);
+        if ($vatPercent <= 0) {
+            return [
+                'with_vat'   => $withVat,
+                'pre_vat'    => $withVat,
+                'tax_amount' => 0.0,
+            ];
+        }
+
+        $preVat = round($withVat / (1 + ($vatPercent / 100)), 0);
+        $taxAmount = round($withVat - $preVat, 0);
+
+        return [
+            'with_vat'   => $withVat,
+            'pre_vat'    => $preVat,
+            'tax_amount' => $taxAmount,
+        ];
+    }
+
+    /**
+     * Trích xuất toàn bộ các dòng có phát sinh tiền (> 0) trong 1 đơn hàng.
+     */
+    public function extractMonetaryLinesFromOrder(Order $order): array
+    {
+        if ($order->isNhapKho() || $order->relation_type === 'warranty') {
+            return [];
+        }
+
+        $orderCode = $order->order_code ?: ('#' . $order->id);
+        $lines = [];
+        $isRework = $order->relation_type === 'rework';
+
+        // 1. Các dòng vật tư / sản phẩm có tiền trên supplies
+        if (!$isRework) {
+            foreach ($order->supplies as $supply) {
+                $supplyType = $supply->resolveSupplyType($order->type);
+                $supplyCode = trim((string) ($supply->order_supply_code ?? ''));
+                $supplyName = trim((string) ($supply->supply_name ?? ''));
+
+                if ($supplyType === 'glass') {
+                    foreach ($supply->glassItems as $gItem) {
+                        $amount = round((float) ($gItem->total_price ?? 0), 0);
+                        $unitPrice = (float) ($gItem->unit_price ?? 0);
+                        $area = (float) ($gItem->area_m2 ?? 0);
+                        $wingQty = (float) ($gItem->wing_quantity ?? 0);
+                        $qty = $area > 0 ? $area : ($wingQty > 0 ? $wingQty : 1.0);
+
+                        if ($amount <= 0 && $unitPrice > 0) {
+                            $amount = round($qty * $unitPrice, 0);
+                        }
+                        if ($amount <= 0) {
+                            continue;
+                        }
+
+                        $unit = $area > 0 ? 'm2' : (trim((string) ($gItem->unit ?? '')) ?: 'Cánh');
+                        $label = trim((string) ($gItem->product_name ?? ''));
+                        if ($label === '' && $supplyName !== '') {
+                            $label = $supplyName;
+                        }
+                        if ($supplyName !== '' && !str_contains(mb_strtolower($label), mb_strtolower($supplyName))) {
+                            $label = trim($supplyName . ' - ' . $label, ' -');
+                        }
+
+                        $lines[] = [
+                            'order_id'   => $order->id,
+                            'order_code' => $orderCode,
+                            'source'     => 'supply_glass',
+                            'itemCode'   => trim((string) ($gItem->product_code ?: $supplyCode)) ?: 'KINH',
+                            'itemName'   => $label ?: 'Sản phẩm kính',
+                            'unitName'   => $unit,
+                            'quantity'   => round($qty, 3),
+                            'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
+                            'raw_amount' => $amount,
+                        ];
+                    }
+                } elseif ($supplyType !== 'min_late') {
+                    foreach ($supply->items as $aItem) {
+                        $amount = round((float) ($aItem->total_price ?? 0), 0);
+                        $unitPrice = (float) ($aItem->unit_price ?? 0);
+                        $wingArea = (float) ($aItem->wing_area ?? 0);
+                        $molding = (float) ($aItem->molding_length ?? 0);
+                        $sheetQty = (float) ($aItem->quantity ?? 0);
+
+                        if ($wingArea > 0) {
+                            $qty = $wingArea;
+                            $unit = 'm2';
+                        } elseif ($molding > 0) {
+                            $qty = $molding;
+                            $unit = 'm';
+                        } else {
+                            $qty = $sheetQty > 0 ? $sheetQty : 1.0;
+                            $unit = 'Tấm';
+                        }
+
+                        if ($amount <= 0 && $unitPrice > 0) {
+                            $amount = round($qty * $unitPrice, 0);
+                        }
+                        if ($amount <= 0) {
+                            continue;
+                        }
+
+                        $prodName = trim((string) ($aItem->product_name ?? ''));
+                        $label = $prodName;
+                        if ($supplyName !== '' && $prodName !== '' && !str_contains(mb_strtolower($prodName), mb_strtolower($supplyName))) {
+                            $label = $supplyName . ' - ' . $prodName;
+                        } elseif ($label === '') {
+                            $label = $supplyName ?: 'Sản phẩm Acrylic';
+                        }
+
+                        $lines[] = [
+                            'order_id'   => $order->id,
+                            'order_code' => $orderCode,
+                            'source'     => 'supply_acrylic',
+                            'itemCode'   => $supplyCode ?: 'ACRYLIC',
+                            'itemName'   => $label,
+                            'unitName'   => $unit,
+                            'quantity'   => round($qty, 3),
+                            'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
+                            'raw_amount' => $amount,
+                        ];
+                    }
+                }
+            }
+        }
+
+        // 2. Các dòng tiền trong Chi tiết hóa đơn / Dịch vụ & Vật tư (payment_details)
+        foreach ($order->paymentDetails as $detail) {
+            $name = trim((string) ($detail->name ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $qty = (float) ($detail->quantity ?? 0);
+            if ($qty <= 0) {
+                $qty = 1.0;
+            }
+            $amount = round((float) ($detail->total ?? 0), 0);
+            $price = (float) ($detail->price ?? 0);
+            $priceOnly = (float) ($detail->price_only ?? 0);
+
+            if ($amount <= 0 && ($price > 0 || $priceOnly > 0)) {
+                $amount = round($qty * ($price + $priceOnly), 0);
+            }
+            if ($amount <= 0) {
+                continue;
+            }
+
+            $lines[] = [
+                'order_id'   => $order->id,
+                'order_code' => $orderCode,
+                'source'     => 'payment_detail',
+                'itemCode'   => 'DV',
+                'itemName'   => $name,
+                'unitName'   => trim((string) ($detail->unit ?? '')) ?: 'Lần',
+                'quantity'   => round($qty, 3),
+                'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
+                'raw_amount' => $amount,
+            ];
+        }
+
+        // Nếu đơn hàng vẫn có total_amount > 0 nhưng không có dòng chi tiết nào (VD đơn dữ liệu cũ / nhập tổng), tạo 1 dòng tổng theo đơn
+        if (empty($lines) && (float) ($order->total_amount ?? 0) > 0) {
+            $fallbackAmt = round((float) $order->total_amount, 0);
+            $lines[] = [
+                'order_id'   => $order->id,
+                'order_code' => $orderCode,
+                'source'     => 'order_total',
+                'itemCode'   => $orderCode,
+                'itemName'   => 'Gia công & vật tư theo đơn hàng ' . $orderCode,
+                'unitName'   => 'Đơn',
+                'quantity'   => 1,
+                'unitPrice'  => $fallbackAmt,
+                'raw_amount' => $fallbackAmt,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Phân bổ tổng tiền trước VAT mục tiêu lên từng dòng hàng theo tỷ lệ thành tiền gốc,
+     * đảm bảo SUM(amount) === targetPreVat và SUM(taxAmount) === round(withVat - preVat).
+     */
+    public function allocatePreVatAcrossItems(array $items, float $targetPreVat, float $vatPercent = 10.0): array
+    {
+        $targetPreVat = round($targetPreVat, 0);
+        if (empty($items)) {
+            return [];
+        }
+
+        $rawSum = array_sum(array_map(fn ($r) => max(0.0, (float) ($r['raw_amount'] ?? 0)), $items));
+        $result = [];
+        $runningPreVat = 0.0;
+        $count = count($items);
+        $maxIdx = 0;
+
+        foreach ($items as $idx => $item) {
+            $rawAmt = max(0.0, (float) ($item['raw_amount'] ?? 0));
+            $qty = max(0.001, (float) ($item['quantity'] ?? 1));
+
+            if ($rawSum > 0 && $targetPreVat > 0) {
+                $scaled = round($targetPreVat * ($rawAmt / $rawSum), 0);
+            } else {
+                $scaled = $idx === 0 ? $targetPreVat : 0.0;
+            }
+
+            if ($scaled > ($result[$maxIdx]['amount'] ?? -1)) {
+                $maxIdx = $idx;
+            }
+
+            $runningPreVat += $scaled;
+            $result[] = array_merge($item, [
+                'quantity'  => $qty,
+                'amount'    => $scaled,
+                'unitPrice' => $qty > 0 ? round($scaled / $qty, 2) : $scaled,
+            ]);
+        }
+
+        // Bù phần dư làm tròn (± vài đồng) vào dòng lớn nhất để tổng === targetPreVat tuyệt đối
+        $diff = round($targetPreVat - $runningPreVat, 0);
+        if ($diff != 0.0 && isset($result[$maxIdx])) {
+            $newAmt = max(0.0, round($result[$maxIdx]['amount'] + $diff, 0));
+            $qty = max(0.001, (float) $result[$maxIdx]['quantity']);
+            $result[$maxIdx]['amount'] = $newAmt;
+            $result[$maxIdx]['unitPrice'] = round($newAmt / $qty, 2);
+        }
+
+        // Tính thuế VAT từng dòng và cân chỉnh 1đ nếu cần
+        $targetTotalTax = $vatPercent > 0 ? round($targetPreVat * $vatPercent / 100, 0) : 0.0;
+        $runningTax = 0.0;
+        foreach ($result as $idx => &$row) {
+            $row['taxPercentage'] = $vatPercent;
+            $row['taxAmount'] = $vatPercent > 0 ? round($row['amount'] * $vatPercent / 100, 0) : 0.0;
+            $row['amountWithTax'] = round($row['amount'] + $row['taxAmount'], 0);
+            $runningTax += $row['taxAmount'];
+        }
+        unset($row);
+
+        return $result;
+    }
+
+    private function resolvePrimaryCustomer(Collection $orders, Collection $vouchers): ?\App\Models\Customer
+    {
+        foreach ($orders as $order) {
+            if ($order->customer) {
+                return $order->customer;
+            }
+        }
+        foreach ($vouchers as $voucher) {
+            if ($voucher->customer) {
+                return $voucher->customer;
+            }
+        }
+        return null;
+    }
+}

@@ -19,6 +19,7 @@ use App\Http\Controllers\WoodBoardController;
 use App\Http\Controllers\CncTemplateController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\AccountingController;
+use App\Http\Controllers\ElectronicInvoiceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QrCodeGeneratorController;
 use App\Http\Controllers\OrderSequenceController;
@@ -626,6 +627,19 @@ Route::middleware(['auth'])->prefix('accounting')->name('accounting.')->group(fu
     Route::put('/{voucher}', [AccountingController::class, 'update'])->name('update');
     Route::delete('/bulk-destroy', [AccountingController::class, 'bulkDestroy'])->name('bulk-destroy');
     Route::delete('/{voucher}', [AccountingController::class, 'destroy'])->name('destroy');
+});
+
+// Hóa đơn điện tử (Viettel V-Invoice)
+Route::middleware(['auth'])->prefix('invoices')->name('invoices.')->group(function () {
+    Route::get('/', [ElectronicInvoiceController::class, 'index'])->name('index');
+    Route::match(['GET', 'POST'], '/prepare', [ElectronicInvoiceController::class, 'prepare'])->name('prepare');
+    Route::post('/preview-draft', [ElectronicInvoiceController::class, 'previewDraft'])->name('preview-draft');
+    Route::post('/save-draft', [ElectronicInvoiceController::class, 'saveDraft'])->name('save-draft');
+    Route::post('/issue', [ElectronicInvoiceController::class, 'issue'])->name('issue');
+    Route::post('/settings', [ElectronicInvoiceController::class, 'saveSettings'])->name('settings');
+    Route::post('/templates', [ElectronicInvoiceController::class, 'getTemplates'])->name('templates');
+    Route::get('/{invoice}/pdf', [ElectronicInvoiceController::class, 'downloadPdf'])->name('pdf');
+    Route::post('/{invoice}/cancel-draft', [ElectronicInvoiceController::class, 'cancelDraft'])->name('cancel-draft');
 });
 
 // Quản lý Xe & Nhật ký đổ dầu

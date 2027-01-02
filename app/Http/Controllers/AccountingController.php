@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AccountingVoucher;
 use App\Models\Customer;
+use App\Models\ElectronicInvoice;
 use App\Models\MarketGroup;
 use App\Support\ExcelFilterHelper;
 use Carbon\Carbon;
@@ -80,6 +81,7 @@ class AccountingController extends Controller
         }
 
         $vouchers = $query->paginate($perPage)->withQueryString();
+        $voucherInvoiceMap = $this->buildVoucherInvoiceLookup()['by_voucher_id'];
 
         $customers = Customer::orderBy('name')->get(['id', 'name', 'customer_code']);
         $marketGroups = MarketGroup::orderBy('name')->get(['id', 'name', 'code']);
@@ -91,6 +93,7 @@ class AccountingController extends Controller
 
         return view('accounting.index', compact(
             'vouchers',
+            'voucherInvoiceMap',
             'perPage',
             'search',
             'startDate',
@@ -428,12 +431,13 @@ class AccountingController extends Controller
         }
 
         $rows = $query->get();
+        $voucherInvoiceMap = $this->buildVoucherInvoiceLookup()['by_voucher_id'];
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Thu_chi_tien');
 
-        $sheet->mergeCells('A1:J1');
+        $sheet->mergeCells('A1:L1');
         $sheet->setCellValue('A1', 'DANH SÁCH THU, CHI TIỀN (KẾ TOÁN)');
         $sheet->getStyle('A1')->applyFromArray([
             'font' => ['bold' => true, 'size' => 13],
@@ -448,12 +452,14 @@ class AccountingController extends Controller
             'Đối tượng',
             'Địa chỉ',
             'Số tiền',
+            'Trạng thái xuất HĐ',
+            'Số hóa đơn đầu ra',
             'Số tài khoản NH',
             'Số chứng từ nhanh.vn',
             'Khách hàng liên kết (Gervin)',
         ];
         $sheet->fromArray($headers, null, 'A2');
-        $sheet->getStyle('A2:J2')->applyFromArray([
+        $sheet->getStyle('A2:L2')->applyFromArray([
             'font' => ['bold' => true],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'ADC7E7']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
@@ -462,6 +468,16 @@ class AccountingController extends Controller
         $r = 3;
         $totalAmount = 0.0;
         foreach ($rows as $v) {
+            $invInfo = $voucherInvoiceMap[$v->id] ?? ['status' => 'none', 'invoices' => []];
+            $invStatusText = match ($invInfo['status']) {
+                'issued' => 'Đã xuất HĐ',
+                'draft'  => 'HĐ Nháp',
+                default  => 'Chưa xuất HĐ',
+            };
+            $invNoText = collect($invInfo['invoices'])
+                ->map(fn ($inv) => !empty($inv['invoice_no']) ? $inv['invoice_no'] : ('Nháp #' . $inv['id']))
+                ->implode(', ');
+
             $sheet->setCellValue("A{$r}", $v->accounting_date ? $v->accounting_date->format('d/m/Y') : '');
             $sheet->setCellValue("B{$r}", (string) ($v->voucher_code ?? ''));
             $sheet->setCellValue("C{$r}", (string) ($v->description ?? ''));
@@ -469,10 +485,12 @@ class AccountingController extends Controller
             $sheet->setCellValue("E{$r}", (string) ($v->object_name ?? ''));
             $sheet->setCellValue("F{$r}", (string) ($v->address ?? ''));
             $sheet->setCellValue("G{$r}", (float) $v->amount);
-            $sheet->setCellValue("H{$r}", (string) ($v->bank_account ?? ''));
-            $sheet->setCellValue("I{$r}", (string) ($v->nhanh_voucher_code ?? ''));
+            $sheet->setCellValue("H{$r}", $invStatusText);
+            $sheet->setCellValue("I{$r}", $invNoText);
+            $sheet->setCellValue("J{$r}", (string) ($v->bank_account ?? ''));
+            $sheet->setCellValue("K{$r}", (string) ($v->nhanh_voucher_code ?? ''));
             $linkedText = $v->customer ? ($v->customer->customer_code . ' - ' . $v->customer->name) : '';
-            $sheet->setCellValue("J{$r}", $linkedText);
+            $sheet->setCellValue("L{$r}", $linkedText);
             $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
             $totalAmount += (float) $v->amount;
             $r++;
@@ -481,13 +499,13 @@ class AccountingController extends Controller
         $sheet->setCellValue("A{$r}", 'Số dòng = ' . $rows->count());
         $sheet->setCellValue("B{$r}", 'Tổng cộng');
         $sheet->setCellValue("G{$r}", $totalAmount);
-        $sheet->getStyle("A{$r}:J{$r}")->applyFromArray([
+        $sheet->getStyle("A{$r}:L{$r}")->applyFromArray([
             'font' => ['bold' => true],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D7D7D7']],
         ]);
         $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
 
-        foreach (range('A', 'J') as $col) {
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -644,6 +662,50 @@ class AccountingController extends Controller
                     $items[] = ['value' => (string) (int) $num, 'label' => number_format($num, 0, ',', '.') . '₫'];
                 }
                 break;
+
+            case 'invoice_status':
+                $lookup = $this->buildVoucherInvoiceLookup();
+                $matchingIds = (clone $baseQuery)->pluck('accounting_vouchers.id')->all();
+                $present = [];
+                foreach ($matchingIds as $vid) {
+                    $st = $lookup['by_voucher_id'][$vid]['status'] ?? 'none';
+                    $present[$st] = true;
+                }
+                if (!empty($present['issued'])) {
+                    $items[] = ['value' => 'issued', 'label' => 'Đã xuất HĐ'];
+                }
+                if (!empty($present['draft'])) {
+                    $items[] = ['value' => 'draft', 'label' => 'HĐ Nháp'];
+                }
+                if (!empty($present['none'])) {
+                    $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => 'Chưa xuất HĐ'];
+                }
+                break;
+
+            case 'invoice_no':
+                $lookup = $this->buildVoucherInvoiceLookup();
+                $matchingIds = (clone $baseQuery)->pluck('accounting_vouchers.id')->all();
+                $hasEmpty = false;
+                $invNos = [];
+                foreach ($matchingIds as $vid) {
+                    $invs = $lookup['by_voucher_id'][$vid]['invoices'] ?? [];
+                    $numbered = array_values(array_filter(array_map(fn ($x) => trim((string) ($x['invoice_no'] ?? '')), $invs)));
+                    if (empty($numbered)) {
+                        $hasEmpty = true;
+                    } else {
+                        foreach ($numbered as $no) {
+                            $invNos[$no] = $no;
+                        }
+                    }
+                }
+                asort($invNos);
+                if ($hasEmpty) {
+                    $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => '(Chưa có số HĐ)'];
+                }
+                foreach ($invNos as $no) {
+                    $items[] = ['value' => $no, 'label' => $no];
+                }
+                break;
         }
 
         return response()->json(ExcelFilterHelper::buildJsonPayload($items, $q, 250, $includeValues));
@@ -652,8 +714,24 @@ class AccountingController extends Controller
     protected function applyIndexFilters($query, Request $request): void
     {
         $search = trim((string) $request->input('search', ''));
-        $query->when($search !== '', function ($q) use ($search) {
-            $q->where(function ($sub) use ($search) {
+        $lookupForFilter = ($search !== '' || $request->filled('filter_invoice_status'))
+            ? $this->buildVoucherInvoiceLookup()
+            : null;
+
+        $query->when($search !== '', function ($q) use ($search, $lookupForFilter) {
+            $matchedVoucherIdsByInvoice = [];
+            $needle = mb_strtolower($search, 'UTF-8');
+            foreach (($lookupForFilter['by_voucher_id'] ?? []) as $vid => $info) {
+                foreach ($info['invoices'] as $inv) {
+                    $no = mb_strtolower((string) ($inv['invoice_no'] ?? ''), 'UTF-8');
+                    if ($no !== '' && str_contains($no, $needle)) {
+                        $matchedVoucherIdsByInvoice[] = (int) $vid;
+                        break;
+                    }
+                }
+            }
+
+            $q->where(function ($sub) use ($search, $matchedVoucherIdsByInvoice) {
                 $sub->where('voucher_code', 'like', "%{$search}%")
                     ->orWhere('object_code', 'like', "%{$search}%")
                     ->orWhere('object_name', 'like', "%{$search}%")
@@ -665,7 +743,26 @@ class AccountingController extends Controller
                         $cq->where('name', 'like', "%{$search}%")
                            ->orWhere('customer_code', 'like', "%{$search}%");
                     });
+                if (!empty($matchedVoucherIdsByInvoice)) {
+                    $sub->orWhereIn('accounting_vouchers.id', $matchedVoucherIdsByInvoice);
+                }
             });
+        })
+        ->when($request->filled('filter_invoice_status'), function ($q) use ($request, $lookupForFilter) {
+            $st = $request->filter_invoice_status;
+            $issuedIds = $lookupForFilter['issued_voucher_ids'] ?? [];
+            $draftIds = $lookupForFilter['draft_voucher_ids'] ?? [];
+            $anyLinkedIds = $lookupForFilter['any_linked_voucher_ids'] ?? [];
+
+            if ($st === 'issued') {
+                empty($issuedIds) ? $q->whereRaw('1 = 0') : $q->whereIn('accounting_vouchers.id', $issuedIds);
+            } elseif ($st === 'draft') {
+                empty($draftIds) ? $q->whereRaw('1 = 0') : $q->whereIn('accounting_vouchers.id', $draftIds);
+            } elseif ($st === 'none') {
+                if (!empty($anyLinkedIds)) {
+                    $q->whereNotIn('accounting_vouchers.id', $anyLinkedIds);
+                }
+            }
         })
         ->when($request->filled('filter_customer_id'), function ($q) use ($request) {
             $q->where('customer_id', $request->filter_customer_id);
@@ -717,6 +814,95 @@ class AccountingController extends Controller
 
                 case 'amount':
                     ExcelFilterHelper::applyNumericSqlFilter($query, 'accounting_vouchers.amount', $rule, 0);
+                    break;
+
+                case 'invoice_status':
+                    $lookup = $this->buildVoucherInvoiceLookup();
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $wantIssued = in_array('issued', $vals, true);
+                            $wantDraft = in_array('draft', $vals, true);
+                            $wantNone = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $includeIds = array_merge(
+                                $wantIssued ? $lookup['issued_voucher_ids'] : [],
+                                $wantDraft ? $lookup['draft_voucher_ids'] : []
+                            );
+                            $anyLinkedIds = $lookup['any_linked_voucher_ids'];
+                            $query->where(function ($sub) use ($wantNone, $includeIds, $anyLinkedIds) {
+                                if (!empty($includeIds)) {
+                                    $sub->orWhereIn('accounting_vouchers.id', $includeIds);
+                                }
+                                if ($wantNone) {
+                                    empty($anyLinkedIds)
+                                        ? $sub->orWhereRaw('1 = 1')
+                                        : $sub->orWhereNotIn('accounting_vouchers.id', $anyLinkedIds);
+                                }
+                                if (empty($includeIds) && !$wantNone) {
+                                    $sub->whereRaw('1 = 0');
+                                }
+                            });
+                        }
+                    }
+                    break;
+
+                case 'invoice_no':
+                    $lookup = $this->buildVoucherInvoiceLookup();
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $wantEmpty = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $targetNos = array_values(array_diff($vals, [ExcelFilterHelper::EMPTY_TOKEN]));
+                            $matchIds = [];
+                            $allWithNumber = [];
+                            foreach ($lookup['by_voucher_id'] as $vid => $info) {
+                                $nos = array_values(array_filter(array_map(fn ($x) => trim((string) ($x['invoice_no'] ?? '')), $info['invoices'])));
+                                if (!empty($nos)) {
+                                    $allWithNumber[] = (int) $vid;
+                                    if (!empty(array_intersect($nos, $targetNos))) {
+                                        $matchIds[] = (int) $vid;
+                                    }
+                                }
+                            }
+                            $query->where(function ($sub) use ($wantEmpty, $matchIds, $allWithNumber) {
+                                if (!empty($matchIds)) {
+                                    $sub->orWhereIn('accounting_vouchers.id', $matchIds);
+                                }
+                                if ($wantEmpty) {
+                                    empty($allWithNumber)
+                                        ? $sub->orWhereRaw('1 = 1')
+                                        : $sub->orWhereNotIn('accounting_vouchers.id', $allWithNumber);
+                                }
+                                if (empty($matchIds) && !$wantEmpty) {
+                                    $sub->whereRaw('1 = 0');
+                                }
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && ($rule['val'] ?? '') !== '') {
+                        $op = $rule['op'];
+                        $vTxt = mb_strtolower(trim((string) $rule['val']), 'UTF-8');
+                        $matchOpIds = [];
+                        foreach ($lookup['by_voucher_id'] as $vid => $info) {
+                            $nos = array_values(array_filter(array_map(fn ($x) => trim((string) ($x['invoice_no'] ?? '')), $info['invoices'])));
+                            $joined = mb_strtolower(implode(', ', $nos), 'UTF-8');
+                            $matched = match ($op) {
+                                'contains'     => $joined !== '' && str_contains($joined, $vTxt),
+                                'not_contains' => $joined === '' || !str_contains($joined, $vTxt),
+                                'equals'       => in_array($vTxt, array_map(fn ($n) => mb_strtolower($n, 'UTF-8'), $nos), true),
+                                'starts_with'  => collect($nos)->contains(fn ($n) => str_starts_with(mb_strtolower($n, 'UTF-8'), $vTxt)),
+                                default        => $joined !== '' && str_contains($joined, $vTxt),
+                            };
+                            if ($matched) {
+                                $matchOpIds[] = (int) $vid;
+                            }
+                        }
+                        empty($matchOpIds) ? $query->whereRaw('1 = 0') : $query->whereIn('accounting_vouchers.id', $matchOpIds);
+                    }
                     break;
 
                 case 'customer_name':
@@ -811,8 +997,104 @@ class AccountingController extends Controller
             case 'market_groups':
                 $query->orderByRaw("COALESCE((SELECT mg.name FROM customers c INNER JOIN market_groups mg ON mg.id = c.market_group_id WHERE c.id = accounting_vouchers.customer_id LIMIT 1), '') {$direction}");
                 break;
+            case 'invoice_status':
+                $lookup = $this->buildVoucherInvoiceLookup();
+                $issuedList = implode(',', array_map('intval', $lookup['issued_voucher_ids'])) ?: '0';
+                $draftList = implode(',', array_map('intval', $lookup['draft_voucher_ids'])) ?: '0';
+                $query->orderByRaw("(CASE WHEN accounting_vouchers.id IN ({$issuedList}) THEN 2 WHEN accounting_vouchers.id IN ({$draftList}) THEN 1 ELSE 0 END) {$direction}");
+                break;
+            case 'invoice_no':
+                $lookup = $this->buildVoucherInvoiceLookup();
+                $cases = [];
+                foreach ($lookup['by_voucher_id'] as $vid => $info) {
+                    $firstNo = '';
+                    foreach ($info['invoices'] as $inv) {
+                        if (!empty($inv['invoice_no'])) {
+                            $firstNo = str_replace("'", "''", (string) $inv['invoice_no']);
+                            break;
+                        }
+                    }
+                    if ($firstNo !== '') {
+                        $cases[] = 'WHEN ' . (int) $vid . " THEN '{$firstNo}'";
+                    }
+                }
+                if (!empty($cases)) {
+                    $caseSql = '(CASE accounting_vouchers.id ' . implode(' ', $cases) . " ELSE '' END)";
+                    $query->orderByRaw("{$caseSql} {$direction}");
+                }
+                break;
         }
         $query->orderBy('accounting_vouchers.id', 'desc');
+    }
+
+    /**
+     * Trả về bản đồ đối chiếu giữa từng accounting_voucher_id và các hóa đơn điện tử đã tạo.
+     */
+    private function buildVoucherInvoiceLookup(): array
+    {
+        $byVoucher = [];
+        $issuedIds = [];
+        $draftIds = [];
+        $anyLinkedIds = [];
+
+        $invoices = ElectronicInvoice::whereIn('status', ['issued', 'draft'])
+            ->whereNotNull('accounting_voucher_ids')
+            ->orderByDesc('id')
+            ->get([
+                'id',
+                'accounting_voucher_ids',
+                'invoice_no',
+                'reservation_code',
+                'template_code',
+                'invoice_series',
+                'mode',
+                'status',
+                'issued_at',
+            ]);
+
+        foreach ($invoices as $inv) {
+            $vIds = is_array($inv->accounting_voucher_ids) ? $inv->accounting_voucher_ids : [];
+            foreach ($vIds as $rawVid) {
+                $vid = (int) $rawVid;
+                if ($vid <= 0) {
+                    continue;
+                }
+                if (!isset($byVoucher[$vid])) {
+                    $byVoucher[$vid] = ['status' => 'none', 'invoices' => []];
+                }
+                $byVoucher[$vid]['invoices'][] = [
+                    'id'               => $inv->id,
+                    'invoice_no'       => $inv->invoice_no,
+                    'reservation_code' => $inv->reservation_code,
+                    'template_code'    => $inv->template_code,
+                    'invoice_series'   => $inv->invoice_series,
+                    'mode'             => $inv->mode,
+                    'status'           => $inv->status,
+                    'issued_at'        => $inv->issued_at?->format('d/m/Y H:i'),
+                ];
+                if ($inv->status === 'issued') {
+                    $byVoucher[$vid]['status'] = 'issued';
+                } elseif ($inv->status === 'draft' && $byVoucher[$vid]['status'] !== 'issued') {
+                    $byVoucher[$vid]['status'] = 'draft';
+                }
+            }
+        }
+
+        foreach ($byVoucher as $vid => $info) {
+            $anyLinkedIds[] = (int) $vid;
+            if ($info['status'] === 'issued') {
+                $issuedIds[] = (int) $vid;
+            } elseif ($info['status'] === 'draft') {
+                $draftIds[] = (int) $vid;
+            }
+        }
+
+        return [
+            'by_voucher_id'          => $byVoucher,
+            'issued_voucher_ids'     => $issuedIds,
+            'draft_voucher_ids'      => $draftIds,
+            'any_linked_voucher_ids' => $anyLinkedIds,
+        ];
     }
 
     private function buildCustomerCodeMap(): array

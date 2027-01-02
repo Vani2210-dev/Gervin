@@ -69,7 +69,7 @@
 
 
             {{-- Nhóm Nghiệp vụ & Đơn hàng --}}
-            @if(auth()->check() && (auth()->user()->can('view customer') || auth()->user()->can('view order') || auth()->user()->can('view revenue report') || auth()->user()->can('view accounting') || auth()->user()->hasRole('Admin')))
+            @if(auth()->check() && (auth()->user()->can('view customer') || auth()->user()->can('view order') || auth()->user()->can('view revenue report') || auth()->user()->can('view accounting') || auth()->user()->can('view invoice') || auth()->user()->can('issue invoice') || auth()->user()->hasRole('Admin')))
             <li class="sidebar-menu-group-title">Kinh doanh & Đơn hàng</li>
             @endif
 
@@ -105,6 +105,15 @@
                 </a>
             </li>
             @endcan
+
+            @canany(['view invoice', 'issue invoice'])
+            <li class="{{ request()->routeIs('invoices.*') ? 'active-page' : '' }}">
+                <a href="{{ route('invoices.index') }}">
+                    <iconify-icon icon="hugeicons:invoice-03" class="menu-icon"></iconify-icon>
+                    <span>Hóa đơn điện tử</span>
+                </a>
+            </li>
+            @endcanany
 
             @can('view order')
             <li>

@@ -169,6 +169,10 @@ class PermissionSeeder extends Seeder
             'add accounting',
             'edit accounting',
             'delete accounting',
+
+            // Electronic Invoice permissions (Hóa đơn điện tử V-Invoice)
+            'view invoice',
+            'issue invoice',
         ];
 
 

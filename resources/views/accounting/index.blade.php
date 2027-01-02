@@ -131,7 +131,7 @@
                             Lọc nâng cao
                         </button>
 
-                        @if(request()->filled('search') || request()->filled('filter_customer_id') || request()->filled('filter_market_group_id') || request()->filled('filter_link_status') || request()->filled('filter_direction') || request()->filled('filter_bank_account') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || ($dateMode !== 'all' && request()->filled('date_mode')) || !empty(\App\Support\ExcelFilterHelper::parseFilters(request())) || request()->filled('excel_sort_col'))
+                        @if(request()->filled('search') || request()->filled('filter_customer_id') || request()->filled('filter_market_group_id') || request()->filled('filter_link_status') || request()->filled('filter_invoice_status') || request()->filled('filter_direction') || request()->filled('filter_bank_account') || request()->filled('start_date') || request()->filled('end_date') || (request('date_preset') && request('date_preset') !== 'all') || ($dateMode !== 'all' && request()->filled('date_mode')) || !empty(\App\Support\ExcelFilterHelper::parseFilters(request())) || request()->filled('excel_sort_col'))
                         <a href="{{ route('accounting.index') }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
@@ -206,6 +206,15 @@
 
                         <x-table-column-toggle table-id="accountingTable" />
 
+                        @can('issue invoice')
+                        <button type="button" id="accountingExportInvoiceBtn" onclick="goToOrdersForInvoice()"
+                            class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1.5 transition shadow-sm font-semibold"
+                            title="Chọn dòng tiền (tùy chọn) rồi chuyển sang Đơn hàng để tổng hợp xuất hóa đơn V-Invoice">
+                            <iconify-icon icon="hugeicons:invoice-03" class="text-base"></iconify-icon>
+                            <span id="accountingInvoiceBtnLabel">Xuất hóa đơn</span>
+                        </button>
+                        @endcan
+
                         @can('add accounting')
                         <button type="button" onclick="openModal('import-accounting-modal')"
                             class="btn btn-success text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-2 transition shadow-sm font-semibold">
@@ -270,12 +279,15 @@
                 <div class="table-responsive scroll-sm">
                     <table class="table bordered-table sm-table mb-0 min-w-[1400px]" id="accountingTable" data-excel-server-url="{{ route('accounting.excel-values') }}">
                         <thead>
+                            @php
+                                $canSelectAccountingRows = auth()->user()->can('delete accounting') || auth()->user()->can('issue invoice');
+                            @endphp
                             <tr>
-                                @can('delete accounting')
+                                @if($canSelectAccountingRows)
                                 <th scope="col" class="text-center" style="width: 40px;">
                                     <input type="checkbox" id="bulkSelectAllAccounting" class="form-check-input rounded border-neutral-300 text-primary-600">
                                 </th>
-                                @endcan
+                                @endif
                                 <th scope="col">STT</th>
                                 <th scope="col" class="whitespace-nowrap" data-excel-col="accounting_date" data-column-key="Ngày hạch toán" title="Ngày hạch toán">Ngày HT</th>
                                 <th scope="col" class="whitespace-nowrap" data-excel-col="voucher_code" data-column-key="Số chứng từ" title="Số chứng từ">Số CT</th>
@@ -286,6 +298,8 @@
                                 <th scope="col" data-excel-col="market_groups" data-column-key="Nhóm khách hàng" title="Nhóm thị trường của khách hàng liên kết">Nhóm</th>
                                 <th scope="col" data-excel-col="address" data-column-key="Địa chỉ" title="Địa chỉ">Địa chỉ</th>
                                 <th scope="col" class="text-right whitespace-nowrap" data-excel-col="amount" data-column-key="Số tiền" title="Số tiền">Số tiền</th>
+                                <th scope="col" class="text-center whitespace-nowrap" data-excel-col="invoice_status" data-column-key="Trạng thái xuất hóa đơn" title="Trạng thái xuất hóa đơn điện tử">Trạng thái HĐ</th>
+                                <th scope="col" class="whitespace-nowrap" data-excel-col="invoice_no" data-column-key="Số hóa đơn đầu ra" title="Số hóa đơn đầu ra V-Invoice">Số HĐ đầu ra</th>
                                 <th scope="col" class="whitespace-nowrap" data-excel-col="bank_account" data-column-key="Số tài khoản NH" title="Số tài khoản ngân hàng">STK NH</th>
                                 <th scope="col" class="whitespace-nowrap" data-excel-col="nhanh_voucher_code" data-column-key="Số chứng từ nhanh.vn" title="Số chứng từ nhanh.vn">Số CT nhanh.vn</th>
                                 @if(auth()->user()->can('edit accounting') || auth()->user()->can('delete accounting'))
@@ -297,11 +311,15 @@
                             @forelse($vouchers as $v)
                             @php $stt = $vouchers->firstItem() + $loop->index; @endphp
                             <tr>
-                                @can('delete accounting')
+                                @if($canSelectAccountingRows)
                                 <td class="text-center">
-                                    <input type="checkbox" value="{{ $v->id }}" class="bulk-accounting-checkbox form-check-input rounded border-neutral-300 text-primary-600">
+                                    <input type="checkbox"
+                                        value="{{ $v->id }}"
+                                        data-amount="{{ (float) $v->amount }}"
+                                        data-customer-id="{{ $v->customer_id ?? '' }}"
+                                        class="bulk-accounting-checkbox form-check-input rounded border-neutral-300 text-primary-600">
                                 </td>
-                                @endcan
+                                @endif
                                 <td>{{ $stt }}</td>
                                 <td class="whitespace-nowrap font-medium text-neutral-700">
                                     {{ $v->accounting_date ? $v->accounting_date->format('d/m/Y') : '—' }}
@@ -365,6 +383,52 @@
                                         {{ number_format($v->amount, 0, ',', '.') }}₫
                                     </span>
                                 </td>
+                                @php
+                                    $vInvInfo = $voucherInvoiceMap[$v->id] ?? ['status' => 'none', 'invoices' => []];
+                                    $vInvStatus = $vInvInfo['status'] ?? 'none';
+                                    $vInvList = $vInvInfo['invoices'] ?? [];
+                                @endphp
+                                <td class="text-center whitespace-nowrap">
+                                    @if($vInvStatus === 'issued')
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-success-100 text-success-700 border border-success-200">
+                                            <iconify-icon icon="lucide:check-circle-2" class="text-xs"></iconify-icon>
+                                            <span>Đã xuất HĐ</span>
+                                        </span>
+                                    @elseif($vInvStatus === 'draft')
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700 border border-sky-200">
+                                            <iconify-icon icon="lucide:file-edit" class="text-xs"></iconify-icon>
+                                            <span>HĐ Nháp</span>
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-neutral-100 text-neutral-500 border border-neutral-200">
+                                            Chưa xuất HĐ
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    @if(!empty($vInvList))
+                                        <div class="flex flex-col gap-1">
+                                            @foreach($vInvList as $invItem)
+                                                @if(!empty($invItem['invoice_no']))
+                                                    <a href="{{ route('invoices.pdf', $invItem['id']) }}" target="_blank"
+                                                       class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold font-mono bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+                                                       title="Xem PDF Hóa đơn {{ $invItem['invoice_no'] }} ({{ $invItem['template_code'] }} / {{ $invItem['invoice_series'] }})">
+                                                        <iconify-icon icon="hugeicons:invoice-03" class="text-xs shrink-0"></iconify-icon>
+                                                        <span>{{ $invItem['invoice_no'] }}</span>
+                                                    </a>
+                                                @else
+                                                    <a href="{{ route('invoices.index', ['highlight' => $invItem['id']]) }}" target="_blank"
+                                                       class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200"
+                                                       title="Xem hóa đơn nháp #{{ $invItem['id'] }}">
+                                                        <span>Nháp #{{ $invItem['id'] }}</span>
+                                                    </a>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <span class="text-neutral-400">—</span>
+                                    @endif
+                                </td>
                                 <td class="whitespace-nowrap text-xs font-medium text-neutral-700">
                                     {{ $v->bank_account ?: '—' }}
                                 </td>
@@ -400,7 +464,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="14" class="text-center py-8 text-neutral-500">
+                                <td colspan="16" class="text-center py-8 text-neutral-500">
                                     Chưa có dữ liệu chứng từ kế toán nào. Bấm <b>Import Excel</b> để tải lên file danh sách thu, chi tiền.
                                 </td>
                             </tr>
@@ -474,6 +538,16 @@
                     <option value="">Tất cả</option>
                     <option value="linked" {{ request('filter_link_status') === 'linked' ? 'selected' : '' }}>Đã liên kết khách hàng</option>
                     <option value="unlinked" {{ request('filter_link_status') === 'unlinked' ? 'selected' : '' }}>Chưa liên kết (Nội bộ / Khác)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label font-semibold text-sm text-neutral-600">Trạng thái xuất hóa đơn</label>
+                <select name="filter_invoice_status" class="form-select rounded-lg w-full">
+                    <option value="">Tất cả</option>
+                    <option value="issued" {{ request('filter_invoice_status') === 'issued' ? 'selected' : '' }}>Đã xuất hóa đơn</option>
+                    <option value="draft" {{ request('filter_invoice_status') === 'draft' ? 'selected' : '' }}>Đang lưu nháp</option>
+                    <option value="none" {{ request('filter_invoice_status') === 'none' ? 'selected' : '' }}>Chưa xuất hóa đơn</option>
                 </select>
             </div>
 
@@ -690,6 +764,41 @@ function updateBulkSelectionState() {
             btn.classList.remove('inline-flex');
         }
     }
+
+    const invoiceLabel = document.getElementById('accountingInvoiceBtnLabel');
+    if (invoiceLabel) {
+        if (checked.length > 0) {
+            const posSum = checked.reduce((acc, el) => {
+                const amt = parseFloat(el.dataset.amount || '0') || 0;
+                return acc + (amt > 0 ? amt : 0);
+            }, 0);
+            const fallbackSum = checked.reduce((acc, el) => acc + (parseFloat(el.dataset.amount || '0') || 0), 0);
+            const displaySum = posSum > 0 ? posSum : Math.abs(fallbackSum);
+            invoiceLabel.textContent = `Xuất hóa đơn (${checked.length} CT • ${Math.round(displaySum).toLocaleString('vi-VN')}₫)`;
+        } else {
+            invoiceLabel.textContent = 'Xuất hóa đơn';
+        }
+    }
+}
+
+function goToOrdersForInvoice() {
+    const checked = Array.from(document.querySelectorAll('.bulk-accounting-checkbox:checked'));
+    const params = new URLSearchParams();
+    params.set('invoice_mode', '1');
+
+    if (checked.length > 0) {
+        const ids = checked.map(cb => cb.value);
+        params.set('accounting_voucher_ids', ids.join(','));
+
+        const custIds = Array.from(new Set(
+            checked.map(cb => (cb.dataset.customerId || '').trim()).filter(Boolean)
+        ));
+        if (custIds.length === 1) {
+            params.set('filter_customer_id', custIds[0]);
+        }
+    }
+
+    window.location.href = '{{ route("orders.index") }}?' + params.toString();
 }
 
 document.getElementById('bulkSelectAllAccounting')?.addEventListener('change', function() {

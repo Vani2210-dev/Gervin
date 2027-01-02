@@ -254,6 +254,16 @@ class OrderController extends Controller
 
         $filterWarehouseStatus = $request->input('filter_warehouse_status', 'all');
 
+        $rawInvoiceVoucherIds = $request->input('accounting_voucher_ids', '');
+        if (is_string($rawInvoiceVoucherIds)) {
+            $rawInvoiceVoucherIds = preg_split('/[\s,]+/', trim($rawInvoiceVoucherIds), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        }
+        $invoiceVoucherIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawInvoiceVoucherIds))));
+        $invoiceMode = $request->boolean('invoice_mode') || !empty($invoiceVoucherIds);
+        $invoiceVouchers = ($invoiceMode && !empty($invoiceVoucherIds))
+            ? \App\Models\AccountingVoucher::with('customer:id,name,customer_code')->whereIn('id', $invoiceVoucherIds)->orderBy('accounting_date')->get()
+            : collect();
+
         return view('orders.index', compact(
             'orders', 
             'perPage', 
@@ -275,7 +285,10 @@ class OrderController extends Controller
             'dateLabel',
             'startDate',
             'endDate',
-            'filterWarehouseStatus'
+            'filterWarehouseStatus',
+            'invoiceMode',
+            'invoiceVoucherIds',
+            'invoiceVouchers'
         ));
     }
 
