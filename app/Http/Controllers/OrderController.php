@@ -80,7 +80,9 @@ class OrderController extends Controller
         $isViewingNhapKho = $request->input('filter_nhap_kho') == '1';
 
         $relations = [
-            'customer',
+            'customer.marketGroup',
+            'customer.marketGroups',
+            'creator:id,name',
             'supplies.items',
             'supplies.minLateItems',
             'supplies.glassItems',
@@ -4073,6 +4075,54 @@ class OrderController extends Controller
                 }
                 break;
 
+            case 'market_groups':
+                if ($isViewingNhapKho) {
+                    $items[] = ['value' => '__nhap_kho__', 'label' => 'Nội bộ'];
+                } else {
+                    $custIds = (clone $baseQuery)->whereNotNull('customer_id')->distinct()->pluck('customer_id')->all();
+                    $hasUnassigned = (clone $baseQuery)->whereNull('customer_id')->exists();
+                    $groupMap = [];
+                    if (!empty($custIds)) {
+                        $custList = \App\Models\Customer::with(['marketGroup', 'marketGroups'])
+                            ->whereIn('id', $custIds)
+                            ->get(['id', 'market_group_id']);
+                        foreach ($custList as $c) {
+                            $groups = $c->effective_market_groups;
+                            if ($groups->isEmpty()) {
+                                $hasUnassigned = true;
+                            } else {
+                                foreach ($groups as $mg) {
+                                    $groupMap[(string) $mg->id] = $mg->name;
+                                }
+                            }
+                        }
+                    }
+                    asort($groupMap);
+                    if ($hasUnassigned) {
+                        $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => 'Chưa phân nhóm'];
+                    }
+                    foreach ($groupMap as $gid => $gname) {
+                        $items[] = ['value' => (string) $gid, 'label' => $gname];
+                    }
+                }
+                break;
+
+            case 'creator':
+                $creatorIds = (clone $baseQuery)->distinct()->pluck('created_by')->all();
+                if (in_array(null, $creatorIds, true)) {
+                    $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => '(Không rõ)'];
+                }
+                $nonNullCreators = array_values(array_filter($creatorIds));
+                if (!empty($nonNullCreators)) {
+                    $userRows = \App\Models\User::whereIn('id', $nonNullCreators)
+                        ->orderBy('name')
+                        ->get(['id', 'name']);
+                    foreach ($userRows as $u) {
+                        $items[] = ['value' => (string) $u->id, 'label' => $u->name];
+                    }
+                }
+                break;
+
             case 'sheets':
             case 'area':
                 $orderMeta = (clone $baseQuery)->get(['id', 'relation_type']);
@@ -4387,6 +4437,64 @@ class OrderController extends Controller
                     }
                     break;
 
+                case 'market_groups':
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } elseif (!$isViewingNhapKho) {
+                            $wantEmpty = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $gIds = array_values(array_filter($vals, fn ($v) => is_numeric($v)));
+                            $query->where(function ($sub) use ($wantEmpty, $gIds) {
+                                if ($wantEmpty) {
+                                    $sub->whereNull('orders.customer_id')
+                                        ->orWhereHas('customer', function ($cq) {
+                                            $cq->whereNull('customers.market_group_id')
+                                               ->whereDoesntHave('marketGroups');
+                                        });
+                                }
+                                if (!empty($gIds)) {
+                                    $sub->orWhereHas('customer', function ($cq) use ($gIds) {
+                                        $cq->whereIn('customers.market_group_id', $gIds)
+                                           ->orWhereHas('marketGroups', fn ($mq) => $mq->whereIn('market_groups.id', $gIds));
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $vTxt = $rule['val'];
+                        $op = $rule['op'];
+                        $query->whereHas('customer', function ($cq) use ($op, $vTxt) {
+                            $cq->whereHas('marketGroup', fn ($mq) => ExcelFilterHelper::applyStringSqlOp($mq, 'market_groups.name', $op, $vTxt))
+                               ->orWhereHas('marketGroups', fn ($mq) => ExcelFilterHelper::applyStringSqlOp($mq, 'market_groups.name', $op, $vTxt));
+                        });
+                    }
+                    break;
+
+                case 'creator':
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $wantEmpty = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $uIds = array_values(array_filter($vals, fn ($v) => is_numeric($v)));
+                            $query->where(function ($sub) use ($wantEmpty, $uIds) {
+                                if ($wantEmpty) $sub->whereNull('orders.created_by');
+                                if (!empty($uIds)) $sub->orWhereIn('orders.created_by', $uIds);
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $vTxt = $rule['val'];
+                        $op = $rule['op'];
+                        $query->whereHas('creator', function ($uq) use ($op, $vTxt) {
+                            ExcelFilterHelper::applyStringSqlOp($uq, 'users.name', $op, $vTxt);
+                        });
+                    }
+                    break;
+
                 case 'sheets':
                 case 'area':
                     $candidateRows = (clone $query)->get(['orders.id', 'orders.relation_type']);
@@ -4475,6 +4583,12 @@ class OrderController extends Controller
                 break;
             case 'customer_name':
                 $query->orderByRaw("COALESCE((SELECT name FROM customers WHERE customers.id = orders.customer_id LIMIT 1), '') {$direction}");
+                break;
+            case 'market_groups':
+                $query->orderByRaw("COALESCE((SELECT mg.name FROM customers c INNER JOIN market_groups mg ON mg.id = c.market_group_id WHERE c.id = orders.customer_id LIMIT 1), '') {$direction}");
+                break;
+            case 'creator':
+                $query->orderByRaw("COALESCE((SELECT u.name FROM users u WHERE u.id = orders.created_by LIMIT 1), '') {$direction}");
                 break;
             case 'sheets':
             case 'area':

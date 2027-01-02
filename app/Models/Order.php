@@ -10,7 +10,16 @@ class Order extends Model
 
     protected static function booted()
     {
+        static::creating(function ($order) {
+            if (empty($order->created_by) && auth()->check()) {
+                $order->created_by = auth()->id();
+            }
+        });
+
         static::saving(function ($order) {
+            if (empty($order->created_by) && auth()->check() && $order->isDirty('status') && $order->status !== 'draft') {
+                $order->created_by = auth()->id();
+            }
             if ($order->order_code !== null && trim((string)$order->order_code) === '') {
                 $order->order_code = null;
             }
@@ -150,6 +159,7 @@ class Order extends Model
         'delivery_days',
         'customer_id',
         'customer_name',
+        'created_by',
         'phone',
         'address',
         'deadline',
@@ -185,6 +195,11 @@ class Order extends Model
         'technical_approved_at' => 'datetime',
         'rejected_at' => 'datetime',
     ];
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 
     public function accountantApprover()
     {

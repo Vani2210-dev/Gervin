@@ -356,7 +356,7 @@
                 @endif
 
                 <div class="table-responsive scroll-sm">
-                    <table class="table bordered-table sm-table mb-0 min-w-[1380px]" id="ordersTable" data-excel-server-url="{{ route('orders.excel-values') }}">
+                    <table class="table bordered-table sm-table mb-0 min-w-[1580px]" id="ordersTable" data-excel-server-url="{{ route('orders.excel-values') }}">
                         <thead>
                             <tr>
                                 @if($canBulkDeleteOrders)
@@ -371,11 +371,13 @@
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 145px;" data-excel-col="warehouse" data-column-key="Phiếu kho (PXK / PNK)" title="Phiếu xuất kho / Phiếu nhập kho">PXK / PNK</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 120px;" data-excel-col="construction_name" data-column-key="Tên công trình" title="Tên công trình">Công trình</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 130px;" data-excel-col="customer_name" data-column-key="Tên khách hàng" title="Tên khách hàng">Tên</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 100px;" data-excel-col="market_groups" data-column-key="Nhóm khách hàng" title="Nhóm thị trường">Nhóm</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 78px;" data-excel-col="sheets" data-column-key="Số tấm" title="Số tấm">Tấm</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 88px;" data-excel-col="area" data-column-key="Tổng diện tích" title="Tổng diện tích (m²)">m²</th>
                                 <th scope="col" class="text-end whitespace-nowrap px-3" style="min-width: 110px;" data-excel-col="total_amount" data-column-key="{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}" title="Tổng tiền đơn hàng">{{ !empty($isViewingNhapKho) ? 'Tính tiền' : 'Tổng tiền' }}</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 120px;" data-excel-col="approval" data-column-key="Tiến trình duyệt" title="Tiến trình phê duyệt">Duyệt</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 100px;" data-excel-col="phone" data-column-key="Số điện thoại" title="Số điện thoại">SĐT</th>
+                                <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 120px;" data-excel-col="creator" data-column-key="Người tạo đơn" title="Người tạo đơn">Người tạo</th>
                                 <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;" data-excel-col="order_date" data-column-key="Ngày tạo đơn" title="Ngày tạo đơn">Ngày tạo</th>
                                 <th scope="col" class="whitespace-nowrap px-3" style="min-width: 115px;" data-excel-col="updated_at" data-column-key="Ngày cập nhật" title="Ngày cập nhật">Cập nhật</th>
                                 <th scope="col" class="whitespace-nowrap px-3" style="min-width: 105px;" data-excel-col="deadline" data-column-key="Hạn đơn" title="Hạn giao đơn">Hạn</th>
@@ -604,6 +606,26 @@
                                         <span class="text-neutral-400 text-sm">—</span>
                                     @endif
                                 </td>
+                                <td class="px-3 align-middle whitespace-nowrap">
+                                    @if($order->isNhapKho())
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">Nội bộ</span>
+                                    @elseif($order->customer)
+                                        @php $custGroups = $order->customer->effective_market_groups; @endphp
+                                        @if($custGroups->isNotEmpty())
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach($custGroups as $cg)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200">
+                                                        {{ $cg->name }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-xs text-neutral-400">—</span>
+                                        @endif
+                                    @else
+                                        <span class="text-neutral-400 text-sm">—</span>
+                                    @endif
+                                </td>
                                 <td class="text-center align-middle whitespace-nowrap px-3">
                                     @if($order->total_sheets > 0)
                                         <span class="inline-flex items-center justify-center gap-1.5 font-semibold text-neutral-800 bg-neutral-100 px-2 py-0.5 rounded-md text-xs">
@@ -676,6 +698,15 @@
                                 <td class="px-3 align-middle whitespace-nowrap">
                                     <span class="text-sm text-neutral-700 font-medium">{{ $order->phone ?? '—' }}</span>
                                 </td>
+                                <td class="px-3 align-middle whitespace-nowrap">
+                                    @if($order->creator)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-neutral-100 text-neutral-700 border border-neutral-200" title="{{ $order->creator->name }}">
+                                            {{ $order->creator->name }}
+                                        </span>
+                                    @else
+                                        <span class="text-neutral-400 text-sm">—</span>
+                                    @endif
+                                </td>
                                 <td class="whitespace-nowrap px-3 align-middle">
                                     <span class="text-sm text-neutral-700 font-medium">{{ $order->order_date ? $order->order_date->format('H:i d/m/Y') : '—' }}</span>
                                 </td>
@@ -710,7 +741,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="{{ ($canBulkDeleteOrders ? 1 : 0) + 16 }}" class="text-center py-8">
+                                <td colspan="{{ ($canBulkDeleteOrders ? 1 : 0) + 18 }}" class="text-center py-8">
                                     <p class="text-neutral-500">Chưa có đơn hàng nào</p>
                                 </td>
                             </tr>
