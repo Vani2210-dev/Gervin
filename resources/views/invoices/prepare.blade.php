@@ -90,7 +90,7 @@
     <div class="col-span-12">
         <div class="bg-white border border-indigo-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-end justify-between gap-3">
             <div class="flex flex-wrap items-end gap-3">
-                {{-- Cụm Trước VAT: Tiền + % (mặc định 0%) --}}
+                {{-- Cụm Trước VAT: Tiền + % (chia ngược lấy Trước VAT) --}}
                 <div>
                     <label class="block text-[11px] font-bold text-blue-800 mb-1">Trước VAT</label>
                     <div class="flex items-center gap-1">
@@ -99,9 +99,9 @@
                             class="form-control form-control-sm font-extrabold text-sm text-blue-700 border-blue-300 rounded-lg bg-blue-50/40 w-36 text-right"
                             oninput="onPreVatInputChanged()">
                         <div class="flex items-center border border-blue-300 rounded-lg bg-blue-50/40 px-1.5 py-0.5">
-                            <input type="number" id="preVatPercentInput" value="0" min="0" max="100" step="0.5"
+                            <input type="number" id="preVatPercentInput" value="{{ (float) ($prepareData['pre_vat_percent'] ?? 0) }}" min="0" max="100" step="0.5"
                                 class="w-12 bg-transparent border-0 text-right font-bold text-xs text-blue-800 focus:outline-none p-0"
-                                oninput="onPreVatPercentChanged()" title="% VAT cộng thêm từ Trước VAT">
+                                oninput="onPreVatPercentChanged()" title="% tính ngược ra Trước VAT">
                             <span class="text-[11px] font-bold text-blue-700 ml-0.5">%</span>
                         </div>
                     </div>
@@ -116,7 +116,7 @@
                         oninput="onTaxAmountInputChanged()">
                 </div>
 
-                {{-- Cụm Sau VAT: Tiền + % (mặc định 10%) --}}
+                {{-- Cụm Sau VAT: Tiền + % (cộng thêm lên Sau VAT) --}}
                 <div>
                     <label class="block text-[11px] font-bold text-emerald-800 mb-1">Sau VAT</label>
                     <div class="flex items-center gap-1">
@@ -125,9 +125,9 @@
                             class="form-control form-control-sm font-extrabold text-sm text-emerald-700 border-emerald-400 rounded-lg bg-emerald-50/40 w-36 text-right"
                             oninput="onTargetTotalInputChanged()">
                         <div class="flex items-center border border-emerald-400 rounded-lg bg-emerald-50/40 px-1.5 py-0.5">
-                            <input type="number" id="afterVatPercentInput" value="{{ (float)$prepareData['vat_percent'] }}" min="0" max="100" step="0.5"
+                            <input type="number" id="afterVatPercentInput" value="{{ (float) ($prepareData['after_vat_percent'] ?? $prepareData['vat_percent']) }}" min="0" max="100" step="0.5"
                                 class="w-12 bg-transparent border-0 text-right font-bold text-xs text-emerald-800 focus:outline-none p-0"
-                                oninput="onAfterVatPercentChanged()" title="% VAT chia ngược từ Sau VAT">
+                                oninput="onAfterVatPercentChanged()" title="% cộng thêm lên Sau VAT">
                             <span class="text-[11px] font-bold text-emerald-700 ml-0.5">%</span>
                         </div>
                         <button type="button" onclick="reallocateItemsToTarget()"
@@ -416,8 +416,9 @@
         target_pre_vat: Math.round(Number(grp.pre_vat_amount || 0)),
         target_tax_amount: Math.round(Number(grp.tax_amount || 0)),
         vat_percent: Number(grp.vat_percent ?? 10),
-        pre_vat_percent: 0,
-        after_vat_percent: Number(grp.vat_percent ?? 10),
+        calc_mode: grp.calc_mode || (Number(grp.vouchers_total || 0) > 0 ? 'reverse' : 'forward'),
+        pre_vat_percent: Number(grp.pre_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? (grp.vat_percent ?? 10) : 0)),
+        after_vat_percent: Number(grp.after_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? 0 : (grp.vat_percent ?? 10))),
         mode: DEFAULT_INV_MODE,
         invoice_type: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceType || '1',
         template_code: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).templateCode || '',
@@ -660,21 +661,32 @@
         renderInvoiceItems();
     }
 
+    function getActiveCalcMode() {
+        const grp = invoiceGroups[activeGroupIdx];
+        if (grp && (grp.calc_mode === 'forward' || grp.calc_mode === 'reverse')) {
+            return grp.calc_mode;
+        }
+        return getPreVatPct() > 0 ? 'reverse' : 'forward';
+    }
+
+    function setActiveCalcMode(mode) {
+        const grp = invoiceGroups[activeGroupIdx];
+        if (grp) grp.calc_mode = mode;
+    }
+
     function onTargetTotalInputChanged() {
         const inp = document.getElementById('targetTotalWithVatInput');
         const withVat = parseIntMoney(inp.value);
         inp.value = withVat ? withVat.toLocaleString('vi-VN') : '0';
 
-        const preEl = document.getElementById('preVatPercentInput');
-        const afterEl = document.getElementById('afterVatPercentInput');
-        let afterPct = getAfterVatPct();
-        if (getPreVatPct() > 0 && afterPct === 0) {
-            afterPct = getPreVatPct();
-            if (afterEl) afterEl.value = String(afterPct);
+        const pct = getVatRate();
+        if (getAfterVatPct() > 0 && getPreVatPct() === 0) {
+            document.getElementById('preVatPercentInput').value = String(pct);
+            document.getElementById('afterVatPercentInput').value = '0';
         }
-        if (preEl) preEl.value = '0';
+        setActiveCalcMode('reverse');
 
-        const rev = computeReverseVat(withVat, afterPct);
+        const rev = computeReverseVat(withVat, pct);
         document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
         document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         reallocateItemsToTarget();
@@ -685,8 +697,14 @@
         const preVat = parseIntMoney(inp.value);
         inp.value = preVat ? preVat.toLocaleString('vi-VN') : '0';
 
-        const vatPct = getVatRate();
-        const tax = vatPct > 0 ? Math.round(preVat * vatPct / 100) : 0;
+        const pct = getVatRate();
+        if (getPreVatPct() > 0 && getAfterVatPct() === 0) {
+            document.getElementById('afterVatPercentInput').value = String(pct);
+            document.getElementById('preVatPercentInput').value = '0';
+        }
+        setActiveCalcMode('forward');
+
+        const tax = pct > 0 ? Math.round(preVat * pct / 100) : 0;
         const withVat = preVat + tax;
         document.getElementById('targetTaxAmountInput').value = tax.toLocaleString('vi-VN');
         document.getElementById('targetTotalWithVatInput').value = withVat.toLocaleString('vi-VN');
@@ -704,43 +722,54 @@
         renderInvoiceItems();
     }
 
+    // Nhập % ở ô Trước VAT => Tính LÙI ra Trước VAT từ số tiền gốc (VD: 8.700.000 tách 10% -> Trước VAT ~7.909.091)
     function onPreVatPercentChanged() {
+        const prevMode = getActiveCalcMode();
+        const baseWithVat = (prevMode === 'forward') ? getTargetPreVat() : getTargetWithVat();
+
         const afterEl = document.getElementById('afterVatPercentInput');
         if (afterEl) afterEl.value = '0';
+        setActiveCalcMode('reverse');
 
-        const preVat = getTargetPreVat();
         const prePct = getPreVatPct();
-        const tax = prePct > 0 ? Math.round(preVat * prePct / 100) : 0;
-        const withVat = preVat + tax;
-        document.getElementById('targetTaxAmountInput').value = tax.toLocaleString('vi-VN');
-        document.getElementById('targetTotalWithVatInput').value = withVat.toLocaleString('vi-VN');
-        reallocateItemsToTarget();
-    }
-
-    function onAfterVatPercentChanged() {
-        const preEl = document.getElementById('preVatPercentInput');
-        if (preEl) preEl.value = '0';
-
-        const withVat = getTargetWithVat();
-        const rev = computeReverseVat(withVat, getAfterVatPct());
+        const rev = computeReverseVat(baseWithVat, prePct);
+        document.getElementById('targetTotalWithVatInput').value = rev.withVat.toLocaleString('vi-VN');
         document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
         document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         reallocateItemsToTarget();
     }
 
+    // Nhập % ở ô Sau VAT => Tính XUÔI cộng thêm VAT lên Sau VAT (VD: 8.700.000 + 10% -> Sau VAT 9.570.000)
+    function onAfterVatPercentChanged() {
+        const prevMode = getActiveCalcMode();
+        const basePreVat = (prevMode === 'reverse') ? getTargetWithVat() : getTargetPreVat();
+
+        const preEl = document.getElementById('preVatPercentInput');
+        if (preEl) preEl.value = '0';
+        setActiveCalcMode('forward');
+
+        const afterPct = getAfterVatPct();
+        const tax = afterPct > 0 ? Math.round(basePreVat * afterPct / 100) : 0;
+        const withVat = basePreVat + tax;
+        document.getElementById('targetPreVatInput').value = Math.round(basePreVat).toLocaleString('vi-VN');
+        document.getElementById('targetTaxAmountInput').value = tax.toLocaleString('vi-VN');
+        document.getElementById('targetTotalWithVatInput').value = withVat.toLocaleString('vi-VN');
+        reallocateItemsToTarget();
+    }
+
     function applyQuickTargetAmount(amount) {
         const rounded = Math.round(amount);
-        const prePct = getPreVatPct();
-        const afterPct = getAfterVatPct();
+        const mode = getActiveCalcMode();
+        const vatPct = getVatRate();
 
-        if (prePct > 0 && afterPct === 0) {
+        if (mode === 'forward') {
             document.getElementById('targetPreVatInput').value = rounded.toLocaleString('vi-VN');
-            const tax = Math.round(rounded * prePct / 100);
+            const tax = vatPct > 0 ? Math.round(rounded * vatPct / 100) : 0;
             document.getElementById('targetTaxAmountInput').value = tax.toLocaleString('vi-VN');
             document.getElementById('targetTotalWithVatInput').value = (rounded + tax).toLocaleString('vi-VN');
         } else {
             document.getElementById('targetTotalWithVatInput').value = rounded.toLocaleString('vi-VN');
-            const rev = computeReverseVat(rounded, afterPct);
+            const rev = computeReverseVat(rounded, vatPct);
             document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
             document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         }
@@ -922,6 +951,7 @@
         grp.target_pre_vat = getTargetPreVat();
         grp.target_tax_amount = getTargetTaxAmount();
         grp.vat_percent = getVatRate();
+        grp.calc_mode = getActiveCalcMode();
         grp.pre_vat_percent = getPreVatPct();
         grp.after_vat_percent = getAfterVatPct();
         grp.transaction_uuid = currentTransactionUuid || grp.transaction_uuid || '';

@@ -553,18 +553,44 @@
     }
 
     function positionPopupNearButton(popup, btn) {
+        if (!popup || !btn) return;
         const rect = btn.getBoundingClientRect();
-        const popW = popup.offsetWidth || 286;
-        const popH = popup.offsetHeight || 400;
+        const margin = 8;
+        const gap = 4;
+
+        // Reset constraint temporarily to measure natural height accurately
+        popup.style.maxHeight = Math.max(200, window.innerHeight - margin * 2) + 'px';
+
+        const popW = popup.offsetWidth || 288;
+        const naturalH = popup.scrollHeight || popup.offsetHeight || 400;
+
         let left = rect.right - popW;
-        if (left < 8) left = Math.max(8, rect.left);
-        if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
-        let top = rect.bottom + 4;
-        if (top + popH > window.innerHeight - 8) {
-            top = Math.max(8, rect.top - popH - 4);
+        if (left < margin) left = Math.max(margin, rect.left);
+        if (left + popW > window.innerWidth - margin) {
+            left = Math.max(margin, window.innerWidth - popW - margin);
         }
-        popup.style.left = left + 'px';
-        popup.style.top = top + 'px';
+
+        const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+        const spaceAbove = rect.top - gap - margin;
+        const placeBelow = (naturalH <= spaceBelow) || (spaceBelow >= spaceAbove);
+
+        const availableH = Math.max(180, Math.floor(placeBelow ? spaceBelow : spaceAbove));
+        popup.style.maxHeight = Math.min(window.innerHeight - margin * 2, availableH) + 'px';
+
+        const renderedH = Math.min(naturalH, popup.offsetHeight || availableH);
+        let top = placeBelow
+            ? (rect.bottom + gap)
+            : (rect.top - renderedH - gap);
+
+        if (top + renderedH > window.innerHeight - margin) {
+            top = window.innerHeight - renderedH - margin;
+        }
+        if (top < margin) {
+            top = margin;
+        }
+
+        popup.style.left = Math.round(left) + 'px';
+        popup.style.top = Math.round(top) + 'px';
     }
 
     function ensureStyles() {
@@ -614,6 +640,11 @@
                 position: fixed;
                 z-index: 999999;
                 width: 288px;
+                display: flex;
+                flex-direction: column;
+                max-height: calc(100vh - 16px);
+                overflow-y: auto;
+                overflow-x: hidden;
                 background: #ffffff;
                 border: 1px solid #cbd5e1;
                 border-radius: 8px;
@@ -653,9 +684,11 @@
                 height: 1px;
                 background: #e2e8f0;
                 margin: 3px 0;
+                flex-shrink: 0;
             }
             .excel-filter-search-wrap {
                 padding: 6px 10px;
+                flex-shrink: 0;
             }
             .excel-filter-search {
                 width: 100%;
@@ -676,11 +709,14 @@
                 border-radius: 4px;
                 font-size: 11px;
                 line-height: 1.35;
+                flex-shrink: 0;
             }
             .excel-filter-valuelist {
                 margin: 0 10px 8px;
                 border: 1px solid #cbd5e1;
                 border-radius: 5px;
+                flex: 1 1 auto;
+                min-height: 72px;
                 max-height: 225px;
                 overflow-y: auto;
                 padding: 4px 6px;
@@ -710,6 +746,10 @@
                 cursor: pointer;
             }
             .excel-filter-footer {
+                position: sticky;
+                bottom: 0;
+                z-index: 2;
+                flex-shrink: 0;
                 display: flex;
                 align-items: center;
                 justify-content: flex-end;
@@ -755,6 +795,7 @@
                 display: flex;
                 flex-direction: column;
                 gap: 5px;
+                flex-shrink: 0;
             }
         `;
         document.head.appendChild(style);
@@ -790,7 +831,7 @@
         const popup = document.createElement('div');
         popup.className = 'excel-filter-popup';
         popup.innerHTML = `
-            <div style="padding: 4px 0;">
+            <div style="padding: 4px 0; flex-shrink: 0;">
                 <button type="button" class="excel-filter-menu-item ${isSortedAsc ? 'is-active' : ''}" data-action="sort-asc">
                     <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;font-weight:800;color:#1d4ed8;">A↓Z</span>
                     <span>Sort A to Z</span>
@@ -801,7 +842,7 @@
                 </button>
             </div>
             <div class="excel-filter-sep"></div>
-            <div style="padding: 2px 0;">
+            <div style="padding: 2px 0; flex-shrink: 0;">
                 <button type="button" class="excel-filter-menu-item" data-action="clear-col" ${existingFilter ? '' : 'disabled'}>
                     <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;">✕</span>
                     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Clear Filter From "${escapeHtml(colTitle)}"</span>
@@ -920,6 +961,7 @@
                 itemsContainer.innerHTML = '<div style="padding:10px;text-align:center;color:#94a3b8;font-size:11.5px;">Không tìm thấy giá trị</div>';
             }
             syncSelectAllState();
+            positionPopupNearButton(popup, btn);
         }
 
         function filterLocalAndRender(filterQuery = '') {
@@ -1104,6 +1146,7 @@
         popup.querySelector('[data-action="toggle-text-filter"]')?.addEventListener('click', () => {
             const isHidden = textBox.style.display === 'none';
             textBox.style.display = isHidden ? 'flex' : 'none';
+            positionPopupNearButton(popup, btn);
             if (isHidden) {
                 if (!textOpSel.value) textOpSel.value = 'contains';
                 setTimeout(() => textValInp?.focus(), 30);

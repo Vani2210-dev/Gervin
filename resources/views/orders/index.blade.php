@@ -95,13 +95,19 @@
                     </div>
                 </div>
 
-                @if(count($voucherCustomerChips) > 1)
+                @if(count($voucherCustomerChips) >= 1)
                 <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70">
-                    <span class="text-[11px] font-bold text-indigo-800 mr-1">Lọc nhanh theo khách đã chọn:</span>
+                    <span class="text-[11px] font-bold text-indigo-800 mr-1">Lọc nhanh:</span>
+                    <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'filter_customer_ids', 'page'])) }}"
+                       class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition {{ !request()->filled('filter_customer_id') && !request()->filled('filter_customer_ids') ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100' }}">
+                        Tất cả khách hàng (mọi KH)
+                    </a>
+                    @if(count($allSelectedVoucherCustIds) > 1)
                     <a href="{{ route('orders.index', array_merge(request()->except(['filter_customer_id', 'page']), ['filter_customer_ids' => implode(',', $allSelectedVoucherCustIds)])) }}"
                        class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition {{ !request()->filled('filter_customer_id') && request()->filled('filter_customer_ids') ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100' }}">
-                        Tất cả {{ count($allSelectedVoucherCustIds) }} KH
+                        Chỉ {{ count($allSelectedVoucherCustIds) }} KH có dòng tiền
                     </a>
+                    @endif
                     @foreach($voucherCustomerChips as $chip)
                         @if($chip['customer_id'])
                         <a href="{{ route('orders.index', array_merge(request()->except(['filter_customer_ids', 'page']), ['filter_customer_id' => $chip['customer_id']])) }}"

@@ -789,15 +789,6 @@ function goToOrdersForInvoice() {
     if (checked.length > 0) {
         const ids = checked.map(cb => cb.value);
         params.set('accounting_voucher_ids', ids.join(','));
-
-        const custIds = Array.from(new Set(
-            checked.map(cb => (cb.dataset.customerId || '').trim()).filter(Boolean)
-        ));
-        if (custIds.length === 1) {
-            params.set('filter_customer_id', custIds[0]);
-        } else if (custIds.length > 1) {
-            params.set('filter_customer_ids', custIds.join(','));
-        }
     }
 
     window.location.href = '{{ route("orders.index") }}?' + params.toString();

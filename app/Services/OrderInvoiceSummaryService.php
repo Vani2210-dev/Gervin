@@ -68,7 +68,7 @@ class OrderInvoiceSummaryService
                 }
             }
 
-            if ($matchedKey === null && count($orderBuckets) === 1) {
+            if ($matchedKey === null && empty($vc->customer_id) && empty($vc->object_code) && count($orderBuckets) === 1) {
                 $matchedKey = array_key_first($orderBuckets);
             }
 
@@ -104,6 +104,9 @@ class OrderInvoiceSummaryService
                 'vouchers_total'       => $grpData['vouchers_total'],
                 'target_with_vat'      => $grpData['target_with_vat'],
                 'vat_percent'          => $grpData['vat_percent'],
+                'calc_mode'            => $grpData['calc_mode'],
+                'pre_vat_percent'      => $grpData['pre_vat_percent'],
+                'after_vat_percent'    => $grpData['after_vat_percent'],
                 'pre_vat_amount'       => $grpData['pre_vat_amount'],
                 'tax_amount'           => $grpData['tax_amount'],
                 'calibrated_items'     => $grpData['calibrated_items'],
@@ -162,12 +165,27 @@ class OrderInvoiceSummaryService
         $vouchersNetSum = (float) $vouchers->sum('amount');
         $vouchersTotal = $vouchersPositiveSum > 0 ? $vouchersPositiveSum : abs($vouchersNetSum);
 
-        $targetWithVat = $vouchersTotal > 0 ? round($vouchersTotal, 0) : round($ordersTotalAmount, 0);
-        if ($targetWithVat <= 0 && $rawItemsTotal > 0) {
-            $targetWithVat = round($rawItemsTotal * (1 + $vatPercent / 100), 0);
+        if ($vouchersTotal > 0) {
+            // Có dòng tiền chuyển vào (Sau VAT): tách ngược lấy Trước VAT theo % Trước VAT (mặc định 10%)
+            $targetWithVat = round($vouchersTotal, 0);
+            $vatCalc = $this->computeReverseVat($targetWithVat, $vatPercent);
+            $calcMode = 'reverse';
+            $preVatPercent = $vatPercent;
+            $afterVatPercent = 0.0;
+        } else {
+            // Xuất hóa đơn theo đơn hàng (chưa thu tiền): giá trị đơn là Trước VAT, cộng % Sau VAT (mặc định 10%)
+            $basePreVat = round($ordersTotalAmount > 0 ? $ordersTotalAmount : $rawItemsTotal, 0);
+            $taxAmt = $vatPercent > 0 ? round($basePreVat * ($vatPercent / 100), 0) : 0.0;
+            $vatCalc = [
+                'with_vat'   => round($basePreVat + $taxAmt, 0),
+                'pre_vat'    => $basePreVat,
+                'tax_amount' => $taxAmt,
+            ];
+            $calcMode = 'forward';
+            $preVatPercent = 0.0;
+            $afterVatPercent = $vatPercent;
         }
 
-        $vatCalc = $this->computeReverseVat($targetWithVat, $vatPercent);
         $mergedItems = $this->mergeMonetaryLines($rawItems);
         $calibratedItems = $this->allocatePreVatAcrossItems($mergedItems, $vatCalc['pre_vat'], $vatPercent);
 
@@ -195,6 +213,9 @@ class OrderInvoiceSummaryService
             'vouchers_total'       => round($vouchersTotal, 0),
             'target_with_vat'      => $vatCalc['with_vat'],
             'vat_percent'          => $vatPercent,
+            'calc_mode'            => $calcMode,
+            'pre_vat_percent'      => $preVatPercent,
+            'after_vat_percent'    => $afterVatPercent,
             'pre_vat_amount'       => $vatCalc['pre_vat'],
             'tax_amount'           => $vatCalc['tax_amount'],
             'buyer_defaults'       => [

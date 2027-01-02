@@ -76,6 +76,17 @@ class OrderController extends Controller
         $perPage = max(1, min(500, (int) $request->input('per_page', $defaultPerPage)));
         $search  = $request->input('search', '');
 
+        $rawInvoiceVoucherIds = $request->input('accounting_voucher_ids', '');
+        if (is_string($rawInvoiceVoucherIds)) {
+            $rawInvoiceVoucherIds = preg_split('/[\s,]+/', trim($rawInvoiceVoucherIds), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        }
+        $invoiceVoucherIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawInvoiceVoucherIds))));
+        $invoiceMode = $request->boolean('invoice_mode') || !empty($invoiceVoucherIds);
+        $invoiceVouchers = ($invoiceMode && !empty($invoiceVoucherIds))
+            ? \App\Models\AccountingVoucher::with('customer:id,name,customer_code')->whereIn('id', $invoiceVoucherIds)->orderBy('accounting_date')->get()
+            : collect();
+        $voucherCustomerIds = $invoiceVouchers->pluck('customer_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+
         $user = auth()->user();
         $isViewingDrafts = $request->input('filter_status') === 'draft';
         $isViewingNhapKho = $request->input('filter_nhap_kho') == '1';
@@ -191,6 +202,11 @@ class OrderController extends Controller
         if ($excelSort) {
             $this->applyOrderExcelSort($query, $excelSort['col'], $excelSort['dir']);
         } else {
+            if ($invoiceMode && !empty($voucherCustomerIds) && !$request->filled('filter_customer_id') && !$request->filled('filter_customer_ids')) {
+                $placeholders = implode(',', array_fill(0, count($voucherCustomerIds), '?'));
+                $query->orderByRaw("CASE WHEN orders.customer_id IN ({$placeholders}) THEN 0 ELSE 1 END ASC", $voucherCustomerIds);
+            }
+
             $deadlineThreshold = (int) \Illuminate\Support\Facades\Cache::get('deadline_warning_days', 0);
 
             if ($deadlineThreshold > 0) {
@@ -254,16 +270,6 @@ class OrderController extends Controller
             ->count();
 
         $filterWarehouseStatus = $request->input('filter_warehouse_status', 'all');
-
-        $rawInvoiceVoucherIds = $request->input('accounting_voucher_ids', '');
-        if (is_string($rawInvoiceVoucherIds)) {
-            $rawInvoiceVoucherIds = preg_split('/[\s,]+/', trim($rawInvoiceVoucherIds), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        }
-        $invoiceVoucherIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawInvoiceVoucherIds))));
-        $invoiceMode = $request->boolean('invoice_mode') || !empty($invoiceVoucherIds);
-        $invoiceVouchers = ($invoiceMode && !empty($invoiceVoucherIds))
-            ? \App\Models\AccountingVoucher::with('customer:id,name,customer_code')->whereIn('id', $invoiceVoucherIds)->orderBy('accounting_date')->get()
-            : collect();
 
         return view('orders.index', compact(
             'orders', 
