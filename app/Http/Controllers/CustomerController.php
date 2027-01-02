@@ -111,6 +111,27 @@ class CustomerController extends Controller
         $noOrderLabel  = $noOrderFilter['label'];
         $sortBy        = $this->resolveCustomerSort($request);
 
+        $filterReconcile = trim((string) $request->input('filter_reconcile', ''));
+        $reconcileSnapshotDate = trim((string) $request->input('snapshot_date', ''));
+        if ($reconcileSnapshotDate === '' && $endDate) {
+            $reconcileSnapshotDate = $endDate;
+        }
+        if ($filterReconcile !== '' && $reconcileSnapshotDate !== '') {
+            if ($filterReconcile === 'has_snapshot') {
+                $customersQuery->whereHas('debtSnapshots', function ($q) use ($reconcileSnapshotDate) {
+                    $q->whereDate('snapshot_date', $reconcileSnapshotDate);
+                });
+            } elseif ($filterReconcile === 'no_snapshot') {
+                $customersQuery->whereDoesntHave('debtSnapshots', function ($q) use ($reconcileSnapshotDate) {
+                    $q->whereDate('snapshot_date', $reconcileSnapshotDate);
+                });
+            } elseif (in_array($filterReconcile, ['diff', 'matched'], true)) {
+                $scopedDebts = (clone $customersQuery)->pluck('debt', 'id')->all();
+                $reconcileIds = app(CustomerDebtImportService::class)->getFilteredCustomerIdsForReconcile($scopedDebts, $reconcileSnapshotDate, $filterReconcile);
+                $customersQuery->whereIn('id', empty($reconcileIds) ? [-1] : $reconcileIds);
+            }
+        }
+
         // Xác định tháng tính doanh thu Acrylic & chiết khấu tháng
         $discountMonth = now()->format('Y-m');
         if ($request->filled('discount_month')) {
@@ -3469,27 +3490,30 @@ class CustomerController extends Controller
         abort_unless($user && ($user->can('add customer') || $user->can('edit customer') || $user->hasRole('Admin')), 403);
 
         $request->validate([
-            'file'                   => 'required|file|mimes:xlsx,xls,csv|max:25600',
-            'snapshot_date'          => 'required|date',
-            'init_new_customer_debt' => 'nullable|boolean',
-            'update_existing_info'   => 'nullable|boolean',
-            'sync_existing_debt'     => 'nullable|boolean',
-            'note'                   => 'nullable|string|max:255',
+            'file'                         => 'required|file|mimes:xlsx,xls,csv|max:25600',
+            'snapshot_date'                => 'required|date',
+            'init_new_customer_debt'       => 'nullable|boolean',
+            'update_existing_info'         => 'nullable|boolean',
+            'sync_existing_debt'           => 'nullable|boolean',
+            'reset_missing_customers_debt' => 'nullable|boolean',
+            'note'                         => 'nullable|string|max:255',
         ]);
 
         $canEditCustomer = $user->can('edit customer') || $user->hasRole('Admin');
         $syncExistingDebt = $request->boolean('sync_existing_debt', false) && $canEditCustomer;
+        $resetMissingCustomersDebt = $request->boolean('reset_missing_customers_debt', false) && $syncExistingDebt;
 
         try {
             $stats = app(CustomerDebtImportService::class)->importFromFile(
                 $request->file('file'),
                 $request->input('snapshot_date'),
                 [
-                    'init_new_customer_debt' => $request->boolean('init_new_customer_debt', true),
-                    'update_existing_info'   => $request->boolean('update_existing_info', true),
-                    'sync_existing_debt'     => $syncExistingDebt,
-                    'user_id'                => $user->id,
-                    'note'                   => $request->input('note'),
+                    'init_new_customer_debt'       => $request->boolean('init_new_customer_debt', true),
+                    'update_existing_info'         => $request->boolean('update_existing_info', true),
+                    'sync_existing_debt'           => $syncExistingDebt,
+                    'reset_missing_customers_debt' => $resetMissingCustomersDebt,
+                    'user_id'                      => $user->id,
+                    'note'                         => $request->input('note'),
                 ]
             );
 
@@ -3504,10 +3528,31 @@ class CustomerController extends Controller
             if ($stats['groups_created'] > 0) {
                 $msg .= " Tự động tạo {$stats['groups_created']} nhóm thị trường mới.";
             }
+            if (($stats['extra_debt_synced'] ?? 0) > 0) {
+                $msg .= " Đã đưa công nợ tại {$dateLabel} về 0₫ cho {$stats['extra_debt_synced']} KH ngoài file Excel.";
+            }
 
-            return redirect()
-                ->route('customers.index', ['snapshot_date' => $stats['snapshot_date']])
+            $redirect = redirect()
+                ->route('customers.index', [
+                    'snapshot_date' => $stats['snapshot_date'],
+                    'date_preset'   => 'custom',
+                    'end_date'      => $stats['snapshot_date'],
+                ])
                 ->with('success', $msg);
+
+            if (($stats['extra_customers_count'] ?? 0) > 0 && !$resetMissingCustomersDebt) {
+                $extraTotalStr = number_format((float) $stats['extra_debt_at_snapshot'], 0, ',', '.');
+                $sampleNames = collect($stats['extra_customers'] ?? [])
+                    ->sortByDesc(fn ($e) => abs((float) $e['pm_debt_at_snapshot']))
+                    ->take(5)
+                    ->map(fn ($e) => ($e['customer_code'] ?: '#' . $e['id']) . ' - ' . $e['name'] . ' (' . number_format((float) $e['pm_debt_at_snapshot'], 0, ',', '.') . '₫)')
+                    ->implode('; ');
+                $warnMsg = "Lưu ý lệch tổng công nợ: Hiện còn {$stats['extra_customers_count']} khách hàng trên phần mềm KHÔNG có trong file Excel (hoặc bị trùng mã KH) có tổng nợ tại ngày {$dateLabel} là {$extraTotalStr}₫. "
+                    . "Ví dụ: {$sampleNames}. Nếu muốn lọc xem các khách ngoài file này, chọn bộ lọc 'Chưa có trong file đối soát' hoặc bật tùy chọn 'Đưa công nợ KH ngoài file về 0₫' khi import.";
+                $redirect->with('warning', $warnMsg);
+            }
+
+            return $redirect;
         } catch (\Throwable $e) {
             return redirect()
                 ->route('customers.index')

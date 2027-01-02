@@ -27,6 +27,7 @@ class CustomerDebtImportService
         $initNewCustomerDebt = (bool) ($options['init_new_customer_debt'] ?? true);
         $updateExistingInfo = (bool) ($options['update_existing_info'] ?? true);
         $syncExistingDebt = (bool) ($options['sync_existing_debt'] ?? false);
+        $resetMissingCustomersDebt = (bool) ($options['reset_missing_customers_debt'] ?? false);
         $userId = $options['user_id'] ?? auth()->id();
         $note = isset($options['note']) ? trim((string) $options['note']) : null;
         $originalName = $file->getClientOriginalName();
@@ -44,15 +45,20 @@ class CustomerDebtImportService
         }
 
         $stats = [
-            'snapshot_date'       => $snapshotDate,
-            'sheet_title'         => $sheet->getTitle(),
-            'total_rows_read'     => count($rows),
-            'created'             => 0,
-            'updated'             => 0,
-            'debt_synced'         => 0,
-            'snapshots_saved'     => 0,
-            'groups_created'      => 0,
-            'total_snapshot_debt' => 0.0,
+            'snapshot_date'          => $snapshotDate,
+            'sheet_title'            => $sheet->getTitle(),
+            'total_rows_read'        => count($rows),
+            'created'                => 0,
+            'updated'                => 0,
+            'debt_synced'            => 0,
+            'snapshots_saved'        => 0,
+            'groups_created'         => 0,
+            'total_snapshot_debt'    => 0.0,
+            'extra_customers_count'  => 0,
+            'extra_debt_at_snapshot' => 0.0,
+            'extra_customers'        => [],
+            'extra_debt_synced'      => 0,
+            'duplicate_code_count'   => 0,
         ];
 
         $customersToSyncDaily = [];
@@ -63,6 +69,7 @@ class CustomerDebtImportService
             $initNewCustomerDebt,
             $updateExistingInfo,
             $syncExistingDebt,
+            $resetMissingCustomersDebt,
             $userId,
             $note,
             $originalName,
@@ -72,14 +79,20 @@ class CustomerDebtImportService
             // 1. Preload nhóm thị trường
             $groupLookup = $this->buildMarketGroupLookup();
 
-            // 2. Preload khách hàng hiện có theo LOWER(TRIM(customer_code))
+            // 2. Preload khách hàng hiện có theo LOWER(TRIM(customer_code)) và phát hiện mã trùng
             $existingByCode = [];
-            foreach (Customer::all() as $cust) {
+            $duplicatesByCode = [];
+            foreach (Customer::orderBy('id')->get() as $cust) {
                 $k = $this->normalizeCodeKey((string) $cust->customer_code);
                 if ($k !== '') {
-                    $existingByCode[$k] = $cust;
+                    if (isset($existingByCode[$k])) {
+                        $duplicatesByCode[$k][] = $cust;
+                    } else {
+                        $existingByCode[$k] = $cust;
+                    }
                 }
             }
+            $stats['duplicate_code_count'] = array_sum(array_map('count', $duplicatesByCode));
 
             // Nếu bật đồng bộ công nợ cho KH đã có: batch-load phát sinh sau ngày chốt 1 lần
             $ordersAfterByCust = [];
@@ -94,6 +107,8 @@ class CustomerDebtImportService
                 }
                 [$ordersAfterByCust, $paymentsAfterByCust] = $this->loadAfterSnapshotTotals($matchedIds, $snapshotDate);
             }
+
+            $importedCustomerIds = [];
 
             foreach ($rows as $row) {
                 $code = $row['code'];
@@ -196,6 +211,47 @@ class CustomerDebtImportService
 
                 $stats['snapshots_saved']++;
                 $stats['total_snapshot_debt'] += $snapshotDebt;
+                $importedCustomerIds[(int) $customer->id] = true;
+            }
+
+            // Kiểm tra các khách hàng trên PM KHÔNG có trong file Excel (bao gồm bản ghi trùng mã hoặc khách dư)
+            $unmatchedCustomers = Customer::when(!empty($importedCustomerIds), function ($q) use ($importedCustomerIds) {
+                $q->whereNotIn('id', array_keys($importedCustomerIds));
+            })->get();
+
+            if ($unmatchedCustomers->isNotEmpty()) {
+                $unmatchedIds = $unmatchedCustomers->pluck('id')->all();
+                $unmatchedDebts = $unmatchedCustomers->pluck('debt', 'id')->all();
+                $reconcileExtra = $this->getReconciliationMap($unmatchedIds, $unmatchedDebts, $snapshotDate);
+
+                foreach ($unmatchedCustomers as $extraCust) {
+                    $rec = $reconcileExtra[$extraCust->id] ?? null;
+                    $debtAtSnap = (float) ($rec['pm_debt_at_snapshot'] ?? ($extraCust->debt ?? 0));
+                    if (abs($debtAtSnap) < 1) {
+                        continue;
+                    }
+
+                    $stats['extra_customers_count']++;
+                    $stats['extra_debt_at_snapshot'] += $debtAtSnap;
+                    $stats['extra_customers'][] = [
+                        'id'                    => (int) $extraCust->id,
+                        'customer_code'         => $extraCust->customer_code,
+                        'name'                  => $extraCust->name,
+                        'pm_debt_at_snapshot'   => $debtAtSnap,
+                        'current_debt'          => (float) ($extraCust->debt ?? 0),
+                    ];
+
+                    if ($syncExistingDebt && $resetMissingCustomersDebt) {
+                        $ordersAfter = (float) ($rec['orders_after'] ?? 0);
+                        $paymentsAfter = (float) ($rec['payments_after'] ?? 0);
+                        $targetDebt = round(0 + $ordersAfter - $paymentsAfter, 0);
+                        if (abs((float) ($extraCust->debt ?? 0) - $targetDebt) >= 1) {
+                            $extraCust->update(['debt' => $targetDebt]);
+                            $customersToSyncDaily[(int) $extraCust->id] = $extraCust;
+                            $stats['extra_debt_synced']++;
+                        }
+                    }
+                }
             }
         });
 

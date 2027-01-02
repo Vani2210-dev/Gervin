@@ -243,6 +243,11 @@
                 {{ session('success') }}
             </div>
             @endif
+            @if(session('warning'))
+            <div class="alert alert-warning bg-amber-50 text-amber-800 border border-amber-200 rounded-lg p-4 mx-6 mt-4 text-xs font-medium">
+                {{ session('warning') }}
+            </div>
+            @endif
             @if(session('error'))
             <div class="alert alert-danger bg-danger-50 text-danger-600 border border-danger-200 rounded-lg p-4 mx-6 mt-4">
                 {{ session('error') }}
@@ -2254,13 +2259,16 @@ body > .ts-dropdown {
                     <label class="form-label font-semibold text-xs text-neutral-700 mb-1.5 block">
                         Ngày chốt công nợ trong file <span class="text-danger-600">*</span>
                     </label>
+                    @php
+                        $defaultImportSnapshotDate = now()->subMonth()->endOfMonth()->format('Y-m-d');
+                    @endphp
                     <input type="date" name="snapshot_date" id="import_snapshot_date"
-                        value="2026-11-30" required
+                        value="{{ $defaultImportSnapshotDate }}" required
                         class="form-control rounded-xl border-neutral-300 text-sm font-bold text-neutral-800">
                     <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <button type="button" onclick="document.getElementById('import_snapshot_date').value = '2026-11-30'"
-                            class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200">
-                            30/11/2026
+                        <button type="button" onclick="document.getElementById('import_snapshot_date').value = '2026-12-31'"
+                            class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200">
+                            31/12/2026
                         </button>
                         <button type="button" onclick="document.getElementById('import_snapshot_date').value = '{{ now()->subMonth()->endOfMonth()->format('Y-m-d') }}'"
                             class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200">
@@ -2311,6 +2319,15 @@ body > .ts-dropdown {
                         <span class="text-neutral-500">Đặt công nợ tính đến cuối ngày chốt bằng đúng số trong file Excel (tự cộng đơn &amp; trừ thanh toán phát sinh <strong>sau</strong> ngày chốt nếu có), đồng thời tính lại sổ công nợ theo ngày. Bỏ chọn nếu chỉ muốn lưu mốc đối soát.</span>
                     </div>
                 </label>
+
+                <label class="flex items-start gap-2.5 cursor-pointer select-none pt-1 border-t border-neutral-200">
+                    <input type="checkbox" name="reset_missing_customers_debt" id="import_reset_missing_debt" value="1"
+                        class="mt-0.5 rounded border-neutral-300 text-rose-600 focus:ring-rose-500 w-4 h-4">
+                    <div>
+                        <span class="font-bold text-neutral-800 block">Đưa công nợ tại ngày chốt của khách KHÔNG có trong file Excel về 0₫</span>
+                        <span class="text-neutral-500">Tùy chọn: nếu trên phần mềm còn khách dư / trùng mã không nằm trong file Excel, bật mục này để tổng công nợ tại ngày chốt trên phần mềm khớp đúng 100% với tổng file Excel.</span>
+                    </div>
+                </label>
                 @endif
 
                 <label class="flex items-start gap-2.5 cursor-pointer select-none">
@@ -2351,7 +2368,7 @@ body > .ts-dropdown {
     @if(auth()->user()->can('edit customer') || auth()->user()->hasRole('Admin'))
     <form id="applySnapshotDebtForm" method="POST" action="{{ route('customers.apply-snapshot-debt') }}" class="hidden">
         @csrf
-        <input type="hidden" name="snapshot_date" id="apply_snapshot_date_hidden" value="2026-11-30">
+        <input type="hidden" name="snapshot_date" id="apply_snapshot_date_hidden" value="{{ now()->subMonth()->endOfMonth()->format('Y-m-d') }}">
     </form>
     <script>
         function updateImportDebtBanner() {
