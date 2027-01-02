@@ -566,6 +566,7 @@ Route::middleware(['auth'])->prefix('processes')->name('processes.')->group(func
     // Báo cáo mã QR bị rách / mờ / hỏng ngoài xưởng
     Route::get('/qr-reports', [QrDamageReportController::class, 'index'])->name('qr-reports.index');
     Route::get('/qr-reports/lookup', [QrDamageReportController::class, 'lookup'])->name('qr-reports.lookup');
+    Route::get('/qr-reports/photo/{filename}', [QrDamageReportController::class, 'servePhoto'])->name('qr-reports.photo')->where('filename', '.*');
     Route::post('/qr-reports', [QrDamageReportController::class, 'store'])->name('qr-reports.store');
     Route::post('/qr-reports/{report}/resolve', [QrDamageReportController::class, 'resolve'])->name('qr-reports.resolve');
     Route::post('/qr-reports/{report}/reopen', [QrDamageReportController::class, 'reopen'])->name('qr-reports.reopen');

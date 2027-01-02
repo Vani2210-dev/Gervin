@@ -445,6 +445,8 @@
         renderNotifications();
     };
 
+    window.fetchNotifications = fetchNotifications;
+
     // Khởi chạy khi tải trang
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => fetchNotifications(false));

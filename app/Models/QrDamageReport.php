@@ -89,7 +89,7 @@ class QrDamageReport extends Model
             if (str_starts_with($p, 'http://') || str_starts_with($p, 'https://')) {
                 return $p;
             }
-            return asset($p);
+            return route('processes.qr-reports.photo', ['filename' => $p], false);
         }, array_filter($list)));
     }
 }

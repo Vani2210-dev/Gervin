@@ -9,7 +9,9 @@ use App\Services\ProcessOrderSummaryService;
 use App\Traits\HasDateFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class QrDamageReportController extends Controller
 {
@@ -244,7 +246,10 @@ class QrDamageReportController extends Controller
         try {
             NotificationService::notifyQrDamageReported($report);
         } catch (\Throwable $e) {
-            \Log::warning('Notify QR damage report failed: ' . $e->getMessage());
+            \Log::error('Notify QR damage report failed: ' . $e->getMessage(), [
+                'report_id' => $report->id,
+                'trace'     => $e->getTraceAsString(),
+            ]);
         }
 
         $pendingCount = Schema::hasTable('qr_damage_reports')
@@ -333,8 +338,12 @@ class QrDamageReportController extends Controller
         abort_unless(($user && $user->hasRole('Admin')) || $isOwner, 403, 'Bạn không có quyền xóa báo cáo này.');
 
         foreach ((array) $report->photos as $relPath) {
-            $full = public_path(ltrim((string) $relPath, '/'));
-            if (is_file($full)) {
+            $rel = ltrim((string) $relPath, '/');
+            if ($rel !== '' && Storage::disk('private')->exists($rel)) {
+                Storage::disk('private')->delete($rel);
+            }
+            $full = public_path($rel);
+            if ($rel !== '' && is_file($full)) {
                 @unlink($full);
             }
         }
@@ -342,6 +351,47 @@ class QrDamageReportController extends Controller
         $report->delete();
 
         return redirect()->back()->with('success', 'Đã xóa báo cáo mã QR rách.');
+    }
+
+    /**
+     * Phục vụ ảnh chụp báo cáo QR rách từ disk private (theo phương pháp MediaController::serve).
+     */
+    public function servePhoto(string $filename)
+    {
+        $clean = ltrim(str_replace('\\', '/', $filename), '/');
+        if ($clean === '' || str_contains($clean, '..')) {
+            abort(403);
+        }
+
+        $privateDisk = Storage::disk('private');
+        $candidates = [
+            $clean,
+            'qr_damage_reports/' . basename($clean),
+        ];
+
+        foreach ($candidates as $relPath) {
+            if ($privateDisk->exists($relPath)) {
+                $fullPath = $privateDisk->path($relPath);
+                $mimeType = $privateDisk->mimeType($relPath) ?: 'image/jpeg';
+
+                return Response::file($fullPath, [
+                    'Content-Type'        => $mimeType,
+                    'Content-Disposition' => 'inline; filename="' . basename($fullPath) . '"',
+                ]);
+            }
+        }
+
+        $legacyPublicPath = public_path($clean);
+        if (is_file($legacyPublicPath)) {
+            $mimeType = mime_content_type($legacyPublicPath) ?: 'image/jpeg';
+
+            return Response::file($legacyPublicPath, [
+                'Content-Type'        => $mimeType,
+                'Content-Disposition' => 'inline; filename="' . basename($legacyPublicPath) . '"',
+            ]);
+        }
+
+        abort(404);
     }
 
     private function findOrderByFlexibleCode(string $rawCode): ?Order
@@ -366,9 +416,11 @@ class QrDamageReportController extends Controller
     private function saveReportPhotos(Request $request): array
     {
         $paths = [];
-        $uploadDir = public_path('uploads/qr_damage_reports');
-        if (!file_exists($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
+        $disk = Storage::disk('private');
+        $folder = 'qr_damage_reports';
+
+        if (!$disk->exists($folder)) {
+            $disk->makeDirectory($folder);
         }
 
         if ($request->filled('photo_data')) {
@@ -385,8 +437,9 @@ class QrDamageReportController extends Controller
                             $ext = 'jpg';
                         }
                         $filename = 'qr_dmg_' . uniqid() . '_' . time() . '.' . $ext;
-                        file_put_contents($uploadDir . '/' . $filename, $decoded);
-                        $paths[] = 'uploads/qr_damage_reports/' . $filename;
+                        $relPath = $folder . '/' . $filename;
+                        $disk->put($relPath, $decoded);
+                        $paths[] = $relPath;
                     }
                 }
             }
@@ -403,8 +456,10 @@ class QrDamageReportController extends Controller
                         $ext = 'jpg';
                     }
                     $filename = 'qr_dmg_' . uniqid() . '_' . time() . '.' . $ext;
-                    $file->move($uploadDir, $filename);
-                    $paths[] = 'uploads/qr_damage_reports/' . $filename;
+                    $relPath = $file->storeAs($folder, $filename, 'private');
+                    if ($relPath) {
+                        $paths[] = $relPath;
+                    }
                 }
             }
         }

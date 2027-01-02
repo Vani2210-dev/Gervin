@@ -36,19 +36,37 @@ class NotificationService
 
             case 'role':
                 if (!empty($targetIds)) {
-                    $roleNames = \Spatie\Permission\Models\Role::whereIn('id', $targetIds)
-                        ->orWhereIn('name', $targetIds)
-                        ->pluck('name')
-                        ->all();
-                    $roleIds = \Spatie\Permission\Models\Role::whereIn('id', $targetIds)
-                        ->orWhereIn('name', $targetIds)
-                        ->pluck('id')
-                        ->all();
+                    $numericIds = array_values(array_filter(array_map(fn ($v) => is_numeric($v) ? (int) $v : null, $targetIds)));
+                    $nameVals   = array_values(array_filter(array_map(fn ($v) => !is_numeric($v) ? trim((string) $v) : '', $targetIds)));
 
-                    $userIds = User::where(function ($q) use ($roleNames, $roleIds) {
-                        $q->whereHas('roles', fn($sq) => $sq->whereIn('name', $roleNames))
-                          ->orWhereIn('role_id', $roleIds);
-                    })->pluck('id')->all();
+                    $rolesQuery = \Spatie\Permission\Models\Role::query();
+                    $rolesQuery->where(function ($rq) use ($numericIds, $nameVals) {
+                        if (!empty($numericIds)) {
+                            $rq->whereIn('id', $numericIds);
+                        }
+                        if (!empty($nameVals)) {
+                            if (!empty($numericIds)) {
+                                $rq->orWhereIn('name', $nameVals);
+                            } else {
+                                $rq->whereIn('name', $nameVals);
+                            }
+                        }
+                    });
+
+                    $rolesMatched = $rolesQuery->get(['id', 'name']);
+                    $roleNames = $rolesMatched->pluck('name')->all();
+                    $roleIds   = $rolesMatched->pluck('id')->all();
+
+                    if (!empty($roleNames) || !empty($roleIds)) {
+                        $userIds = User::where(function ($q) use ($roleNames, $roleIds) {
+                            if (!empty($roleNames)) {
+                                $q->whereHas('roles', fn($sq) => $sq->whereIn('name', $roleNames));
+                            }
+                            if (!empty($roleIds)) {
+                                $q->orWhereIn('role_id', $roleIds);
+                            }
+                        })->pluck('id')->all();
+                    }
                 }
                 break;
 
@@ -286,18 +304,39 @@ class NotificationService
      */
     public static function notifyQrDamageReported(QrDamageReport $report): ?SystemNotification
     {
-        $recipients = self::resolveUserIds('role', ['Admin', 'Kỹ thuật']);
+        $notifyRoleNames = array_values(array_unique(array_merge(
+            ['Admin', 'Kỹ thuật'],
+            (array) NotificationSetting::get('default_notify_roles', ['Admin'])
+        )));
+
+        $roleMatched = \Spatie\Permission\Models\Role::whereIn('name', $notifyRoleNames)->get(['id', 'name']);
+        $roleNames = $roleMatched->pluck('name')->all();
+        $roleIds   = $roleMatched->pluck('id')->all();
+
+        $recipients = [];
+        if (!empty($roleNames) || !empty($roleIds)) {
+            $recipients = User::where(function ($q) use ($roleNames, $roleIds) {
+                if (!empty($roleNames)) {
+                    $q->whereHas('roles', fn($sq) => $sq->whereIn('name', $roleNames));
+                }
+                if (!empty($roleIds)) {
+                    $q->orWhereIn('role_id', $roleIds);
+                }
+            })->pluck('id')->all();
+        }
 
         if ($report->order) {
             $recipients = array_merge($recipients, self::getOrderNotificationRecipients($report->order));
-        } else {
-            $defaultRoles = (array) NotificationSetting::get('default_notify_roles', ['Admin']);
-            if (!empty($defaultRoles)) {
-                $recipients = array_merge($recipients, self::resolveUserIds('role', $defaultRoles));
-            }
+        }
+
+        if (auth()->id()) {
+            $recipients[] = (int) auth()->id();
         }
 
         $recipients = array_values(array_unique(array_filter(array_map('intval', $recipients))));
+        if (empty($recipients)) {
+            $recipients = User::orderBy('id')->limit(3)->pluck('id')->all();
+        }
         if (empty($recipients)) {
             return null;
         }
@@ -314,7 +353,7 @@ class NotificationService
         $content = "[{$report->step_label}] {$report->reporter_name}: {$noteSummary}"
             . ($photoCount > 0 ? " ({$photoCount} ảnh chụp)" : '');
 
-        $link = route('processes.qr-reports.index', ['highlight' => $report->id]);
+        $link = route('processes.qr-reports.index', ['highlight' => $report->id], false);
 
         return self::createNotification([
             'sender_id'   => $report->reported_by ?: auth()->id(),
@@ -392,7 +431,7 @@ class NotificationService
     public static function formatRelativeTime($carbonDate): string
     {
         if (!$carbonDate) return '';
-        $diffSec = now()->diffInSeconds($carbonDate);
+        $diffSec = (int) abs($carbonDate->diffInSeconds(now()));
         if ($diffSec < 60) {
             return 'Vừa xong';
         }

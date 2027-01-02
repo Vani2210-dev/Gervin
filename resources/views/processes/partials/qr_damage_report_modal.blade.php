@@ -448,6 +448,9 @@
                 }
 
                 showQrDmgAlert(json.message || 'Đã gửi báo cáo & thông báo thành công!', true);
+                if (typeof window.fetchNotifications === 'function') {
+                    window.fetchNotifications(false);
+                }
                 setTimeout(() => {
                     window.closeQrDamageReportModal();
                     if (window.location.pathname.includes('/processes/qr-reports')) {
