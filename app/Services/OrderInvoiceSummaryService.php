@@ -192,12 +192,19 @@ class OrderInvoiceSummaryService
         $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
         $primaryVoucher = $vouchers->first();
 
-        // Chỉ lấy Xã (ward) + Tỉnh (province) từ Khách hàng; Tên đơn vị/người mua & địa chỉ dự phòng lấy bên /accounting, KHÔNG lấy SĐT/tên từ Khách hàng hay Đơn hàng
+        // Ưu tiên thông tin thuế đã lưu của Khách hàng nếu có MST; khi có MST thì Tên người mua để trống.
+        // Nếu chưa có MST: lấy Xã + Tỉnh từ Khách hàng, Tên người mua/đơn vị từ Kế toán, không lấy SĐT.
         $wardPart = trim((string) ($primaryCustomer?->ward ?? ''));
         $provincePart = trim((string) ($primaryCustomer?->province ?? ''));
         $wardProvince = implode(', ', array_values(array_filter([$wardPart, $provincePart])));
         $accountingObjectName = trim((string) ($primaryVoucher?->object_name ?? ''));
         $accountingAddress = trim((string) ($primaryVoucher?->address ?? ''));
+
+        $savedTaxCode = trim((string) ($primaryCustomer?->tax_code ?? ''));
+        $savedTaxCompany = trim((string) ($primaryCustomer?->tax_company_name ?? ''));
+        $savedTaxAddress = trim((string) ($primaryCustomer?->tax_address ?? ''));
+        $savedTaxEmail = trim((string) ($primaryCustomer?->tax_email ?? ''));
+        $fallbackAddr = $wardProvince !== '' ? $wardProvince : $accountingAddress;
 
         return [
             'orders'               => $orders,
@@ -220,12 +227,12 @@ class OrderInvoiceSummaryService
             'tax_amount'           => $vatCalc['tax_amount'],
             'buyer_defaults'       => [
                 'customer_id'      => $primaryCustomer?->id,
-                'buyerName'        => $accountingObjectName,
-                'buyerLegalName'   => $accountingObjectName,
-                'buyerTaxCode'     => '',
-                'buyerAddressLine' => $wardProvince !== '' ? $wardProvince : $accountingAddress,
+                'buyerName'        => $savedTaxCode !== '' ? '' : $accountingObjectName,
+                'buyerLegalName'   => $savedTaxCompany !== '' ? $savedTaxCompany : $accountingObjectName,
+                'buyerTaxCode'     => $savedTaxCode,
+                'buyerAddressLine' => $savedTaxAddress !== '' ? $savedTaxAddress : $fallbackAddr,
                 'buyerPhoneNumber' => '',
-                'buyerEmail'       => '',
+                'buyerEmail'       => $savedTaxEmail,
             ],
         ];
     }
@@ -575,7 +582,7 @@ class OrderInvoiceSummaryService
         $orders = empty($cleanOrderIds)
             ? collect()
             : Order::with([
-                'customer:id,customer_code,name,ward,province,market_group_id',
+                'customer:id,customer_code,name,ward,province,market_group_id,tax_code,tax_company_name,tax_address,tax_email',
                 'supplies.items',
                 'supplies.glassItems',
                 'paymentDetails',
@@ -587,7 +594,7 @@ class OrderInvoiceSummaryService
 
         $vouchers = empty($cleanVoucherIds)
             ? collect()
-            : AccountingVoucher::with(['customer:id,customer_code,name,ward,province'])
+            : AccountingVoucher::with(['customer:id,customer_code,name,ward,province,tax_code,tax_company_name,tax_address,tax_email'])
                 ->whereIn('id', $cleanVoucherIds)
                 ->orderBy('accounting_date')
                 ->orderBy('id')

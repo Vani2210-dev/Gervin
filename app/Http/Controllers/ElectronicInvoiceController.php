@@ -21,7 +21,7 @@ class ElectronicInvoiceController extends Controller
     ) {
         $this->middleware('permission:view invoice', ['only' => ['index', 'show', 'downloadPdf']]);
         $this->middleware('permission:issue invoice', [
-            'only' => ['prepare', 'lookupTaxCode', 'previewDraft', 'saveDraft', 'issue', 'cancelDraft', 'saveSettings', 'getTemplates'],
+            'only' => ['prepare', 'lookupTaxCode', 'saveCustomerTax', 'previewDraft', 'saveDraft', 'issue', 'cancelDraft', 'saveSettings', 'getTemplates'],
         ]);
     }
 
@@ -109,7 +109,7 @@ class ElectronicInvoiceController extends Controller
                 ->with('error', 'Không tìm thấy đơn hàng hợp lệ trong danh sách đã chọn.');
         }
 
-        $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'ward', 'province']);
+        $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'ward', 'province', 'tax_code', 'tax_company_name', 'tax_address', 'tax_email']);
         $firstGroup = $groupsData['groups'][0];
 
         return view('invoices.prepare', [
@@ -681,5 +681,44 @@ class ElectronicInvoiceController extends Controller
                 'message' => 'Lỗi tra cứu MST: ' . $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Lưu thông tin thuế (MST, Tên đơn vị, Địa chỉ, Email) vào hồ sơ Khách hàng.
+     */
+    public function saveCustomerTax(Request $request)
+    {
+        $data = $request->validate([
+            'customer_id'      => 'required|integer|exists:customers,id',
+            'tax_code'         => 'nullable|string|max:32',
+            'tax_company_name' => 'nullable|string|max:255',
+            'tax_address'      => 'nullable|string|max:500',
+            'tax_email'        => 'nullable|string|max:255',
+        ]);
+
+        $customer = Customer::findOrFail((int) $data['customer_id']);
+        $taxCode = preg_replace('/\s+/', '', trim((string) ($data['tax_code'] ?? '')));
+        if (preg_match('/^(\d{10})(\d{3})$/', $taxCode, $m)) {
+            $taxCode = $m[1] . '-' . $m[2];
+        }
+
+        $customer->update([
+            'tax_code'         => $taxCode !== '' ? $taxCode : null,
+            'tax_company_name' => trim((string) ($data['tax_company_name'] ?? '')) ?: null,
+            'tax_address'      => trim((string) ($data['tax_address'] ?? '')) ?: null,
+            'tax_email'        => trim((string) ($data['tax_email'] ?? '')) ?: null,
+        ]);
+
+        return response()->json([
+            'ok'       => true,
+            'message'  => 'Đã lưu thông tin thuế cho khách hàng ' . $customer->name . '.',
+            'customer' => [
+                'id'               => $customer->id,
+                'tax_code'         => $customer->tax_code ?? '',
+                'tax_company_name' => $customer->tax_company_name ?? '',
+                'tax_address'      => $customer->tax_address ?? '',
+                'tax_email'        => $customer->tax_email ?? '',
+            ],
+        ]);
     }
 }

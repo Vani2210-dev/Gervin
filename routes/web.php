@@ -634,6 +634,7 @@ Route::middleware(['auth'])->prefix('invoices')->name('invoices.')->group(functi
     Route::get('/', [ElectronicInvoiceController::class, 'index'])->name('index');
     Route::match(['GET', 'POST'], '/prepare', [ElectronicInvoiceController::class, 'prepare'])->name('prepare');
     Route::get('/lookup-tax-code', [ElectronicInvoiceController::class, 'lookupTaxCode'])->name('lookup-tax-code');
+    Route::post('/save-customer-tax', [ElectronicInvoiceController::class, 'saveCustomerTax'])->name('save-customer-tax');
     Route::post('/preview-draft', [ElectronicInvoiceController::class, 'previewDraft'])->name('preview-draft');
     Route::post('/save-draft', [ElectronicInvoiceController::class, 'saveDraft'])->name('save-draft');
     Route::post('/issue', [ElectronicInvoiceController::class, 'issue'])->name('issue');

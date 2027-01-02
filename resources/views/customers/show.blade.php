@@ -340,9 +340,28 @@
                     </span>
                 </div>
 
-                <div class="bg-neutral-50/80 p-3.5 rounded-xl border border-neutral-200/70 lg:col-span-2">
+                <div class="bg-neutral-50/80 p-3.5 rounded-xl border border-neutral-200/70">
                     <span class="text-neutral-400 block mb-1">Chính sách công nợ & chiết khấu:</span>
                     <span class="font-medium text-neutral-800" title="{{ $customer->policy }}">{{ $customer->policy ?: '—' }}</span>
+                </div>
+
+                <div class="bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200/80 lg:col-span-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <span class="text-indigo-500 font-semibold block mb-1">Mã số thuế:</span>
+                        <span class="font-bold font-mono text-neutral-900">{{ $customer->tax_code ?: '—' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-indigo-500 font-semibold block mb-1">Tên đơn vị (Công ty):</span>
+                        <span class="font-bold text-neutral-900">{{ $customer->tax_company_name ?: '—' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-indigo-500 font-semibold block mb-1">Địa chỉ thuế:</span>
+                        <span class="font-medium text-neutral-800">{{ $customer->tax_address ?: '—' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-indigo-500 font-semibold block mb-1">Email nhận HĐ:</span>
+                        <span class="font-medium text-neutral-800">{{ $customer->tax_email ?: '—' }}</span>
+                    </div>
                 </div>
 
                 <div class="bg-neutral-50/80 p-3.5 rounded-xl border border-neutral-200/70">

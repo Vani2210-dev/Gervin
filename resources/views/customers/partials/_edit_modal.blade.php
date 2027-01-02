@@ -99,6 +99,31 @@
                         <input type="text" id="edit_address" name="address" class="form-control rounded-xl text-sm py-2.5 px-3.5" placeholder="Nhập địa chỉ chi tiết">
                     </div>
 
+                    <div class="bg-indigo-50/60 rounded-2xl p-4 border border-indigo-200/80 space-y-3">
+                        <div class="flex items-center gap-2 border-b border-indigo-200/70 pb-2">
+                            <iconify-icon icon="hugeicons:invoice-03" class="text-indigo-600 text-lg"></iconify-icon>
+                            <span class="font-bold text-xs uppercase tracking-wide text-indigo-900">Thông tin thuế / Xuất hóa đơn VAT</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="form-label font-semibold text-xs text-neutral-700 mb-1 block">Mã số thuế</label>
+                                <input type="text" id="edit_tax_code" name="tax_code" class="form-control rounded-xl text-sm py-2 px-3 font-mono" placeholder="VD: 2901946276">
+                            </div>
+                            <div>
+                                <label class="form-label font-semibold text-xs text-neutral-700 mb-1 block">Email nhận HĐ</label>
+                                <input type="email" id="edit_tax_email" name="tax_email" class="form-control rounded-xl text-sm py-2 px-3" placeholder="email@congty.vn">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1 block">Tên đơn vị (Công ty)</label>
+                            <input type="text" id="edit_tax_company_name" name="tax_company_name" class="form-control rounded-xl text-sm py-2 px-3" placeholder="Tên công ty trên GPKD / Hóa đơn">
+                        </div>
+                        <div>
+                            <label class="form-label font-semibold text-xs text-neutral-700 mb-1 block">Địa chỉ thuế</label>
+                            <input type="text" id="edit_tax_address" name="tax_address" class="form-control rounded-xl text-sm py-2 px-3" placeholder="Địa chỉ đăng ký kinh doanh / Xuất hóa đơn">
+                        </div>
+                    </div>
+
                     {{-- Leaflet Map & GPS Location Picker --}}
                     <div class="bg-neutral-50/80 rounded-2xl p-4 border border-neutral-200 space-y-3 mt-2">
                         <div class="flex items-center justify-between flex-wrap gap-2">
@@ -389,6 +414,10 @@ function openEditCustomerModalFromBtn(btn) {
     const phone = btn.getAttribute('data-phone') || '';
     const province = btn.getAttribute('data-province') || '';
     const ward = btn.getAttribute('data-ward') || '';
+    const taxCode = btn.getAttribute('data-tax-code') || '';
+    const taxCompany = btn.getAttribute('data-tax-company') || '';
+    const taxAddress = btn.getAttribute('data-tax-address') || '';
+    const taxEmail = btn.getAttribute('data-tax-email') || '';
     const address = btn.getAttribute('data-address') || '';
     const lat = btn.getAttribute('data-latitude') || '';
     const lng = btn.getAttribute('data-longitude') || '';
@@ -423,6 +452,10 @@ function openEditCustomerModalFromBtn(btn) {
     document.getElementById('edit_phone').value = phone;
     document.getElementById('edit_province').value = province;
     document.getElementById('edit_ward').value = ward;
+    document.getElementById('edit_tax_code').value = taxCode;
+    document.getElementById('edit_tax_company_name').value = taxCompany;
+    document.getElementById('edit_tax_address').value = taxAddress;
+    document.getElementById('edit_tax_email').value = taxEmail;
     document.getElementById('edit_address').value = address;
     document.getElementById('edit_latitude').value = lat;
     document.getElementById('edit_longitude').value = lng;
