@@ -51,17 +51,7 @@
                     <div class="text-lg font-bold text-neutral-800">{{ $newCustomersCount }} KH</div>
                 </div>
             </div>
-            <!-- Card 3: Khách mất đi -->
-            <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-orange-50 flex items-center justify-center text-orange-600 text-xl flex-shrink-0">
-                    <iconify-icon icon="lucide:user-minus"></iconify-icon>
-                </div>
-                <div>
-                    <div class="text-xs text-neutral-500 font-medium mb-0.5" title="Khách hàng không phát sinh đơn hàng trong 2 tháng gần nhất">Khách mất đi <iconify-icon icon="lucide:info" style="font-size:10px; vertical-align: middle;"></iconify-icon></div>
-                    <div class="text-lg font-bold text-neutral-800">{{ $lostCustomersCount }} KH</div>
-                </div>
-            </div>
-            <!-- Card 4: Tổng doanh thu -->
+            <!-- Card 3: Tổng doanh thu -->
             <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 text-xl flex-shrink-0">
                     <iconify-icon icon="lucide:trending-up"></iconify-icon>
@@ -74,7 +64,7 @@
                     <div class="text-lg font-bold text-indigo-700 truncate">{{ number_format($totalPeriodRevenueSum ?? 0, 0, ',', '.') }}₫</div>
                 </div>
             </div>
-            <!-- Card 5: Tổng đã thanh toán -->
+            <!-- Card 4: Đã thanh toán -->
             <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center text-success-600 text-xl flex-shrink-0">
                     <iconify-icon icon="lucide:check-circle"></iconify-icon>
@@ -87,7 +77,25 @@
                     <div class="text-lg font-bold text-neutral-800 truncate">{{ number_format($totalPeriodPaidSum, 0, ',', '.') }}₫</div>
                 </div>
             </div>
-            <!-- Card 5: Tổng công nợ -->
+            <!-- Card 5: Tiền trước chiết khấu (Tổng công nợ chưa trừ CK tháng) -->
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 text-xl flex-shrink-0">
+                    <iconify-icon icon="lucide:percent"></iconify-icon>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-xs text-neutral-500 font-medium mb-0.5 truncate" title="Tổng công nợ trước khi trừ các khoản chiết khấu tháng đã chốt">
+                        Tiền trước chiết khấu
+                        @if(!empty($debtAsOfDateLabel))
+                            <span style="font-size: 9px;" class="font-normal text-primary-600">(Đến {{ $debtAsOfDateLabel }})</span>
+                        @endif
+                    </div>
+                    <div class="text-lg font-bold text-amber-700 truncate">{{ number_format($totalPreDiscountDebtSum ?? 0, 0, ',', '.') }}₫</div>
+                    @if(($totalDiscountDeductedSum ?? 0) > 0)
+                        <div class="text-[10px] text-neutral-500 truncate">Đã chốt CK: -{{ number_format($totalDiscountDeductedSum, 0, ',', '.') }}₫</div>
+                    @endif
+                </div>
+            </div>
+            <!-- Card 6: Tổng công nợ -->
             <div class="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-danger-50 flex items-center justify-center text-danger-600 text-xl flex-shrink-0">
                     <iconify-icon icon="lucide:alert-circle"></iconify-icon>

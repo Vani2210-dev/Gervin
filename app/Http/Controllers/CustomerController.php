@@ -336,6 +336,14 @@ class CustomerController extends Controller
         if ($paidEndDate)   $allPaidQuery->where('payment_date', '<=', $paidEndDate);
         $totalPeriodPaidSum = $allPaidQuery->sum('amount');
 
+        $discountPaidQuery = \App\Models\CustomerPayment::whereIn('customer_id', $matchingCustomerIds)
+            ->where('payment_method', 'discount');
+        if ($paidEndDate) {
+            $discountPaidQuery->where('payment_date', '<=', $paidEndDate);
+        }
+        $totalDiscountDeductedSum = (float) $discountPaidQuery->sum('amount');
+        $totalPreDiscountDebtSum = (float) $totalDebtSum + $totalDiscountDeductedSum;
+
         $matchingIdsArr = $matchingCustomerIds->all();
         $totalPeriodRevenueSum = empty($matchingIdsArr)
             ? 0.0
@@ -348,11 +356,6 @@ class CustomerController extends Controller
             $userMarketGroupIds = $user->marketGroups()->pluck('market_groups.id');
             $baseScopedQuery->whereInMarketGroups($userMarketGroupIds);
         }
-
-        $lostCustomersCount = (clone $baseScopedQuery)->whereHas('orders')
-            ->whereDoesntHave('orders', function ($q) {
-                $q->where('order_date', '>=', now()->subMonths(2)->toDateString());
-            })->count();
 
         $newCustQuery = (clone $baseScopedQuery);
         if ($paidStartDate) $newCustQuery->where('created_at', '>=', $paidStartDate . ' 00:00:00');
@@ -388,8 +391,8 @@ class CustomerController extends Controller
         return view('customers.index', compact(
             'customers', 'perPage', 'search', 'users', 'filterCustomers', 'marketGroups',
             'startDate', 'endDate', 'paidStartDate', 'paidEndDate',
-            'totalCustomersCount', 'totalDebtSum', 'totalPeriodPaidSum', 'totalPeriodRevenueSum',
-            'lostCustomersCount', 'newCustomersCount',
+            'totalCustomersCount', 'totalDebtSum', 'totalPreDiscountDebtSum', 'totalDiscountDeductedSum', 'totalPeriodPaidSum', 'totalPeriodRevenueSum',
+            'newCustomersCount',
             'dateMode', 'dateVal', 'dateLabel',
             'startDate', 'endDate', 'debtAsOfDateLabel',
             'discountMonth', 'discountMonthLabel',
