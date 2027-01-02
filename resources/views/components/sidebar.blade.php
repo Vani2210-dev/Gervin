@@ -8,6 +8,12 @@
     .sidebar.active:hover .sidebar-logo .logo-text {
         display: flex;
     }
+    .sidebar-menu li.dropdown.open > a .menu-icon,
+    .sidebar-menu li.dropdown.dropdown-open > a .menu-icon,
+    .sidebar-menu li.active-page > a .menu-icon,
+    .sidebar-menu li > a.active-page .menu-icon {
+        color: #ffffff !important;
+    }
 </style>
 <aside class="sidebar active">
     <button type="button" class="sidebar-close-btn !mt-4">
@@ -28,19 +34,19 @@
         <ul class="sidebar-menu" id="sidebar-menu">
             <li>
                 <a href="{{ route('index') }}">
-                    <iconify-icon icon="solar:home-smile-angle-outline" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:home-smile-angle-outline" class="menu-icon" style="color: #2563eb;"></iconify-icon>
                     <span>Dashboard</span>
                 </a>
             </li>
             <li>
                 <a href="{{ route('ai.index') }}" class="{{ request()->routeIs('ai.*') ? 'active-page' : '' }}">
-                    <iconify-icon icon="solar:magic-stick-3-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:magic-stick-3-bold-duotone" class="menu-icon" style="color: #9333ea;"></iconify-icon>
                     <span>Trợ lý AI</span>
                 </a>
             </li>
             <li>
                 <a href="{{ route('notifications.index') }}">
-                    <iconify-icon icon="solar:bell-bing-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:bell-bing-bold-duotone" class="menu-icon" style="color: #f59e0b;"></iconify-icon>
                     <span>Thông báo</span>
                 </a>
             </li>
@@ -49,7 +55,7 @@
             @if(auth()->check() && (auth()->user()->can('view revenue report') || auth()->user()->can('view sequence') || auth()->user()->can('view order') || auth()->user()->hasRole('Admin')))
             <li class="dropdown {{ request()->routeIs('reports.revenue*', 'reports.collections*', 'orders.sequence*') ? 'dropdown-open active-page' : '' }}">
                 <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:chart-2-bold-duotone" class="menu-icon" style="color: #0284c7;"></iconify-icon>
                     <span>Báo cáo</span>
                 </a>
                 <ul class="sidebar-submenu">
@@ -76,13 +82,13 @@
             @can('view customer')
             <li>
                 <a href="{{ route('customers.index') }}">
-                    <iconify-icon icon="mdi:account-group" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="mdi:account-group" class="menu-icon" style="color: #0d9488;"></iconify-icon>
                     <span>Khách hàng</span>
                 </a>
             </li>
             <li>
                 <a href="{{ route('market-groups.index') }}">
-                    <iconify-icon icon="solar:users-group-two-rounded-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:users-group-two-rounded-bold-duotone" class="menu-icon" style="color: #6366f1;"></iconify-icon>
                     <span>Nhóm thị trường</span>
                 </a>
             </li>
@@ -91,34 +97,40 @@
             @if(auth()->check() && (auth()->user()->can('view warehouse') || auth()->user()->can('view customer') || auth()->user()->hasRole('Admin')))
             <li>
                 <a href="{{ route('suppliers.index') }}">
-                    <iconify-icon icon="mdi:truck-delivery-outline" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="mdi:truck-delivery-outline" class="menu-icon" style="color: #ea580c;"></iconify-icon>
                     <span>Nhà cung cấp & Công nợ</span>
                 </a>
             </li>
             @endif
 
-            @can('view accounting')
-            <li class="{{ request()->routeIs('accounting.*') ? 'active-page' : '' }}">
-                <a href="{{ route('accounting.index') }}">
-                    <iconify-icon icon="solar:calculator-minimalistic-bold-duotone" class="menu-icon"></iconify-icon>
+            @if(auth()->check() && (auth()->user()->can('view accounting') || auth()->user()->can('view invoice') || auth()->user()->can('issue invoice') || auth()->user()->hasRole('Admin')))
+            <li class="dropdown {{ request()->routeIs('accounting.*', 'invoices.*') ? 'dropdown-open active-page' : '' }}">
+                <a href="javascript:void(0)">
+                    <iconify-icon icon="solar:calculator-minimalistic-bold-duotone" class="menu-icon" style="color: #059669;"></iconify-icon>
                     <span>Kế toán</span>
                 </a>
+                <ul class="sidebar-submenu">
+                    @can('view accounting')
+                    <li class="{{ request()->routeIs('accounting.*') ? 'active-page' : '' }}">
+                        <a href="{{ route('accounting.index') }}"><i class="ri-circle-fill circle-icon text-emerald-500 w-auto"></i> Giao dịch</a>
+                    </li>
+                    @endcan
+                    @canany(['view invoice', 'issue invoice'])
+                    <li class="{{ request()->routeIs('invoices.index', 'invoices.prepare') ? 'active-page' : '' }}">
+                        <a href="{{ route('invoices.index') }}"><i class="ri-circle-fill circle-icon text-indigo-500 w-auto"></i> Hóa đơn điện tử</a>
+                    </li>
+                    <li class="{{ request()->routeIs('invoices.tax-products.*') ? 'active-page' : '' }}">
+                        <a href="{{ route('invoices.tax-products.index') }}"><i class="ri-circle-fill circle-icon text-amber-500 w-auto"></i> Hàng hóa thuế</a>
+                    </li>
+                    @endcanany
+                </ul>
             </li>
-            @endcan
-
-            @canany(['view invoice', 'issue invoice'])
-            <li class="{{ request()->routeIs('invoices.*') ? 'active-page' : '' }}">
-                <a href="{{ route('invoices.index') }}">
-                    <iconify-icon icon="hugeicons:invoice-03" class="menu-icon"></iconify-icon>
-                    <span>Hóa đơn điện tử</span>
-                </a>
-            </li>
-            @endcanany
+            @endif
 
             @can('view order')
             <li>
                 <a href="{{ route('orders.index') }}">
-                    <iconify-icon icon="mdi:clipboard-text-outline" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="mdi:clipboard-text-outline" class="menu-icon" style="color: #3b82f6;"></iconify-icon>
                     <span>Quản lý Đơn hàng</span>
                 </a>
             </li>
@@ -132,13 +144,13 @@
             @can('view pressing')
             <li>
                 <a href="{{ route('processes.pressing') }}">
-                    <iconify-icon icon="lucide:monitor" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:monitor" class="menu-icon" style="color: #0ea5e9;"></iconify-icon>
                     <span>Ép ván</span>
                 </a>
             </li>
             <li class="{{ request()->routeIs('processes.plate-export') ? 'active-page' : '' }}">
                 <a href="{{ route('processes.plate-export') }}">
-                    <iconify-icon icon="lucide:qr-code" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:qr-code" class="menu-icon" style="color: #06b6d4;"></iconify-icon>
                     <span>Xuất tấm</span>
                 </a>
             </li>
@@ -147,13 +159,13 @@
             @can('view cnc')
             <li class="{{ request()->routeIs('processes.cnc-don', 'processes.cnc') ? 'active-page' : '' }}">
                 <a href="{{ route('processes.cnc-don') }}">
-                    <iconify-icon icon="lucide:scissors" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:scissors" class="menu-icon" style="color: #7c3aed;"></iconify-icon>
                     <span>Cắt CNC Đơn</span>
                 </a>
             </li>
             <li class="{{ request()->routeIs('processes.cnc-doi') ? 'active-page' : '' }}">
                 <a href="{{ route('processes.cnc-doi') }}">
-                    <iconify-icon icon="lucide:scissors" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:scissors" class="menu-icon" style="color: #a855f7;"></iconify-icon>
                     <span>Cắt CNC Đôi</span>
                 </a>
             </li>
@@ -162,7 +174,7 @@
             @can('view edge banding')
             <li>
                 <a href="{{ route('processes.edge-banding') }}">
-                    <iconify-icon icon="lucide:layers" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:layers" class="menu-icon" style="color: #d97706;"></iconify-icon>
                     <span>Dán cạnh</span>
                 </a>
             </li>
@@ -171,7 +183,7 @@
             @can('view finishing')
             <li>
                 <a href="{{ route('processes.finishing') }}">
-                    <iconify-icon icon="lucide:brush" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:brush" class="menu-icon" style="color: #ec4899;"></iconify-icon>
                     <span>Làm đẹp</span>
                 </a>
             </li>
@@ -180,7 +192,7 @@
             @can('view qc')
             <li>
                 <a href="{{ route('processes.qc') }}">
-                    <iconify-icon icon="lucide:check-circle" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:check-circle" class="menu-icon" style="color: #16a34a;"></iconify-icon>
                     <span>Kiểm soát (QC)</span>
                 </a>
             </li>
@@ -189,7 +201,7 @@
             @can('view packing')
             <li>
                 <a href="{{ route('processes.packing') }}">
-                    <iconify-icon icon="lucide:package" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:package" class="menu-icon" style="color: #f97316;"></iconify-icon>
                     <span>Đóng gói</span>
                 </a>
             </li>
@@ -198,7 +210,7 @@
             @if(auth()->user()->can('view dispatch') || auth()->user()->can('view delivery'))
             <li class="{{ request()->routeIs('processes.dispatch') || request()->routeIs('processes.delivery') ? 'active-page' : '' }}">
                 <a href="{{ route('processes.dispatch') }}">
-                    <iconify-icon icon="lucide:check-circle-2" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:check-circle-2" class="menu-icon" style="color: #10b981;"></iconify-icon>
                     <span>Nhận hàng</span>
                 </a>
             </li>
@@ -206,7 +218,7 @@
 
             <li>
                 <a href="{{ route('vehicles.index') }}">
-                    <iconify-icon icon="solar:wallet-money-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:wallet-money-bold-duotone" class="menu-icon" style="color: #ca8a04;"></iconify-icon>
                     <span>Sổ chi phí (Tiền xe)</span>
                 </a>
             </li>
@@ -214,7 +226,7 @@
             @if(auth()->user()->can('view qr device') || auth()->user()->hasRole('Admin'))
             <li>
                 <a href="{{ route('processes.qr-scans') }}">
-                    <iconify-icon icon="lucide:qr-code" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="lucide:qr-code" class="menu-icon" style="color: #4f46e5;"></iconify-icon>
                     <span>Thiết bị quét QR</span>
                 </a>
             </li>
@@ -223,7 +235,7 @@
             @if(auth()->user()->can('view order') || auth()->user()->hasRole('Admin'))
             <li>
                 <a href="{{ route('qrcode.index') }}">
-                    <iconify-icon icon="solar:qr-code-bold-duotone" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:qr-code-bold-duotone" class="menu-icon" style="color: #0891b2;"></iconify-icon>
                     <span>Tạo mã QR</span>
                 </a>
             </li>
@@ -255,7 +267,7 @@
 
             <li class="dropdown">
                 <a href="javascript:void(0)">
-                    <iconify-icon icon="mingcute:storage-line" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="mingcute:storage-line" class="menu-icon" style="color: #0284c7;"></iconify-icon>
                     <span>Quản lý kho & Bảng giá</span>
                 </a>
                 <ul class="sidebar-submenu">
@@ -303,7 +315,7 @@
             @can('view media')
             <li>
                 <a href="{{ route('media.index') }}">
-                    <iconify-icon icon="solar:folder-cloud-outline" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="solar:folder-cloud-outline" class="menu-icon" style="color: #2563eb;"></iconify-icon>
                     <span>Quản lý File</span>
                 </a>
             </li>
@@ -312,7 +324,7 @@
             @can('view user')
             <li class="dropdown">
                 <a href="javascript:void(0)">
-                    <iconify-icon icon="flowbite:users-group-outline" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="flowbite:users-group-outline" class="menu-icon" style="color: #0d9488;"></iconify-icon>
                     <span>Người dùng</span>
                 </a>
                 <ul class="sidebar-submenu">
@@ -332,7 +344,7 @@
             @can('view role')
             <li>
                 <a href="{{ route('roles.index') }}">
-                    <iconify-icon icon="heroicons:shield-check" class="menu-icon"></iconify-icon>
+                    <iconify-icon icon="heroicons:shield-check" class="menu-icon" style="color: #e11d48;"></iconify-icon>
                     <span>Phân quyền</span>
                 </a>
             </li>
