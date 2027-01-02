@@ -895,7 +895,7 @@
                     </div>
 
                     <!-- 2. Khu vực chữ ký & Xét duyệt điện tử -->
-                    <div class="grid grid-cols-3 gap-3 text-center pt-1 preview-signatures-grid">
+                    <div class="grid grid-cols-4 gap-3 text-center pt-1 preview-signatures-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
                         <!-- Cột 1: Bên mua -->
                         <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
@@ -907,7 +907,40 @@
                             <div class="text-[11px] text-neutral-400 italic pt-3 pb-1">(Ký, ghi rõ họ tên)</div>
                         </div>
 
-                        <!-- Cột 2: Kỹ thuật duyệt -->
+                        <!-- Cột 2: Người báo giá (Người tạo đơn) -->
+                        <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
+                            <div>
+                                <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Người báo giá</div>
+                            </div>
+                            @php
+                                $quoterUser = $acrylicOrder->creator ?? (isset($isFromForm) && $isFromForm ? auth()->user() : null);
+                            @endphp
+                            @if($quoterUser)
+                                <div class="my-auto py-1 flex flex-col items-center justify-center">
+                                    <div class="px-3 py-1 rounded-lg text-center inline-block" style="border: 1.5px solid #4f46e5; background-color: #eef2ff;">
+                                        <div class="text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1" style="color: #4338ca;">
+                                            <iconify-icon icon="lucide:file-text" class="text-xs" style="color: #4f46e5;"></iconify-icon>
+                                            <span>ĐÃ LẬP BÁO GIÁ</span>
+                                        </div>
+                                        <div class="text-xs font-bold text-neutral-900 mt-1 uppercase">
+                                            {{ $quoterUser->name }}
+                                        </div>
+                                        @if($acrylicOrder->created_at)
+                                            <div class="text-[9px] text-neutral-500 font-mono">
+                                                {{ $acrylicOrder->created_at->format('H:i d/m/Y') }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @else
+                                <div class="my-auto py-2 flex flex-col items-center justify-center">
+                                    <span class="text-xs text-neutral-400 italic">(Chưa xác định)</span>
+                                </div>
+                            @endif
+                            <div class="text-[10px] text-neutral-400 pb-1">Người tạo đơn hàng</div>
+                        </div>
+
+                        <!-- Cột 3: Kỹ thuật duyệt -->
                         <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
                                 <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Kỹ thuật duyệt</div>
@@ -937,7 +970,7 @@
                             <div class="text-[10px] text-neutral-400 pb-1">Xác nhận duyệt hệ thống</div>
                         </div>
 
-                        <!-- Cột 3: Kế toán duyệt -->
+                        <!-- Cột 4: Kế toán duyệt -->
                         <div class="p-2 rounded-lg border border-neutral-300 bg-neutral-50/60 flex flex-col justify-between preview-signature-card" style="min-height: 105px;">
                             <div>
                                 <div class="font-bold text-xs uppercase tracking-wide text-neutral-900">Kế toán duyệt</div>

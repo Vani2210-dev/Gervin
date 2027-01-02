@@ -464,7 +464,7 @@ class OrderController extends Controller
             }
         }
 
-        $order->load(['supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes', 'paymentDetails', 'orderPayments.creator', 'accountantApprover', 'technicalApprover', 'rejecter', 'receipts', 'issues', 'customer']);
+        $order->load(['supplies.items.codes', 'supplies.minLateItems.codes', 'supplies.glassItems.codes', 'paymentDetails', 'orderPayments.creator', 'creator', 'accountantApprover', 'technicalApprover', 'rejecter', 'receipts', 'issues', 'customer']);
         $order->checkAndMarkInProduction();
         $order->checkAndMarkCompleted();
         $acrylicOrder = $order;
@@ -488,6 +488,7 @@ class OrderController extends Controller
             'supplies.glassItems.codes',
             'paymentDetails',
             'orderPayments.creator',
+            'creator',
             'accountantApprover',
             'technicalApprover',
             'rejecter',
@@ -559,6 +560,7 @@ class OrderController extends Controller
                 'supplies.glassItems.codes',
                 'paymentDetails',
                 'orderPayments.creator',
+                'creator',
                 'accountantApprover',
                 'technicalApprover',
                 'rejecter',
