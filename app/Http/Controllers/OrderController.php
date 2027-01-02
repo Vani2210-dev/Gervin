@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ElectronicInvoice;
 use App\Models\Order;
 use App\Services\AcrylicOrderService;
 use App\Services\MinLateOrderService;
@@ -27,6 +28,7 @@ class OrderController extends Controller
     protected $minLateOrderService;
     protected $glassOrderService;
     protected $serviceOrderService;
+    protected ?array $orderInvoiceLookupCache = null;
 
     public function __construct(
         AcrylicOrderService $acrylicOrderService,
@@ -270,6 +272,7 @@ class OrderController extends Controller
             ->count();
 
         $filterWarehouseStatus = $request->input('filter_warehouse_status', 'all');
+        $orderInvoiceMap = $this->buildOrderInvoiceLookup()['by_order_id'];
 
         return view('orders.index', compact(
             'orders', 
@@ -295,7 +298,8 @@ class OrderController extends Controller
             'filterWarehouseStatus',
             'invoiceMode',
             'invoiceVoucherIds',
-            'invoiceVouchers'
+            'invoiceVouchers',
+            'orderInvoiceMap'
         ));
     }
 
@@ -4064,6 +4068,25 @@ class OrderController extends Controller
                 usort($items, fn ($a, $b) => strcmp($a['label'], $b['label']));
                 break;
 
+            case 'invoice_status':
+                $lookup = $this->buildOrderInvoiceLookup();
+                $matchingIds = (clone $baseQuery)->pluck('orders.id')->all();
+                $present = [];
+                foreach ($matchingIds as $oid) {
+                    $st = $lookup['by_order_id'][$oid]['status'] ?? 'none';
+                    $present[$st] = true;
+                }
+                if (!empty($present['issued'])) {
+                    $items[] = ['value' => 'issued', 'label' => 'Đã xuất HĐ'];
+                }
+                if (!empty($present['draft'])) {
+                    $items[] = ['value' => 'draft', 'label' => 'HĐ Nháp'];
+                }
+                if (!empty($present['none'])) {
+                    $items[] = ['value' => ExcelFilterHelper::EMPTY_TOKEN, 'label' => 'Chưa xuất HĐ'];
+                }
+                break;
+
             case 'warehouse':
                 $hasIss = (clone $baseQuery)->whereHas('issues')->whereDoesntHave('receipts')->exists();
                 $hasRec = (clone $baseQuery)->whereDoesntHave('issues')->whereHas('receipts')->exists();
@@ -4405,6 +4428,67 @@ class OrderController extends Controller
                     }
                     break;
 
+                case 'invoice_status':
+                    $lookup = $this->buildOrderInvoiceLookup();
+                    if (!empty($rule['values'])) {
+                        $vals = $rule['values'];
+                        if (in_array(ExcelFilterHelper::NONE_TOKEN, $vals, true)) {
+                            $query->whereRaw('1 = 0');
+                        } else {
+                            $wantIssued = in_array('issued', $vals, true);
+                            $wantDraft = in_array('draft', $vals, true);
+                            $wantNone = in_array(ExcelFilterHelper::EMPTY_TOKEN, $vals, true);
+                            $issuedIds = $lookup['issued_order_ids'];
+                            $draftIds = $lookup['draft_order_ids'];
+                            $anyIds = $lookup['any_order_ids'];
+
+                            $query->where(function ($sub) use ($wantIssued, $wantDraft, $wantNone, $issuedIds, $draftIds, $anyIds) {
+                                if ($wantIssued) {
+                                    if (!empty($issuedIds)) {
+                                        $sub->orWhereIn('orders.id', $issuedIds);
+                                    } else {
+                                        $sub->orWhereRaw('1 = 0');
+                                    }
+                                }
+                                if ($wantDraft) {
+                                    if (!empty($draftIds)) {
+                                        $sub->orWhereIn('orders.id', $draftIds);
+                                    } else {
+                                        $sub->orWhereRaw('1 = 0');
+                                    }
+                                }
+                                if ($wantNone) {
+                                    if (!empty($anyIds)) {
+                                        $sub->orWhereNotIn('orders.id', $anyIds);
+                                    } else {
+                                        $sub->orWhereRaw('1 = 1');
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if (!empty($rule['op']) && $rule['val'] !== '') {
+                        $op = $rule['op'];
+                        $vTxt = $rule['val'];
+                        $matchedOrderIds = [];
+                        $allIds = (clone $query)->pluck('orders.id')->all();
+                        foreach ($allIds as $oid) {
+                            $info = $lookup['by_order_id'][$oid] ?? ['status' => 'none', 'invoices' => []];
+                            $stLabel = match ($info['status']) {
+                                'issued' => 'Đã xuất HĐ',
+                                'draft'  => 'HĐ Nháp',
+                                default  => 'Chưa xuất HĐ',
+                            };
+                            $nos = implode(', ', array_filter(array_map(fn ($inv) => $inv['invoice_no'] ?? '', $info['invoices'])));
+                            $haystack = trim($stLabel . ' ' . $nos);
+                            if (ExcelFilterHelper::matchesRule($haystack, $haystack, ['op' => $op, 'val' => $vTxt], false)) {
+                                $matchedOrderIds[] = (int) $oid;
+                            }
+                        }
+                        $query->whereIn('orders.id', empty($matchedOrderIds) ? [-1] : $matchedOrderIds);
+                    }
+                    break;
+
                 case 'warehouse':
                     if (!empty($rule['values'])) {
                         $vals = $rule['values'];
@@ -4607,6 +4691,12 @@ class OrderController extends Controller
             case 'status':
                 $query->orderByRaw("COALESCE(orders.status, '') {$direction}");
                 break;
+            case 'invoice_status':
+                $lookup = $this->buildOrderInvoiceLookup();
+                $issuedList = implode(',', array_map('intval', $lookup['issued_order_ids'])) ?: '0';
+                $draftList = implode(',', array_map('intval', $lookup['draft_order_ids'])) ?: '0';
+                $query->orderByRaw("(CASE WHEN orders.id IN ({$issuedList}) THEN 2 WHEN orders.id IN ({$draftList}) THEN 1 ELSE 0 END) {$direction}");
+                break;
             case 'warehouse':
                 $query->orderByRaw("((SELECT COUNT(*) FROM inventory_issues WHERE inventory_issues.order_id = orders.id) > 0) {$direction}, ((SELECT COUNT(*) FROM inventory_receipts WHERE inventory_receipts.order_id = orders.id) > 0) {$direction}");
                 break;
@@ -4657,5 +4747,75 @@ class OrderController extends Controller
                 break;
         }
         $query->orderBy('orders.id', 'desc');
+    }
+
+    /**
+     * Bản đồ đối chiếu từng order_id với các hóa đơn điện tử V-Invoice (issued / draft).
+     */
+    protected function buildOrderInvoiceLookup(): array
+    {
+        if ($this->orderInvoiceLookupCache !== null) {
+            return $this->orderInvoiceLookupCache;
+        }
+
+        $byOrder = [];
+        $issuedIds = [];
+        $draftIds = [];
+        $anyLinkedIds = [];
+
+        $invoices = ElectronicInvoice::whereIn('status', ['issued', 'draft'])
+            ->whereNotNull('order_ids')
+            ->orderByDesc('id')
+            ->get([
+                'id',
+                'order_ids',
+                'invoice_no',
+                'template_code',
+                'invoice_series',
+                'status',
+                'issued_at',
+            ]);
+
+        foreach ($invoices as $inv) {
+            $oIds = is_array($inv->order_ids) ? $inv->order_ids : [];
+            foreach ($oIds as $rawOid) {
+                $oid = (int) $rawOid;
+                if ($oid <= 0) {
+                    continue;
+                }
+                if (!isset($byOrder[$oid])) {
+                    $byOrder[$oid] = ['status' => 'none', 'invoices' => []];
+                }
+                $byOrder[$oid]['invoices'][] = [
+                    'id'             => $inv->id,
+                    'invoice_no'     => $inv->invoice_no,
+                    'template_code'  => $inv->template_code,
+                    'invoice_series' => $inv->invoice_series,
+                    'status'         => $inv->status,
+                    'issued_at'      => $inv->issued_at?->format('d/m/Y H:i'),
+                ];
+                if ($inv->status === 'issued') {
+                    $byOrder[$oid]['status'] = 'issued';
+                } elseif ($inv->status === 'draft' && $byOrder[$oid]['status'] !== 'issued') {
+                    $byOrder[$oid]['status'] = 'draft';
+                }
+            }
+        }
+
+        foreach ($byOrder as $oid => $info) {
+            $anyLinkedIds[] = (int) $oid;
+            if ($info['status'] === 'issued') {
+                $issuedIds[] = (int) $oid;
+            } elseif ($info['status'] === 'draft') {
+                $draftIds[] = (int) $oid;
+            }
+        }
+
+        return $this->orderInvoiceLookupCache = [
+            'by_order_id'      => $byOrder,
+            'issued_order_ids' => $issuedIds,
+            'draft_order_ids'  => $draftIds,
+            'any_order_ids'    => $anyLinkedIds,
+        ];
     }
 }

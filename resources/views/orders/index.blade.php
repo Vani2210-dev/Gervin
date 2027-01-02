@@ -480,6 +480,7 @@
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 115px;" data-excel-col="order_code" data-column-key="Mã đơn" title="Mã đơn hàng">Mã đơn</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 90px;" data-excel-col="type" data-column-key="Loại đơn" title="Loại đơn hàng">Loại</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 105px;" data-excel-col="status" data-column-key="Trạng thái" title="Trạng thái đơn hàng">Trạng thái</th>
+                                <th scope="col" class="text-center px-3 whitespace-nowrap" style="min-width: 120px;" data-excel-col="invoice_status" data-column-key="Xuất hóa đơn" title="Trạng thái xuất hóa đơn điện tử">Hóa đơn</th>
                                 <th scope="col" class="text-center whitespace-nowrap px-3" style="min-width: 145px;" data-excel-col="warehouse" data-column-key="Phiếu kho (PXK / PNK)" title="Phiếu xuất kho / Phiếu nhập kho">PXK / PNK</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 120px;" data-excel-col="construction_name" data-column-key="Tên công trình" title="Tên công trình">Công trình</th>
                                 <th scope="col" class="px-3 whitespace-nowrap" style="min-width: 130px;" data-excel-col="customer_name" data-column-key="Tên khách hàng" title="Tên khách hàng">Tên</th>
@@ -649,6 +650,50 @@
                                     @else
                                         <span class="px-2.5 py-1 rounded-full font-semibold text-xs {{ $statusColors[$order->status] ?? 'bg-neutral-100 text-neutral-600' }}">
                                             {{ $statusLabels[$order->status] ?? $order->status }}
+                                        </span>
+                                    @endif
+                                </td>
+                                {{-- Trạng thái xuất hóa đơn điện tử --}}
+                                @php
+                                    $oInvInfo = ($orderInvoiceMap ?? [])[$order->id] ?? ['status' => 'none', 'invoices' => []];
+                                    $oInvStatus = $oInvInfo['status'] ?? 'none';
+                                    $oInvList = $oInvInfo['invoices'] ?? [];
+                                @endphp
+                                <td class="px-3 align-middle whitespace-nowrap text-center">
+                                    @if($oInvStatus === 'issued')
+                                        <div class="inline-flex flex-col items-center gap-0.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-success-100 text-success-700 border border-success-200">
+                                                <iconify-icon icon="lucide:check-circle-2" class="text-xs"></iconify-icon>
+                                                <span>Đã xuất HĐ</span>
+                                            </span>
+                                            @foreach($oInvList as $oInv)
+                                                @if(!empty($oInv['invoice_no']))
+                                                    <a href="{{ route('invoices.pdf', $oInv['id']) }}" target="_blank"
+                                                       onclick="event.stopPropagation()"
+                                                       class="text-[11px] font-mono font-bold text-emerald-700 hover:underline"
+                                                       title="Xem PDF Hóa đơn {{ $oInv['invoice_no'] }}">
+                                                        {{ $oInv['invoice_no'] }}
+                                                    </a>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    @elseif($oInvStatus === 'draft')
+                                        <div class="inline-flex flex-col items-center gap-0.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 border border-sky-200">
+                                                <iconify-icon icon="lucide:file-edit" class="text-xs"></iconify-icon>
+                                                <span>HĐ Nháp</span>
+                                            </span>
+                                            @if(!empty($oInvList[0]['id']))
+                                                <a href="{{ route('invoices.index', ['highlight' => $oInvList[0]['id']]) }}" target="_blank"
+                                                   onclick="event.stopPropagation()"
+                                                   class="text-[10.5px] font-semibold text-sky-700 hover:underline">
+                                                    Nháp #{{ $oInvList[0]['id'] }}
+                                                </a>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-500 border border-neutral-200">
+                                            Chưa xuất HĐ
                                         </span>
                                     @endif
                                 </td>
@@ -853,7 +898,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="{{ ($canBulkDeleteOrders ? 1 : 0) + 18 }}" class="text-center py-8">
+                                <td colspan="{{ ($canBulkSelectOrders ? 1 : 0) + 19 }}" class="text-center py-8">
                                     <p class="text-neutral-500">Chưa có đơn hàng nào</p>
                                 </td>
                             </tr>
