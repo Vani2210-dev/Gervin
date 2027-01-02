@@ -21,6 +21,59 @@
 
 <div class="grid grid-cols-12 gap-y-4">
     <div class="col-span-12">
+        @if(!empty($invoiceMode))
+            @php
+                $vPosSum = (float) ($invoiceVouchers ?? collect())->filter(fn($v) => (float)$v->amount > 0)->sum('amount');
+                $vNetSum = (float) ($invoiceVouchers ?? collect())->sum('amount');
+                $vTransferAmount = $vPosSum > 0 ? round($vPosSum) : round(abs($vNetSum));
+                $vPreVat10 = $vTransferAmount > 0 ? round($vTransferAmount / 1.1) : 0;
+                $vTax10 = $vTransferAmount - $vPreVat10;
+            @endphp
+            <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0 flex-1">
+                    <span class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                        <iconify-icon icon="hugeicons:invoice-03" class="text-2xl"></iconify-icon>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="flex items-center flex-wrap gap-2">
+                            <span class="text-sm font-bold text-indigo-950">Chế độ Chọn đơn Xuất hóa đơn V-Invoice</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">Tích chọn ít nhất 1 đơn hàng</span>
+                        </div>
+                        @if(isset($invoiceVouchers) && $invoiceVouchers->isNotEmpty())
+                            <div class="mt-1.5 text-xs text-indigo-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <span>
+                                    Dòng tiền đã chọn ({{ $invoiceVouchers->count() }} CT):
+                                    <strong>{{ $invoiceVouchers->pluck('voucher_code')->filter()->implode(', ') ?: 'Chứng từ #' . $invoiceVouchers->pluck('id')->implode(', #') }}</strong>
+                                </span>
+                                <span>Tiền chuyển vào (Sau VAT): <strong class="text-emerald-700">{{ number_format($vTransferAmount, 0, ',', '.') }}₫</strong></span>
+                                <span>Trước VAT (10%): <strong>{{ number_format($vPreVat10, 0, ',', '.') }}₫</strong></span>
+                                <span>Thuế VAT (10%): <strong>{{ number_format($vTax10, 0, ',', '.') }}₫</strong></span>
+                            </div>
+                        @else
+                            <p class="mt-1 mb-0 text-xs text-indigo-800">
+                                Chưa chọn dòng tiền bên Kế toán — hệ thống sẽ tự tổng hợp theo các đơn hàng bạn chọn (vẫn cho phép nhập lại Tiền chuyển vào sau VAT ở bước tiếp theo).
+                            </p>
+                        @endif
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    @if(request()->filled('filter_customer_id'))
+                    <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'page'])) }}"
+                       class="btn btn-sm bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        Hiện đơn tất cả KH
+                    </a>
+                    @endif
+                    <a href="{{ route('accounting.index') }}"
+                       class="btn btn-sm bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        ← Về Kế toán
+                    </a>
+                    <a href="{{ route('orders.index') }}"
+                       class="btn btn-sm bg-neutral-700 hover:bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        Thoát chế độ xuất HĐ
+                    </a>
+                </div>
+            </div>
+        @else
         {{-- Statistics Grid --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 {{ !empty($isViewingNhapKho) ? 'lg:grid-cols-3' : 'lg:grid-cols-4' }} gap-4 sm:gap-6">
             <!-- Card 1: Tổng đơn hàng -->
@@ -87,6 +140,7 @@
             </div>
             @endif
         </div>
+        @endif
     </div>
 
     <div class="col-span-12">
@@ -170,7 +224,7 @@
                             @endif
                         </button>
                         @if($hasAnyFilter)
-                        <a href="{{ route('orders.index', array_filter(['filter_nhap_kho' => !empty($isViewingNhapKho) ? '1' : null, 'per_page' => $perPage != 10 ? $perPage : null])) }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
+                        <a href="{{ route('orders.index', array_filter(['filter_nhap_kho' => !empty($isViewingNhapKho) ? '1' : null, 'per_page' => $perPage != 10 ? $perPage : null, 'invoice_mode' => !empty($invoiceMode) ? '1' : null, 'accounting_voucher_ids' => !empty($invoiceVoucherIds) ? implode(',', $invoiceVoucherIds) : null])) }}" class="btn text-xs btn-sm px-3 py-2 rounded-lg flex items-center gap-1 text-danger-600 bg-danger-50 hover:bg-danger-100 transition">
                             <iconify-icon icon="solar:close-circle-outline" class="text-base"></iconify-icon>
                             Xóa lọc
                         </a>
@@ -253,61 +307,6 @@
                     <span>Đang hiển thị danh sách <strong>{{ $totalOrdersCount }} Đơn nháp (lưu tạm)</strong>. Bạn có thể bấm vào Sửa đơn để tiếp tục hoàn thiện hoặc chuyển thành đơn chính thức.</span>
                 </div>
                 <a href="{{ route('orders.index') }}" class="font-bold underline hover:text-amber-900 shrink-0 ml-2">← Quay lại đơn chính thức</a>
-            </div>
-            @endif
-
-
-            @if(!empty($invoiceMode))
-            @php
-                $vPosSum = (float) ($invoiceVouchers ?? collect())->filter(fn($v) => (float)$v->amount > 0)->sum('amount');
-                $vNetSum = (float) ($invoiceVouchers ?? collect())->sum('amount');
-                $vTransferAmount = $vPosSum > 0 ? round($vPosSum) : round(abs($vNetSum));
-                $vPreVat10 = $vTransferAmount > 0 ? round($vTransferAmount / 1.1) : 0;
-                $vTax10 = $vTransferAmount - $vPreVat10;
-            @endphp
-            <div class="mx-4 mt-4 p-4 bg-indigo-50 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0 flex-1">
-                    <span class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                        <iconify-icon icon="hugeicons:invoice-03" class="text-xl"></iconify-icon>
-                    </span>
-                    <div class="min-w-0">
-                        <div class="flex items-center flex-wrap gap-2">
-                            <span class="text-sm font-bold text-indigo-950">Chế độ Chọn đơn Xuất hóa đơn V-Invoice</span>
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">Tích chọn ít nhất 1 đơn hàng</span>
-                        </div>
-                        @if(isset($invoiceVouchers) && $invoiceVouchers->isNotEmpty())
-                            <div class="mt-1.5 text-xs text-indigo-900 flex flex-wrap items-center gap-x-4 gap-y-1">
-                                <span>
-                                    Dòng tiền đã chọn ({{ $invoiceVouchers->count() }} CT):
-                                    <strong>{{ $invoiceVouchers->pluck('voucher_code')->filter()->implode(', ') ?: 'Chứng từ #' . $invoiceVouchers->pluck('id')->implode(', #') }}</strong>
-                                </span>
-                                <span>Tiền chuyển vào (Sau VAT): <strong class="text-emerald-700">{{ number_format($vTransferAmount, 0, ',', '.') }}₫</strong></span>
-                                <span>Trước VAT (10%): <strong>{{ number_format($vPreVat10, 0, ',', '.') }}₫</strong></span>
-                                <span>Thuế VAT (10%): <strong>{{ number_format($vTax10, 0, ',', '.') }}₫</strong></span>
-                            </div>
-                        @else
-                            <p class="mt-1 mb-0 text-xs text-indigo-800">
-                                Chưa chọn dòng tiền bên Kế toán — hệ thống sẽ tự tổng hợp theo các đơn hàng bạn chọn (vẫn cho phép nhập lại Tiền chuyển vào sau VAT ở bước tiếp theo).
-                            </p>
-                        @endif
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                    @if(request()->filled('filter_customer_id'))
-                    <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'page'])) }}"
-                       class="btn btn-sm bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        Hiện đơn tất cả KH
-                    </a>
-                    @endif
-                    <a href="{{ route('accounting.index') }}"
-                       class="btn btn-sm bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        ← Về Kế toán
-                    </a>
-                    <a href="{{ route('orders.index') }}"
-                       class="btn btn-sm bg-neutral-700 hover:bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        Thoát chế độ xuất HĐ
-                    </a>
-                </div>
             </div>
             @endif
 
