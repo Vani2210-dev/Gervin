@@ -139,8 +139,10 @@ class ElectronicInvoiceController extends Controller
     {
         $validated = $request->validate([
             'mode'                     => 'required|in:tpt,mpt',
-            'vat_percent'              => 'required|numeric|min:0|max:20',
+            'vat_percent'              => 'required|numeric|min:0|max:100',
             'target_total_with_tax'    => 'required|numeric|min:0',
+            'target_pre_vat'           => 'nullable|numeric|min:0',
+            'target_tax_amount'        => 'nullable|numeric|min:0',
             'transaction_uuid'         => 'nullable|string|max:64',
             'template_code'            => 'nullable|string|max:32',
             'invoice_series'           => 'nullable|string|max:32',
@@ -227,13 +229,19 @@ class ElectronicInvoiceController extends Controller
         $vatPercent = (float) $validated['vat_percent'];
         $targetWithVat = round((float) $validated['target_total_with_tax'], 0);
         $reverseVat = $this->summaryService->computeReverseVat($targetWithVat, $vatPercent);
+        $targetPreVat = array_key_exists('target_pre_vat', $validated) && $validated['target_pre_vat'] !== null
+            ? round((float) $validated['target_pre_vat'], 0)
+            : $reverseVat['pre_vat'];
+        $targetTaxAmt = array_key_exists('target_tax_amount', $validated) && $validated['target_tax_amount'] !== null
+            ? round((float) $validated['target_tax_amount'], 0)
+            : $reverseVat['tax_amount'];
 
         // Chuyển items đầu vào sang chuẩn VinvoicePayloadBuilder & đảm bảo tổng trước VAT + VAT khớp targetWithVat
         $rawItemsForPayload = [];
         $sumItemsPreVat = 0.0;
         foreach ($validated['items'] as $idx => $item) {
             $amt = round((float) $item['amount'], 0);
-            $qty = max(0.001, (float) $item['quantity']);
+            $qty = max(0.01, (float) $item['quantity']);
             $sumItemsPreVat += $amt;
             $itemVatPct = isset($item['taxPercentage']) ? (float) $item['taxPercentage'] : $vatPercent;
             $rawItemsForPayload[] = [
@@ -249,8 +257,8 @@ class ElectronicInvoiceController extends Controller
             ];
         }
 
-        // Nếu người dùng nhập/sửa dòng tay nhưng tổng trước VAT lệch > 5đ so với target pre-vat, cập nhật exactTaxAmount theo target nếu khớp
-        $exactTax = abs($sumItemsPreVat - $reverseVat['pre_vat']) <= 5 ? $reverseVat['tax_amount'] : null;
+        // Nếu người dùng nhập số VAT cụ thể hoặc tổng dòng khớp targetPreVat -> dùng exactTaxAmount để khớp 100%
+        $exactTax = abs($sumItemsPreVat - $targetPreVat) <= 5 ? $targetTaxAmt : null;
 
         $txUuid = trim((string) ($validated['transaction_uuid'] ?? ''));
         if ($txUuid === '' || strlen($txUuid) < 10) {

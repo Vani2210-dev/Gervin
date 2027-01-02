@@ -86,60 +86,71 @@
     </div>
     @endif
 
-    {{-- Thanh quy đổi gọn: Tiền cuối Sau VAT <-> Trước VAT 10% --}}
+    {{-- Thanh 4 ô rõ ràng: Trước VAT | % VAT (10% / 0%) | Tiền VAT | Sau VAT --}}
     <div class="col-span-12">
-        <div class="bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/70 border border-indigo-200 rounded-xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2.5">
-                <div class="flex items-center gap-1.5">
-                    <label class="text-[11px] font-bold uppercase text-indigo-900 whitespace-nowrap m-0">Tiền cuối (Sau VAT):</label>
-                    <input type="text" id="targetTotalWithVatInput"
-                        value="{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}"
-                        class="form-control form-control-sm font-extrabold text-sm text-emerald-700 border-indigo-300 rounded-lg bg-white w-36 text-right"
-                        oninput="onTargetTotalInputChanged()">
-                    <button type="button" onclick="reallocateItemsToTarget()"
-                        class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
-                        title="Quy đổi tỷ lệ từng dòng hàng sao cho tổng Sau VAT đúng bằng số tiền này">
-                        Phân bổ
-                    </button>
+        <div class="bg-white border border-indigo-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-end justify-between gap-3">
+            <div class="flex flex-wrap items-end gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-blue-800 mb-1">Trước VAT</label>
+                    <input type="text" id="targetPreVatInput"
+                        value="{{ number_format($prepareData['pre_vat_amount'], 0, ',', '.') }}"
+                        class="form-control form-control-sm font-extrabold text-sm text-blue-700 border-blue-300 rounded-lg bg-blue-50/40 w-36 text-right"
+                        oninput="onPreVatInputChanged()">
                 </div>
 
-                <div class="flex items-center gap-1.5">
-                    <label class="text-[11px] font-bold uppercase text-neutral-600 whitespace-nowrap m-0">VAT:</label>
-                    <select id="vatPercentSelect" class="form-select form-select-sm rounded-lg border-neutral-300 font-bold text-xs text-neutral-800 w-auto py-1" onchange="onVatRateChanged()">
-                        @foreach([10 => '10% (Mặc định)', 8 => '8%', 5 => '5%', 0 => '0%'] as $rate => $label)
-                            <option value="{{ $rate }}" {{ (float)$prepareData['vat_percent'] == $rate ? 'selected' : '' }}>{{ $label }}</option>
-                        @endforeach
-                    </select>
+                <div>
+                    <div class="flex items-center justify-between gap-1.5 mb-1">
+                        <label class="text-[11px] font-bold text-neutral-700 m-0">VAT (%)</label>
+                        <div class="inline-flex items-center gap-1">
+                            <button type="button" id="btnVat10" onclick="setVatRatePreset(10)"
+                                class="px-1.5 py-0.2 rounded text-[10px] font-bold border transition {{ (float)$prepareData['vat_percent'] == 10 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200' }}">10%</button>
+                            <button type="button" id="btnVat0" onclick="setVatRatePreset(0)"
+                                class="px-1.5 py-0.2 rounded text-[10px] font-bold border transition {{ (float)$prepareData['vat_percent'] == 0 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200' }}">0%</button>
+                        </div>
+                    </div>
+                    <input type="number" id="vatPercentSelect" value="{{ (float)$prepareData['vat_percent'] }}" min="0" max="100" step="0.5"
+                        class="form-control form-control-sm font-bold text-sm text-neutral-800 border-neutral-300 rounded-lg w-24 text-right"
+                        oninput="onVatRateChanged()">
                 </div>
 
-                <div class="flex items-center gap-1.5" id="quickTargetButtonsWrap">
-                    <button type="button" id="btnQuickVoucherAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
-                        data-amt="{{ (float) ($prepareData['vouchers_total'] ?? 0) }}"
-                        class="{{ ($prepareData['vouchers_total'] ?? 0) > 0 ? '' : 'hidden' }} text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 whitespace-nowrap">
-                        = Tiền về ({{ number_format($prepareData['vouchers_total'] ?? 0, 0, ',', '.') }}₫)
-                    </button>
-                    <button type="button" id="btnQuickOrdersAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
-                        data-amt="{{ (float) ($prepareData['orders_total_amount'] ?? 0) }}"
-                        class="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-800 whitespace-nowrap">
-                        = Tổng đơn ({{ number_format($prepareData['orders_total_amount'] ?? 0, 0, ',', '.') }}₫)
-                    </button>
+                <div>
+                    <label class="block text-[11px] font-bold text-amber-800 mb-1">Tiền VAT</label>
+                    <input type="text" id="targetTaxAmountInput"
+                        value="{{ number_format($prepareData['tax_amount'], 0, ',', '.') }}"
+                        class="form-control form-control-sm font-extrabold text-sm text-amber-700 border-amber-300 rounded-lg bg-amber-50/40 w-32 text-right"
+                        oninput="onTaxAmountInputChanged()">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-emerald-800 mb-1">Sau VAT</label>
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" id="targetTotalWithVatInput"
+                            value="{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}"
+                            class="form-control form-control-sm font-extrabold text-sm text-emerald-700 border-emerald-400 rounded-lg bg-emerald-50/40 w-36 text-right"
+                            oninput="onTargetTotalInputChanged()">
+                        <button type="button" onclick="reallocateItemsToTarget()"
+                            class="btn btn-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap"
+                            title="Cân lại số lượng & thành tiền các dòng cho khớp Trước VAT">
+                            Phân bổ
+                        </button>
+                    </div>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <div class="bg-white border border-blue-200 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
-                    <span class="text-neutral-500 font-medium">Trước VAT:</span>
-                    <span id="summaryPreVatDisplay" class="font-extrabold text-blue-700">{{ number_format($prepareData['pre_vat_amount'], 0, ',', '.') }}₫</span>
+                <div class="flex items-center gap-1.5" id="quickTargetButtonsWrap">
+                    <button type="button" id="btnQuickVoucherAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
+                        data-amt="{{ (float) ($prepareData['vouchers_total'] ?? 0) }}"
+                        class="{{ ($prepareData['vouchers_total'] ?? 0) > 0 ? '' : 'hidden' }} text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                        Tiền về: {{ number_format($prepareData['vouchers_total'] ?? 0, 0, ',', '.') }}₫
+                    </button>
+                    <button type="button" id="btnQuickOrdersAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
+                        data-amt="{{ (float) ($prepareData['orders_total_amount'] ?? 0) }}"
+                        class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
+                        Tổng đơn: {{ number_format($prepareData['orders_total_amount'] ?? 0, 0, ',', '.') }}₫
+                    </button>
                 </div>
-                <div class="bg-white border border-amber-200 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
-                    <span class="text-neutral-500 font-medium">VAT (<span id="vatRateBadge">{{ (float)$prepareData['vat_percent'] }}</span>%):</span>
-                    <span id="summaryTaxDisplay" class="font-extrabold text-amber-700">{{ number_format($prepareData['tax_amount'], 0, ',', '.') }}₫</span>
-                </div>
-                <div class="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-xs">
-                    <span class="text-neutral-500 font-medium">Sau VAT:</span>
-                    <span id="summaryWithVatDisplay" class="font-extrabold text-emerald-700">{{ number_format($prepareData['target_with_vat'], 0, ',', '.') }}₫</span>
-                </div>
-                <span id="summaryDeltaBadge" class="text-[11px] text-emerald-600 font-semibold whitespace-nowrap">Khớp tiền chuyển vào</span>
+                <span id="summaryDeltaBadge" class="text-[11px] text-emerald-600 font-semibold whitespace-nowrap">Khớp số liệu</span>
             </div>
         </div>
     </div>
@@ -400,6 +411,8 @@
         unmerged_items_count: Number(grp.unmerged_items_count || 0),
         vouchers_total: Math.round(Number(grp.vouchers_total || 0)),
         target_total_with_tax: Math.round(Number(grp.target_with_vat || 0)),
+        target_pre_vat: Math.round(Number(grp.pre_vat_amount || 0)),
+        target_tax_amount: Math.round(Number(grp.tax_amount || 0)),
         vat_percent: Number(grp.vat_percent ?? 10),
         mode: DEFAULT_INV_MODE,
         invoice_type: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceType || '1',
@@ -458,8 +471,32 @@
         return parseIntMoney(document.getElementById('targetTotalWithVatInput')?.value || '0');
     }
 
+    function getTargetPreVat() {
+        return parseIntMoney(document.getElementById('targetPreVatInput')?.value || '0');
+    }
+
+    function getTargetTaxAmount() {
+        return parseIntMoney(document.getElementById('targetTaxAmountInput')?.value || '0');
+    }
+
     function getVatRate() {
-        return parseFloat(document.getElementById('vatPercentSelect')?.value || '10') || 0;
+        const val = parseFloat(document.getElementById('vatPercentSelect')?.value ?? '10');
+        return isFinite(val) ? Math.max(0, Math.min(100, val)) : 0;
+    }
+
+    function updateVatPresetButtons(vatPct) {
+        const b10 = document.getElementById('btnVat10');
+        const b0 = document.getElementById('btnVat0');
+        if (b10) {
+            b10.className = vatPct === 10
+                ? 'px-1.5 py-0.2 rounded text-[10px] font-bold border transition bg-indigo-600 text-white border-indigo-600'
+                : 'px-1.5 py-0.2 rounded text-[10px] font-bold border transition bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200';
+        }
+        if (b0) {
+            b0.className = vatPct === 0
+                ? 'px-1.5 py-0.2 rounded text-[10px] font-bold border transition bg-indigo-600 text-white border-indigo-600'
+                : 'px-1.5 py-0.2 rounded text-[10px] font-bold border transition bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200';
+        }
     }
 
     function computeReverseVat(withVat, vatPct) {
@@ -470,16 +507,21 @@
         return { withVat, preVat, tax };
     }
 
+    function getActiveTargetSummary() {
+        return {
+            withVat: getTargetWithVat(),
+            preVat: getTargetPreVat(),
+            tax: getTargetTaxAmount(),
+        };
+    }
+
     function updateSummaryBanner() {
         const targetWithVat = getTargetWithVat();
+        const targetPreVat = getTargetPreVat();
         const vatPct = getVatRate();
-        const rev = computeReverseVat(targetWithVat, vatPct);
+        updateVatPresetButtons(vatPct);
 
-        document.getElementById('vatRateBadge').textContent = vatPct;
-        document.getElementById('summaryPreVatDisplay').textContent = fmtVnd(rev.preVat);
-        document.getElementById('summaryTaxDisplay').textContent = fmtVnd(rev.tax);
-        document.getElementById('summaryWithVatDisplay').textContent = fmtVnd(rev.withVat);
-
+        const rev = getActiveTargetSummary();
         const itemsPre = invoiceItems.reduce((s, r) => s + Math.round(r.amount || 0), 0);
         const itemsTax = computeItemsTaxes(vatPct, rev).reduce((s, t) => s + t, 0);
         const itemsWith = itemsPre + itemsTax;
@@ -488,32 +530,40 @@
         document.getElementById('footTaxTotal').textContent = fmtVnd(itemsTax);
         document.getElementById('footWithVatTotal').textContent = fmtVnd(itemsWith);
 
-        const delta = itemsWith - targetWithVat;
+        const deltaPre = itemsPre - targetPreVat;
+        const deltaWith = itemsWith - targetWithVat;
         const deltaEl = document.getElementById('summaryDeltaBadge');
-        if (Math.abs(delta) === 0) {
-            deltaEl.textContent = 'Khớp chính xác tiền chuyển vào';
-            deltaEl.className = 'text-[10px] text-emerald-600 font-semibold';
+        if (deltaPre === 0 && deltaWith === 0) {
+            deltaEl.textContent = 'Khớp chính xác';
+            deltaEl.className = 'text-[11px] text-emerald-600 font-semibold whitespace-nowrap';
         } else {
-            deltaEl.textContent = `Chênh lệch so với dòng hàng: ${delta > 0 ? '+' : ''}${fmtVnd(delta)} (bấm Phân bổ dòng)`;
-            deltaEl.className = 'text-[10px] text-amber-600 font-bold';
+            const diffShow = deltaWith !== 0 ? deltaWith : deltaPre;
+            deltaEl.textContent = `Lệch dòng: ${diffShow > 0 ? '+' : ''}${fmtVnd(diffShow)} (bấm Phân bổ)`;
+            deltaEl.className = 'text-[11px] text-amber-600 font-bold whitespace-nowrap';
         }
     }
 
     function computeItemsTaxes(vatPct, rev) {
-        if (vatPct <= 0 || invoiceItems.length === 0) {
+        if (invoiceItems.length === 0) {
+            return [];
+        }
+        const targetTax = Math.round(Number(rev?.tax ?? 0));
+        if (vatPct <= 0 && targetTax <= 0) {
             return invoiceItems.map(() => 0);
         }
-        const taxes = invoiceItems.map(r => Math.round((r.amount || 0) * vatPct / 100));
+        const taxes = invoiceItems.map(r => (vatPct > 0 ? Math.round((r.amount || 0) * vatPct / 100) : 0));
         const itemsPre = invoiceItems.reduce((s, r) => s + Math.round(r.amount || 0), 0);
-        if (Math.abs(itemsPre - rev.preVat) <= 5) {
+        if (Math.abs(itemsPre - Number(rev?.preVat ?? itemsPre)) <= 5) {
             const taxSum = taxes.reduce((s, t) => s + t, 0);
-            const diff = rev.tax - taxSum;
-            if (diff !== 0 && Math.abs(diff) <= 50) {
+            const diff = targetTax - taxSum;
+            if (diff !== 0) {
                 let maxIdx = 0;
                 invoiceItems.forEach((r, i) => {
                     if ((r.amount || 0) > (invoiceItems[maxIdx].amount || 0)) maxIdx = i;
                 });
-                taxes[maxIdx] += diff;
+                if ((taxes[maxIdx] + diff) >= 0) {
+                    taxes[maxIdx] += diff;
+                }
             }
         }
         return taxes;
@@ -522,7 +572,7 @@
     function renderInvoiceItems() {
         const tbody = document.getElementById('invoiceItemsBody');
         const vatPct = getVatRate();
-        const rev = computeReverseVat(getTargetWithVat(), vatPct);
+        const rev = getActiveTargetSummary();
         const taxes = computeItemsTaxes(vatPct, rev);
 
         if (invoiceItems.length === 0) {
@@ -614,25 +664,69 @@
 
     function onTargetTotalInputChanged() {
         const inp = document.getElementById('targetTotalWithVatInput');
-        const val = parseIntMoney(inp.value);
-        inp.value = val ? val.toLocaleString('vi-VN') : '0';
+        const withVat = parseIntMoney(inp.value);
+        inp.value = withVat ? withVat.toLocaleString('vi-VN') : '0';
+
+        const rev = computeReverseVat(withVat, getVatRate());
+        document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
+        document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         reallocateItemsToTarget();
     }
 
+    function onPreVatInputChanged() {
+        const inp = document.getElementById('targetPreVatInput');
+        const preVat = parseIntMoney(inp.value);
+        inp.value = preVat ? preVat.toLocaleString('vi-VN') : '0';
+
+        const vatPct = getVatRate();
+        const tax = vatPct > 0 ? Math.round(preVat * vatPct / 100) : 0;
+        const withVat = preVat + tax;
+        document.getElementById('targetTaxAmountInput').value = tax.toLocaleString('vi-VN');
+        document.getElementById('targetTotalWithVatInput').value = withVat.toLocaleString('vi-VN');
+        reallocateItemsToTarget();
+    }
+
+    function onTaxAmountInputChanged() {
+        const inp = document.getElementById('targetTaxAmountInput');
+        const tax = parseIntMoney(inp.value);
+        inp.value = tax ? tax.toLocaleString('vi-VN') : '0';
+
+        const preVat = getTargetPreVat();
+        const withVat = preVat + tax;
+        document.getElementById('targetTotalWithVatInput').value = withVat.toLocaleString('vi-VN');
+        renderInvoiceItems();
+    }
+
+    function setVatRatePreset(rate) {
+        const el = document.getElementById('vatPercentSelect');
+        if (el) el.value = String(rate);
+        onVatRateChanged();
+    }
+
     function onVatRateChanged() {
+        // Khi đổi % VAT (VD 10% <-> 0%), giữ nguyên Sau VAT hiện tại và tính lại Trước VAT + Tiền VAT
+        const withVat = getTargetWithVat();
+        const rev = computeReverseVat(withVat, getVatRate());
+        document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
+        document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         reallocateItemsToTarget();
     }
 
     function applyQuickTargetAmount(amount) {
         const inp = document.getElementById('targetTotalWithVatInput');
-        inp.value = Math.round(amount).toLocaleString('vi-VN');
+        const withVat = Math.round(amount);
+        inp.value = withVat.toLocaleString('vi-VN');
+        const rev = computeReverseVat(withVat, getVatRate());
+        document.getElementById('targetPreVatInput').value = rev.preVat.toLocaleString('vi-VN');
+        document.getElementById('targetTaxAmountInput').value = rev.tax.toLocaleString('vi-VN');
         reallocateItemsToTarget();
     }
 
     function reallocateItemsToTarget() {
         const targetWithVat = getTargetWithVat();
+        const targetPreVat = getTargetPreVat();
         const vatPct = getVatRate();
-        const rev = computeReverseVat(targetWithVat, vatPct);
+        const rev = { withVat: targetWithVat, preVat: targetPreVat, tax: getTargetTaxAmount() };
 
         if (invoiceItems.length === 0) {
             updateSummaryBanner();
@@ -800,6 +894,8 @@
         grp.payment_status = document.getElementById('inv_payment_status').checked;
         grp.invoice_note = document.getElementById('inv_note').value.trim();
         grp.target_total_with_tax = getTargetWithVat();
+        grp.target_pre_vat = getTargetPreVat();
+        grp.target_tax_amount = getTargetTaxAmount();
         grp.vat_percent = getVatRate();
         grp.transaction_uuid = currentTransactionUuid || grp.transaction_uuid || '';
         grp.items = invoiceItems;
@@ -847,19 +943,23 @@
             ? ('VD: Theo đơn hàng ' + SOURCE_ORDER_CODES.join(', '))
             : 'Ghi chú hóa đơn';
 
+        const preShow = Math.round(grp.target_pre_vat ?? computeReverseVat(grp.target_total_with_tax || 0, grp.vat_percent ?? 10).preVat);
+        const taxShow = Math.round(grp.target_tax_amount ?? ((grp.target_total_with_tax || 0) - preShow));
         document.getElementById('targetTotalWithVatInput').value = Math.round(grp.target_total_with_tax || 0).toLocaleString('vi-VN');
+        document.getElementById('targetPreVatInput').value = preShow.toLocaleString('vi-VN');
+        document.getElementById('targetTaxAmountInput').value = taxShow.toLocaleString('vi-VN');
         document.getElementById('vatPercentSelect').value = String(grp.vat_percent ?? 10);
 
         const quickVc = document.getElementById('btnQuickVoucherAmount');
         if (quickVc) {
             quickVc.dataset.amt = String(grp.vouchers_total || 0);
-            quickVc.textContent = `= Tiền về (${fmtVnd(grp.vouchers_total || 0)})`;
+            quickVc.textContent = `Tiền về: ${fmtVnd(grp.vouchers_total || 0)}`;
             quickVc.classList.toggle('hidden', !(grp.vouchers_total > 0));
         }
         const quickOrd = document.getElementById('btnQuickOrdersAmount');
         if (quickOrd) {
             quickOrd.dataset.amt = String(grp.orders_total_amount || 0);
-            quickOrd.textContent = `= Tổng đơn (${fmtVnd(grp.orders_total_amount || 0)})`;
+            quickOrd.textContent = `Tổng đơn: ${fmtVnd(grp.orders_total_amount || 0)}`;
         }
 
         const headerSum = document.getElementById('prepareHeaderSummary');
@@ -925,21 +1025,26 @@
     function collectPayloadForGroup(grp) {
         const vatPct = Number(grp.vat_percent ?? 10);
         const targetWithVat = Math.round(Number(grp.target_total_with_tax || 0));
-        const rev = computeReverseVat(targetWithVat, vatPct);
+        const revCalc = computeReverseVat(targetWithVat, vatPct);
+        const targetPreVat = Math.round(Number(grp.target_pre_vat ?? revCalc.preVat));
+        const targetTax = Math.round(Number(grp.target_tax_amount ?? (targetWithVat - targetPreVat)));
+        const rev = { withVat: targetWithVat, preVat: targetPreVat, tax: targetTax };
         const items = grp.items || [];
         let taxes = items.map(() => 0);
-        if (vatPct > 0 && items.length > 0) {
-            taxes = items.map(r => Math.round((r.amount || 0) * vatPct / 100));
+        if ((vatPct > 0 || targetTax > 0) && items.length > 0) {
+            taxes = items.map(r => (vatPct > 0 ? Math.round((r.amount || 0) * vatPct / 100) : 0));
             const itemsPre = items.reduce((s, r) => s + Math.round(r.amount || 0), 0);
             if (Math.abs(itemsPre - rev.preVat) <= 5) {
                 const taxSum = taxes.reduce((s, t) => s + t, 0);
                 const diff = rev.tax - taxSum;
-                if (diff !== 0 && Math.abs(diff) <= 50) {
+                if (diff !== 0) {
                     let maxIdx = 0;
                     items.forEach((r, i) => {
                         if ((r.amount || 0) > (items[maxIdx].amount || 0)) maxIdx = i;
                     });
-                    taxes[maxIdx] += diff;
+                    if ((taxes[maxIdx] + diff) >= 0) {
+                        taxes[maxIdx] += diff;
+                    }
                 }
             }
         }
@@ -948,6 +1053,8 @@
             mode: grp.mode || 'tpt',
             vat_percent: vatPct,
             target_total_with_tax: targetWithVat,
+            target_pre_vat: targetPreVat,
+            target_tax_amount: targetTax,
             transaction_uuid: grp.transaction_uuid || null,
             invoice_type: grp.invoice_type || '1',
             template_code: grp.template_code || '',

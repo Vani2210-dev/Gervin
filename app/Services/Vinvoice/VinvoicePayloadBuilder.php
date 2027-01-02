@@ -188,26 +188,28 @@ class VinvoicePayloadBuilder
             }
         }
 
-        // Nếu có target_total_with_tax & sum hiện tại lệch 1-2đ do làm tròn thuế VAT từng dòng, cân chỉnh thuế vào dòng lớn nhất
+        // Cân chỉnh exactTaxAmount (do làm tròn từng dòng hoặc người dùng nhập số tiền VAT) vào dòng lớn nhất
         if (isset($input['exactTaxAmount']) && $input['exactTaxAmount'] !== '' && $input['exactTaxAmount'] !== null && count($builtItems) > 0) {
             $exactTax = round((float) $input['exactTaxAmount'], 0);
             $taxDiff = round($exactTax - $totalTaxAmount, 0);
-            if ($taxDiff != 0.0 && abs($taxDiff) <= 50) {
+            if ($taxDiff != 0.0) {
                 $maxIdx = 0;
                 foreach ($builtItems as $idx => $it) {
                     if ($it['itemTotalAmountAfterDiscount'] > $builtItems[$maxIdx]['itemTotalAmountAfterDiscount']) {
                         $maxIdx = $idx;
                     }
                 }
-                $builtItems[$maxIdx]['taxAmount'] = round($builtItems[$maxIdx]['taxAmount'] + $taxDiff, 0);
-                $builtItems[$maxIdx]['itemTotalAmountWithTax'] = round(
-                    $builtItems[$maxIdx]['itemTotalAmountAfterDiscount'] + $builtItems[$maxIdx]['taxAmount'],
-                    0
-                );
-                $totalTaxAmount = $exactTax;
-                $taxKey = (string) $builtItems[$maxIdx]['taxPercentage'];
-                if (isset($taxGroups[$taxKey])) {
-                    $taxGroups[$taxKey]['taxAmount'] = round($taxGroups[$taxKey]['taxAmount'] + $taxDiff, 0);
+                if (($builtItems[$maxIdx]['taxAmount'] + $taxDiff) >= 0) {
+                    $builtItems[$maxIdx]['taxAmount'] = round($builtItems[$maxIdx]['taxAmount'] + $taxDiff, 0);
+                    $builtItems[$maxIdx]['itemTotalAmountWithTax'] = round(
+                        $builtItems[$maxIdx]['itemTotalAmountAfterDiscount'] + $builtItems[$maxIdx]['taxAmount'],
+                        0
+                    );
+                    $totalTaxAmount = $exactTax;
+                    $taxKey = (string) $builtItems[$maxIdx]['taxPercentage'];
+                    if (isset($taxGroups[$taxKey])) {
+                        $taxGroups[$taxKey]['taxAmount'] = round($taxGroups[$taxKey]['taxAmount'] + $taxDiff, 0);
+                    }
                 }
             }
         }
