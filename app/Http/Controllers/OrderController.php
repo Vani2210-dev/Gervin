@@ -72,7 +72,8 @@ class OrderController extends Controller
 
     public function index(Request $request)
     {
-        $perPage = max(1, min(500, (int) $request->input('per_page', 10)));
+        $defaultPerPage = ($request->boolean('invoice_mode') || $request->filled('accounting_voucher_ids')) ? 100 : 10;
+        $perPage = max(1, min(500, (int) $request->input('per_page', $defaultPerPage)));
         $search  = $request->input('search', '');
 
         $user = auth()->user();
@@ -327,6 +328,16 @@ class OrderController extends Controller
             })
             ->when($request->filled('filter_customer_id'), function ($q) use ($request) {
                 $q->where('customer_id', $request->filter_customer_id);
+            })
+            ->when(!$request->filled('filter_customer_id') && $request->filled('filter_customer_ids'), function ($q) use ($request) {
+                $rawIds = $request->input('filter_customer_ids', '');
+                if (is_string($rawIds)) {
+                    $rawIds = preg_split('/[\s,]+/', trim($rawIds), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                }
+                $ids = array_values(array_unique(array_filter(array_map('intval', (array) $rawIds))));
+                if (!empty($ids)) {
+                    $q->whereIn('customer_id', $ids);
+                }
             })
             ->when($request->filled('filter_market_group_id'), function ($q) use ($request) {
                 $q->whereHas('customer', function ($cq) use ($request) {

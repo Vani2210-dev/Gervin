@@ -100,21 +100,23 @@ class ElectronicInvoiceController extends Controller
 
         $vinvoiceConfig = VinvoiceClient::loadConfig();
         $vatPercent = (float) ($request->input('vat_percent', $vinvoiceConfig['default_vat_percent'] ?? 10));
-        $data = $this->summaryService->buildPrepareData($orderIds, $voucherIds, $vatPercent);
+        $groupsData = $this->summaryService->buildPrepareGroups($orderIds, $voucherIds, $vatPercent);
 
-        if ($data['orders']->isEmpty()) {
+        if ($groupsData['orders']->isEmpty() || empty($groupsData['groups'])) {
             return redirect()->route('orders.index', ['invoice_mode' => 1])
                 ->with('error', 'Không tìm thấy đơn hàng hợp lệ trong danh sách đã chọn.');
         }
 
         $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'address', 'phone']);
+        $firstGroup = $groupsData['groups'][0];
 
         return view('invoices.prepare', [
-            'prepareData'    => $data,
-            'orderIds'       => $orderIds,
-            'voucherIds'     => $voucherIds,
-            'vinvoiceConfig' => $vinvoiceConfig,
-            'customers'      => $customers,
+            'prepareData'       => $firstGroup,
+            'groupsData'        => $groupsData,
+            'orderIds'          => $orderIds,
+            'voucherIds'        => $voucherIds,
+            'vinvoiceConfig'    => $vinvoiceConfig,
+            'customers'         => $customers,
         ]);
     }
 

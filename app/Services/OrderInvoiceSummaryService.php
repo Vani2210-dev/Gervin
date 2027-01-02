@@ -41,6 +41,131 @@ class OrderInvoiceSummaryService
                 ->orderBy('id')
                 ->get();
 
+        return $this->buildDataFromCollections($orders, $vouchers, $vatPercent);
+    }
+
+    /**
+     * Tách danh sách đơn hàng & dòng tiền đã chọn thành từng nhóm theo từng Khách hàng (mỗi khách = 1 tab hóa đơn).
+     *
+     * @param array<int> $orderIds
+     * @param array<int> $voucherIds
+     */
+    public function buildPrepareGroups(array $orderIds, array $voucherIds = [], float $vatPercent = 10.0): array
+    {
+        $cleanOrderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
+        $cleanVoucherIds = array_values(array_unique(array_filter(array_map('intval', $voucherIds))));
+
+        $orders = empty($cleanOrderIds)
+            ? collect()
+            : Order::with([
+                'customer:id,customer_code,name,phone,address,market_group_id',
+                'supplies.items',
+                'supplies.glassItems',
+                'paymentDetails',
+            ])
+                ->whereIn('id', $cleanOrderIds)
+                ->orderBy('order_date')
+                ->orderBy('id')
+                ->get();
+
+        $vouchers = empty($cleanVoucherIds)
+            ? collect()
+            : AccountingVoucher::with(['customer:id,customer_code,name,phone,address'])
+                ->whereIn('id', $cleanVoucherIds)
+                ->orderBy('accounting_date')
+                ->orderBy('id')
+                ->get();
+
+        $orderBuckets = [];
+        $codeToBucketKey = [];
+
+        foreach ($orders as $order) {
+            if ($order->customer_id) {
+                $key = 'cust_' . $order->customer_id;
+                $cCode = mb_strtoupper(trim((string) ($order->customer?->customer_code ?? '')), 'UTF-8');
+                if ($cCode !== '') {
+                    $codeToBucketKey[$cCode] = $key;
+                }
+            } else {
+                $guestName = mb_strtolower(trim((string) ($order->customer_name ?: ('order_' . $order->id))), 'UTF-8');
+                $key = 'guest_' . md5($guestName);
+            }
+
+            if (!isset($orderBuckets[$key])) {
+                $orderBuckets[$key] = [
+                    'key'      => $key,
+                    'orders'   => collect(),
+                    'vouchers' => collect(),
+                ];
+            }
+            $orderBuckets[$key]['orders']->push($order);
+        }
+
+        $unmatchedVouchers = collect();
+        foreach ($vouchers as $vc) {
+            $matchedKey = null;
+            if ($vc->customer_id && isset($orderBuckets['cust_' . $vc->customer_id])) {
+                $matchedKey = 'cust_' . $vc->customer_id;
+            } elseif (!empty($vc->object_code)) {
+                $normObjCode = mb_strtoupper(trim((string) $vc->object_code), 'UTF-8');
+                if (isset($codeToBucketKey[$normObjCode])) {
+                    $matchedKey = $codeToBucketKey[$normObjCode];
+                }
+            }
+
+            if ($matchedKey === null && count($orderBuckets) === 1) {
+                $matchedKey = array_key_first($orderBuckets);
+            }
+
+            if ($matchedKey !== null) {
+                $orderBuckets[$matchedKey]['vouchers']->push($vc);
+            } else {
+                $unmatchedVouchers->push($vc);
+            }
+        }
+
+        $groups = [];
+        foreach ($orderBuckets as $bucket) {
+            $grpData = $this->buildDataFromCollections($bucket['orders'], $bucket['vouchers'], $vatPercent);
+            $primaryCustomer = $this->resolvePrimaryCustomer($bucket['orders'], $bucket['vouchers']);
+            $firstOrder = $bucket['orders']->first();
+
+            $customerCode = $primaryCustomer?->customer_code ?: '';
+            $customerName = $primaryCustomer?->name ?: ($firstOrder?->customer_name ?: ('Đơn ' . ($firstOrder?->order_code ?: '#' . $firstOrder?->id)));
+            $customerLabel = ($customerCode !== '' ? "[{$customerCode}] " : '') . $customerName;
+
+            $groups[] = [
+                'group_key'            => $bucket['key'],
+                'customer_id'          => $primaryCustomer?->id,
+                'customer_code'        => $customerCode,
+                'customer_name'        => $customerName,
+                'customer_label'       => $customerLabel,
+                'order_ids'            => $bucket['orders']->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                'voucher_ids'          => $bucket['vouchers']->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                'order_summaries'      => $grpData['order_summaries'],
+                'orders_total_amount'  => $grpData['orders_total_amount'],
+                'raw_items_total'      => $grpData['raw_items_total'],
+                'unmerged_items_count' => $grpData['unmerged_items_count'],
+                'vouchers_total'       => $grpData['vouchers_total'],
+                'target_with_vat'      => $grpData['target_with_vat'],
+                'vat_percent'          => $grpData['vat_percent'],
+                'pre_vat_amount'       => $grpData['pre_vat_amount'],
+                'tax_amount'           => $grpData['tax_amount'],
+                'calibrated_items'     => $grpData['calibrated_items'],
+                'buyer_defaults'       => $grpData['buyer_defaults'],
+            ];
+        }
+
+        return [
+            'orders'             => $orders,
+            'vouchers'           => $vouchers,
+            'unmatched_vouchers' => $unmatchedVouchers,
+            'groups'             => $groups,
+        ];
+    }
+
+    private function buildDataFromCollections(Collection $orders, Collection $vouchers, float $vatPercent = 10.0): array
+    {
         $rawItems = [];
         $orderSummaries = [];
         $ordersTotalAmount = 0.0;
@@ -78,13 +203,10 @@ class OrderInvoiceSummaryService
             }
         }
 
-        // Tổng tiền chuyển vào từ các dòng tiền được chọn bên /accounting
-        // (Ưu tiên lấy tổng các chứng từ > 0, nếu chỉ chọn chứng từ âm/ròng thì lấy sum)
         $vouchersPositiveSum = (float) $vouchers->filter(fn ($v) => (float) $v->amount > 0)->sum('amount');
         $vouchersNetSum = (float) $vouchers->sum('amount');
         $vouchersTotal = $vouchersPositiveSum > 0 ? $vouchersPositiveSum : abs($vouchersNetSum);
 
-        // Tiền cuối sau VAT: ưu tiên lấy tiền chuyển vào (nếu có chọn dòng tiền > 0), không thì lấy tổng đơn hàng
         $targetWithVat = $vouchersTotal > 0 ? round($vouchersTotal, 0) : round($ordersTotalAmount, 0);
         if ($targetWithVat <= 0 && $rawItemsTotal > 0) {
             $targetWithVat = round($rawItemsTotal * (1 + $vatPercent / 100), 0);
@@ -94,7 +216,6 @@ class OrderInvoiceSummaryService
         $mergedItems = $this->mergeMonetaryLines($rawItems);
         $calibratedItems = $this->allocatePreVatAcrossItems($mergedItems, $vatCalc['pre_vat'], $vatPercent);
 
-        // Xác định thông tin người mua mặc định từ Khách hàng của đơn hàng / chứng từ
         $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
         $primaryVoucher = $vouchers->first();
 
@@ -106,15 +227,15 @@ class OrderInvoiceSummaryService
             'merged_items'         => $mergedItems,
             'unmerged_items_count' => count($rawItems),
             'calibrated_items'     => $calibratedItems,
-            'orders_total_amount' => round($ordersTotalAmount, 0),
-            'orders_discount_sum' => round($ordersDiscountTotal, 0),
-            'raw_items_total'     => round($rawItemsTotal, 0),
-            'vouchers_total'      => round($vouchersTotal, 0),
-            'target_with_vat'     => $vatCalc['with_vat'],
-            'vat_percent'         => $vatPercent,
-            'pre_vat_amount'      => $vatCalc['pre_vat'],
-            'tax_amount'          => $vatCalc['tax_amount'],
-            'buyer_defaults'      => [
+            'orders_total_amount'  => round($ordersTotalAmount, 0),
+            'orders_discount_sum'  => round($ordersDiscountTotal, 0),
+            'raw_items_total'      => round($rawItemsTotal, 0),
+            'vouchers_total'       => round($vouchersTotal, 0),
+            'target_with_vat'      => $vatCalc['with_vat'],
+            'vat_percent'          => $vatPercent,
+            'pre_vat_amount'       => $vatCalc['pre_vat'],
+            'tax_amount'           => $vatCalc['tax_amount'],
+            'buyer_defaults'       => [
                 'customer_id'      => $primaryCustomer?->id,
                 'buyerName'        => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ($orders->first()?->customer_name ?: '')),
                 'buyerLegalName'   => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ''),

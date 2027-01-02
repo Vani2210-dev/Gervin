@@ -6,6 +6,12 @@
 
 @section('content')
 
+@php
+    $allGroups = $groupsData['groups'] ?? [$prepareData];
+    $unmatchedVouchers = $groupsData['unmatched_vouchers'] ?? collect();
+    $isMultiCustomer = count($allGroups) > 1;
+@endphp
+
 <div class="grid grid-cols-12 gap-y-3">
     {{-- Header Bar --}}
     <div class="col-span-12">
@@ -15,17 +21,31 @@
                     <iconify-icon icon="hugeicons:invoice-03"></iconify-icon>
                 </div>
                 <div class="min-w-0">
-                    <h5 class="text-sm font-bold text-neutral-900 m-0">Xuất Hóa đơn điện tử V-Invoice</h5>
-                    <p class="text-[11px] text-neutral-500 m-0 mt-0.5 truncate">
+                    <h5 class="text-sm font-bold text-neutral-900 m-0 flex items-center gap-2 flex-wrap">
+                        <span>Xuất Hóa đơn điện tử V-Invoice</span>
+                        @if($isMultiCustomer)
+                            <span id="multiTabProgressBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                                0/{{ count($allGroups) }} khách đã lưu
+                            </span>
+                        @endif
+                    </h5>
+                    <p id="prepareHeaderSummary" class="text-[11px] text-neutral-500 m-0 mt-0.5 truncate">
                         {{ count($prepareData['order_summaries']) }} đơn (<strong>{{ collect($prepareData['order_summaries'])->pluck('order_code')->implode(', ') }}</strong>)
                         • Tổng đơn: <strong class="text-primary-700">{{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫</strong>
-                        @if($prepareData['vouchers']->isNotEmpty())
-                            • {{ $prepareData['vouchers']->count() }} dòng tiền KT: <strong class="text-emerald-700">{{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫</strong>
+                        @if(($prepareData['vouchers_total'] ?? 0) > 0)
+                            • {{ count($prepareData['voucher_ids'] ?? []) }} dòng tiền KT: <strong class="text-emerald-700">{{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫</strong>
                         @endif
                     </p>
                 </div>
             </div>
             <div class="flex items-center flex-wrap gap-1.5">
+                @if($isMultiCustomer)
+                <button type="button" id="btnSaveAllDrafts" onclick="saveAllPendingDrafts()"
+                    class="btn btn-sm bg-sky-600 hover:bg-sky-700 text-white rounded-lg px-3 py-1.5 text-xs font-bold flex items-center gap-1 shadow-xs">
+                    <iconify-icon icon="lucide:save-all" class="text-sm"></iconify-icon>
+                    <span>Lưu nháp tất cả ({{ count($allGroups) }} khách)</span>
+                </button>
+                @endif
                 <a href="{{ route('orders.index', array_filter(['invoice_mode' => 1, 'accounting_voucher_ids' => !empty($voucherIds) ? implode(',', $voucherIds) : null])) }}"
                     class="btn btn-sm bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1">
                     <iconify-icon icon="lucide:arrow-left" class="text-sm"></iconify-icon>
@@ -44,6 +64,27 @@
             </div>
         </div>
     </div>
+
+    @if($unmatchedVouchers->isNotEmpty())
+    <div class="col-span-12">
+        <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 text-xs text-amber-800 flex items-center gap-2">
+            <iconify-icon icon="lucide:alert-triangle" class="text-base text-amber-600 shrink-0"></iconify-icon>
+            <span>
+                Lưu ý: Có <strong>{{ $unmatchedVouchers->count() }}</strong> chứng từ dòng tiền chưa có đơn hàng tương ứng được tích chọn
+                (<strong>{{ $unmatchedVouchers->map(fn($v) => ($v->voucher_code ?: '#'.$v->id) . ' - ' . ($v->customer?->name ?: $v->object_name))->implode(', ') }}</strong>), nên chưa tự ghép vào tab khách hàng.
+            </span>
+        </div>
+    </div>
+    @endif
+
+    @if($isMultiCustomer)
+    {{-- Customer Tabs Switcher --}}
+    <div class="col-span-12">
+        <div class="bg-white border border-neutral-200 rounded-xl p-2 shadow-sm">
+            <div id="customerTabsBar" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+    </div>
+    @endif
 
     {{-- Thanh quy đổi gọn: Tiền cuối Sau VAT <-> Trước VAT 10% --}}
     <div class="col-span-12">
@@ -71,16 +112,16 @@
                     </select>
                 </div>
 
-                <div class="flex items-center gap-1.5">
-                    @if($prepareData['vouchers_total'] > 0)
-                    <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['vouchers_total'] }})"
-                        class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 whitespace-nowrap">
-                        = Tiền về ({{ number_format($prepareData['vouchers_total'], 0, ',', '.') }}₫)
+                <div class="flex items-center gap-1.5" id="quickTargetButtonsWrap">
+                    <button type="button" id="btnQuickVoucherAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
+                        data-amt="{{ (float) ($prepareData['vouchers_total'] ?? 0) }}"
+                        class="{{ ($prepareData['vouchers_total'] ?? 0) > 0 ? '' : 'hidden' }} text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 whitespace-nowrap">
+                        = Tiền về ({{ number_format($prepareData['vouchers_total'] ?? 0, 0, ',', '.') }}₫)
                     </button>
-                    @endif
-                    <button type="button" onclick="applyQuickTargetAmount({{ (float) $prepareData['orders_total_amount'] }})"
+                    <button type="button" id="btnQuickOrdersAmount" onclick="applyQuickTargetAmount(Number(this.dataset.amt || 0))"
+                        data-amt="{{ (float) ($prepareData['orders_total_amount'] ?? 0) }}"
                         class="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-800 whitespace-nowrap">
-                        = Tổng đơn ({{ number_format($prepareData['orders_total_amount'], 0, ',', '.') }}₫)
+                        = Tổng đơn ({{ number_format($prepareData['orders_total_amount'] ?? 0, 0, ',', '.') }}₫)
                     </button>
                 </div>
             </div>
@@ -216,7 +257,7 @@
             <div class="px-5 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2 bg-neutral-50/70">
                 <div>
                     <h6 class="text-sm font-bold text-neutral-800 m-0">Chi tiết các dòng có tiền trên hóa đơn</h6>
-                    <p class="text-[11px] text-neutral-500 m-0">
+                    <p id="itemTableSummaryNote" class="text-[11px] text-neutral-500 m-0">
                         Đã tự gộp từ <strong>{{ $prepareData['unmerged_items_count'] ?? count($prepareData['calibrated_items']) }}</strong> dòng gốc thành <strong>{{ count($prepareData['calibrated_items']) }}</strong> dòng theo màu &amp; dịch vụ
                         • Tổng gốc: <strong>{{ number_format($prepareData['raw_items_total'], 0, ',', '.') }}₫</strong>
                         • Bỏ qua dòng 0₫
@@ -340,20 +381,60 @@
     };
     let currentInvoiceMode = @json($vinvoiceConfig['default_mode'] ?? 'tpt');
     let currentTransactionUuid = '';
-    const SOURCE_ORDER_IDS = @json($orderIds);
-    const SOURCE_ORDER_CODES = @json(collect($prepareData['order_summaries'])->pluck('order_code')->values()->all());
-    const SOURCE_VOUCHER_IDS = @json($voucherIds);
+    const DEFAULT_INV_MODE = currentInvoiceMode;
 
-    let invoiceItems = @json($prepareData['calibrated_items']).map(row => ({
-        itemCode: row.itemCode || 'SP',
-        itemName: row.itemName || '',
-        order_code: row.order_code || '',
-        unitName: row.unitName || 'Lô',
-        quantity: Number(row.quantity || 1),
-        unitPrice: Number(row.unitPrice || 0),
-        amount: Math.round(Number(row.amount || 0)),
-        raw_amount: Math.round(Number(row.raw_amount || row.amount || 0)),
+    const invoiceGroups = @json($allGroups).map((grp, idx) => ({
+        group_index: idx,
+        group_key: grp.group_key || ('g_' + idx),
+        customer_id: grp.customer_id || '',
+        customer_code: grp.customer_code || '',
+        customer_name: grp.customer_name || ('Khách ' + (idx + 1)),
+        customer_label: grp.customer_label || grp.customer_name || ('Khách ' + (idx + 1)),
+        order_ids: grp.order_ids || [],
+        voucher_ids: grp.voucher_ids || [],
+        order_summaries: grp.order_summaries || [],
+        order_codes: (grp.order_summaries || []).map(o => o.order_code),
+        orders_total_amount: Math.round(Number(grp.orders_total_amount || 0)),
+        raw_items_total: Math.round(Number(grp.raw_items_total || 0)),
+        unmerged_items_count: Number(grp.unmerged_items_count || 0),
+        vouchers_total: Math.round(Number(grp.vouchers_total || 0)),
+        target_total_with_tax: Math.round(Number(grp.target_with_vat || 0)),
+        vat_percent: Number(grp.vat_percent ?? 10),
+        mode: DEFAULT_INV_MODE,
+        invoice_type: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceType || '1',
+        template_code: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).templateCode || '',
+        invoice_series: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceSeries || '',
+        buyer_name: grp.buyer_defaults?.buyerName || '',
+        buyer_legal_name: grp.buyer_defaults?.buyerLegalName || '',
+        buyer_tax_code: grp.buyer_defaults?.buyerTaxCode || '',
+        buyer_address: grp.buyer_defaults?.buyerAddressLine || '',
+        buyer_email: grp.buyer_defaults?.buyerEmail || '',
+        buyer_phone: grp.buyer_defaults?.buyerPhoneNumber || '',
+        payment_method: 'TM/CK',
+        payment_status: true,
+        invoice_note: '',
+        transaction_uuid: '',
+        invoice_id: null,
+        invoice_no: '',
+        save_status: 'pending', // pending | draft | issued | failed
+        error_message: '',
+        items: (grp.calibrated_items || []).map(row => ({
+            itemCode: row.itemCode || 'SP',
+            itemName: row.itemName || '',
+            order_code: row.order_code || '',
+            unitName: row.unitName || 'Lô',
+            quantity: Number(row.quantity || 1),
+            unitPrice: Number(row.unitPrice || 0),
+            amount: Math.round(Number(row.amount || 0)),
+            raw_amount: Math.round(Number(row.raw_amount || row.amount || 0)),
+        })),
     }));
+
+    let activeGroupIdx = 0;
+    let SOURCE_ORDER_IDS = invoiceGroups[0]?.order_ids || [];
+    let SOURCE_ORDER_CODES = invoiceGroups[0]?.order_codes || [];
+    let SOURCE_VOUCHER_IDS = invoiceGroups[0]?.voucher_ids || [];
+    let invoiceItems = invoiceGroups[0]?.items || [];
 
     function fmtVnd(n) {
         return Math.round(Number(n || 0)).toLocaleString('vi-VN') + '₫';
@@ -668,33 +749,189 @@
         if (phone) document.getElementById('inv_buyer_phone').value = phone;
     }
 
-    function collectVinvoicePayload() {
-        const vatPct = getVatRate();
-        const targetWithVat = getTargetWithVat();
+    function persistActiveTabState() {
+        const grp = invoiceGroups[activeGroupIdx];
+        if (!grp) return;
+        grp.mode = currentInvoiceMode;
+        grp.invoice_type = document.getElementById('inv_invoice_type').value.trim();
+        grp.template_code = document.getElementById('inv_template_code').value.trim();
+        grp.invoice_series = document.getElementById('inv_invoice_series').value.trim();
+        grp.customer_id = document.getElementById('inv_customer_id').value || '';
+        grp.buyer_name = document.getElementById('inv_buyer_name').value.trim();
+        grp.buyer_legal_name = document.getElementById('inv_buyer_legal_name').value.trim();
+        grp.buyer_tax_code = document.getElementById('inv_buyer_tax_code').value.trim();
+        grp.buyer_address = document.getElementById('inv_buyer_address').value.trim();
+        grp.buyer_email = document.getElementById('inv_buyer_email').value.trim();
+        grp.buyer_phone = document.getElementById('inv_buyer_phone').value.trim();
+        grp.payment_method = document.getElementById('inv_payment_method').value;
+        grp.payment_status = document.getElementById('inv_payment_status').checked;
+        grp.invoice_note = document.getElementById('inv_note').value.trim();
+        grp.target_total_with_tax = getTargetWithVat();
+        grp.vat_percent = getVatRate();
+        grp.transaction_uuid = currentTransactionUuid || grp.transaction_uuid || '';
+        grp.items = invoiceItems;
+    }
+
+    function applyModeVisualOnly(mode) {
+        currentInvoiceMode = mode;
+        const btnTpt = document.getElementById('btnModeTpt');
+        const btnMpt = document.getElementById('btnModeMpt');
+        if (mode === 'mpt') {
+            btnMpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition bg-purple-600 text-white shadow-xs';
+            btnTpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition text-neutral-600';
+        } else {
+            btnTpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition bg-blue-600 text-white shadow-xs';
+            btnMpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition text-neutral-600';
+        }
+    }
+
+    function loadTabIntoForm(idx) {
+        const grp = invoiceGroups[idx];
+        if (!grp) return;
+        activeGroupIdx = idx;
+
+        SOURCE_ORDER_IDS = grp.order_ids || [];
+        SOURCE_ORDER_CODES = grp.order_codes || [];
+        SOURCE_VOUCHER_IDS = grp.voucher_ids || [];
+        invoiceItems = grp.items || [];
+        currentTransactionUuid = grp.transaction_uuid || '';
+
+        applyModeVisualOnly(grp.mode || 'tpt');
+        document.getElementById('inv_invoice_type').value = grp.invoice_type || '1';
+        document.getElementById('inv_template_code').value = grp.template_code || '';
+        document.getElementById('inv_invoice_series').value = grp.invoice_series || '';
+        document.getElementById('inv_customer_id').value = grp.customer_id || '';
+        document.getElementById('inv_buyer_name').value = grp.buyer_name || '';
+        document.getElementById('inv_buyer_legal_name').value = grp.buyer_legal_name || '';
+        document.getElementById('inv_buyer_tax_code').value = grp.buyer_tax_code || '';
+        document.getElementById('inv_buyer_address').value = grp.buyer_address || '';
+        document.getElementById('inv_buyer_email').value = grp.buyer_email || '';
+        document.getElementById('inv_buyer_phone').value = grp.buyer_phone || '';
+        document.getElementById('inv_payment_method').value = grp.payment_method || 'TM/CK';
+        document.getElementById('inv_payment_status').checked = grp.payment_status !== false;
+        document.getElementById('inv_note').value = grp.invoice_note || '';
+        document.getElementById('inv_note').placeholder = SOURCE_ORDER_CODES.length
+            ? ('VD: Theo đơn hàng ' + SOURCE_ORDER_CODES.join(', '))
+            : 'Ghi chú hóa đơn';
+
+        document.getElementById('targetTotalWithVatInput').value = Math.round(grp.target_total_with_tax || 0).toLocaleString('vi-VN');
+        document.getElementById('vatPercentSelect').value = String(grp.vat_percent ?? 10);
+
+        const quickVc = document.getElementById('btnQuickVoucherAmount');
+        if (quickVc) {
+            quickVc.dataset.amt = String(grp.vouchers_total || 0);
+            quickVc.textContent = `= Tiền về (${fmtVnd(grp.vouchers_total || 0)})`;
+            quickVc.classList.toggle('hidden', !(grp.vouchers_total > 0));
+        }
+        const quickOrd = document.getElementById('btnQuickOrdersAmount');
+        if (quickOrd) {
+            quickOrd.dataset.amt = String(grp.orders_total_amount || 0);
+            quickOrd.textContent = `= Tổng đơn (${fmtVnd(grp.orders_total_amount || 0)})`;
+        }
+
+        const headerSum = document.getElementById('prepareHeaderSummary');
+        if (headerSum) {
+            const voucherPart = grp.vouchers_total > 0
+                ? ` • ${grp.voucher_ids.length} dòng tiền KT: <strong class="text-emerald-700">${fmtVnd(grp.vouchers_total)}</strong>`
+                : '';
+            headerSum.innerHTML = `<strong class="text-indigo-700">${escapeHtml(grp.customer_label)}</strong> • ${grp.order_summaries.length} đơn (<strong>${escapeHtml(SOURCE_ORDER_CODES.join(', '))}</strong>) • Tổng đơn: <strong class="text-primary-700">${fmtVnd(grp.orders_total_amount)}</strong>${voucherPart}`;
+        }
+
+        const noteEl = document.getElementById('itemTableSummaryNote');
+        if (noteEl) {
+            noteEl.innerHTML = `Đã tự gộp từ <strong>${grp.unmerged_items_count || invoiceItems.length}</strong> dòng gốc thành <strong>${invoiceItems.length}</strong> dòng theo màu &amp; dịch vụ • Tổng gốc: <strong>${fmtVnd(grp.raw_items_total)}</strong> • Bỏ qua dòng 0₫`;
+        }
+
+        renderCustomerTabs();
+        renderInvoiceItems();
+    }
+
+    function switchCustomerTab(idx) {
+        if (idx === activeGroupIdx) return;
+        persistActiveTabState();
+        loadTabIntoForm(idx);
+    }
+
+    function renderCustomerTabs() {
+        const bar = document.getElementById('customerTabsBar');
+        const prog = document.getElementById('multiTabProgressBadge');
+        const doneCount = invoiceGroups.filter(g => g.save_status === 'draft' || g.save_status === 'issued').length;
+        if (prog) {
+            prog.textContent = `${doneCount}/${invoiceGroups.length} khách đã lưu`;
+        }
+        if (!bar) return;
+
+        bar.innerHTML = invoiceGroups.map((g, idx) => {
+            const isActive = idx === activeGroupIdx;
+            let statusBadge = '<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-neutral-200/80 text-neutral-600">Chưa lưu</span>';
+            if (g.save_status === 'draft') {
+                statusBadge = '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-sky-100 text-sky-700">✓ Đã lưu nháp</span>';
+            } else if (g.save_status === 'issued') {
+                statusBadge = `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">✓ Đã PH${g.invoice_no ? ' #' + escapeHtml(g.invoice_no) : ''}</span>`;
+            } else if (g.save_status === 'failed') {
+                statusBadge = '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-danger-100 text-danger-700">! Lỗi</span>';
+            }
+
+            const activeCls = isActive
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                : 'bg-neutral-50 hover:bg-indigo-50 text-neutral-800 border-neutral-200';
+            const subTextCls = isActive ? 'text-indigo-100' : 'text-neutral-500';
+
+            return `
+            <button type="button" onclick="switchCustomerTab(${idx})"
+                class="px-3 py-2 rounded-lg border text-left transition flex items-center gap-2 ${activeCls}">
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate max-w-[200px]">${idx + 1}. ${escapeHtml(g.customer_label)}</div>
+                    <div class="text-[11px] ${subTextCls} font-medium">${g.order_ids.length} đơn • ${fmtVnd(g.target_total_with_tax)}</div>
+                </div>
+                ${statusBadge}
+            </button>`;
+        }).join('');
+    }
+
+    function collectPayloadForGroup(grp) {
+        const vatPct = Number(grp.vat_percent ?? 10);
+        const targetWithVat = Math.round(Number(grp.target_total_with_tax || 0));
         const rev = computeReverseVat(targetWithVat, vatPct);
-        const taxes = computeItemsTaxes(vatPct, rev);
+        const items = grp.items || [];
+        let taxes = items.map(() => 0);
+        if (vatPct > 0 && items.length > 0) {
+            taxes = items.map(r => Math.round((r.amount || 0) * vatPct / 100));
+            const itemsPre = items.reduce((s, r) => s + Math.round(r.amount || 0), 0);
+            if (Math.abs(itemsPre - rev.preVat) <= 5) {
+                const taxSum = taxes.reduce((s, t) => s + t, 0);
+                const diff = rev.tax - taxSum;
+                if (diff !== 0 && Math.abs(diff) <= 50) {
+                    let maxIdx = 0;
+                    items.forEach((r, i) => {
+                        if ((r.amount || 0) > (items[maxIdx].amount || 0)) maxIdx = i;
+                    });
+                    taxes[maxIdx] += diff;
+                }
+            }
+        }
 
         return {
-            mode: currentInvoiceMode,
+            mode: grp.mode || 'tpt',
             vat_percent: vatPct,
             target_total_with_tax: targetWithVat,
-            transaction_uuid: currentTransactionUuid || null,
-            invoice_type: document.getElementById('inv_invoice_type').value.trim(),
-            template_code: document.getElementById('inv_template_code').value.trim(),
-            invoice_series: document.getElementById('inv_invoice_series').value.trim(),
-            customer_id: document.getElementById('inv_customer_id').value || null,
-            order_ids: SOURCE_ORDER_IDS,
-            accounting_voucher_ids: SOURCE_VOUCHER_IDS,
-            buyer_name: document.getElementById('inv_buyer_name').value.trim(),
-            buyer_legal_name: document.getElementById('inv_buyer_legal_name').value.trim(),
-            buyer_tax_code: document.getElementById('inv_buyer_tax_code').value.trim(),
-            buyer_address: document.getElementById('inv_buyer_address').value.trim(),
-            buyer_email: document.getElementById('inv_buyer_email').value.trim(),
-            buyer_phone: document.getElementById('inv_buyer_phone').value.trim(),
-            payment_method_name: document.getElementById('inv_payment_method').value,
-            payment_status: document.getElementById('inv_payment_status').checked,
-            invoice_note: document.getElementById('inv_note').value.trim(),
-            items: invoiceItems.map((r, idx) => ({
+            transaction_uuid: grp.transaction_uuid || null,
+            invoice_type: grp.invoice_type || '1',
+            template_code: grp.template_code || '',
+            invoice_series: grp.invoice_series || '',
+            customer_id: grp.customer_id || null,
+            order_ids: grp.order_ids || [],
+            accounting_voucher_ids: grp.voucher_ids || [],
+            buyer_name: grp.buyer_name || '',
+            buyer_legal_name: grp.buyer_legal_name || '',
+            buyer_tax_code: grp.buyer_tax_code || '',
+            buyer_address: grp.buyer_address || '',
+            buyer_email: grp.buyer_email || '',
+            buyer_phone: grp.buyer_phone || '',
+            payment_method_name: grp.payment_method || 'TM/CK',
+            payment_status: grp.payment_status !== false,
+            invoice_note: grp.invoice_note || '',
+            items: items.map((r, idx) => ({
                 itemCode: r.itemCode,
                 itemName: r.itemName,
                 unitName: r.unitName,
@@ -707,12 +944,18 @@
         };
     }
 
+    function collectVinvoicePayload() {
+        persistActiveTabState();
+        return collectPayloadForGroup(invoiceGroups[activeGroupIdx]);
+    }
+
     async function submitVinvoiceAction(kind) {
         if (invoiceItems.length === 0) {
             alert('Vui lòng có ít nhất 1 dòng hàng hóa/dịch vụ.');
             return;
         }
         const payload = collectVinvoicePayload();
+        const grp = invoiceGroups[activeGroupIdx];
         if (payload.target_total_with_tax <= 0) {
             alert('Số tiền xuất hóa đơn phải lớn hơn 0.');
             return;
@@ -723,6 +966,7 @@
             const buyer = payload.buyer_legal_name || payload.buyer_name || 'Khách lẻ';
             const ok = confirm(
                 `Xác nhận PHÁT HÀNH HÓA ĐƠN CHÍNH THỨC lên Viettel V-Invoice?\n\n` +
+                `- Khách hàng: ${grp.customer_label}\n` +
                 `- Chế độ: ${payload.mode.toUpperCase()} (${payload.template_code} / ${payload.invoice_series})\n` +
                 `- Người mua: ${buyer}\n` +
                 `- Tiền trước VAT: ${fmtVnd(rev.preVat)}\n` +
@@ -738,12 +982,12 @@
             issue: '{{ route("invoices.issue") }}',
         };
         const statusEl = document.getElementById('vinvoiceActionStatus');
-        const btnIds = ['btnPreviewVinvoice', 'btnSaveDraftVinvoice', 'btnIssueVinvoice'];
+        const btnIds = ['btnPreviewVinvoice', 'btnSaveDraftVinvoice', 'btnIssueVinvoice', 'btnSaveAllDrafts'];
         btnIds.forEach(id => {
             const b = document.getElementById(id);
             if (b) b.disabled = true;
         });
-        statusEl.textContent = 'Đang kết nối Viettel V-Invoice...';
+        statusEl.textContent = `Đang gửi Viettel V-Invoice cho ${grp.customer_label}...`;
 
         try {
             const res = await fetch(urls[kind], {
@@ -758,6 +1002,11 @@
             const data = await res.json();
 
             if (!res.ok || !data.ok) {
+                if (kind !== 'preview') {
+                    grp.save_status = 'failed';
+                    grp.error_message = data.message || 'Lỗi';
+                    renderCustomerTabs();
+                }
                 statusEl.innerHTML = `<span class="text-danger-600 font-bold">${escapeHtml(data.message || 'Thao tác thất bại.')}</span>`;
                 alert(data.message || 'Thao tác thất bại.');
                 return;
@@ -765,21 +1014,120 @@
 
             if (data.transaction_uuid) {
                 currentTransactionUuid = data.transaction_uuid;
+                grp.transaction_uuid = data.transaction_uuid;
             }
+            if (data.invoice_id) grp.invoice_id = data.invoice_id;
+            if (data.invoice_no) grp.invoice_no = data.invoice_no;
 
             if (kind === 'preview' && data.pdf_base64) {
-                statusEl.innerHTML = `<span class="text-emerald-700 font-bold">Đã tải xong bản xem trước PDF nháp.</span>`;
+                statusEl.innerHTML = `<span class="text-emerald-700 font-bold">Đã tải xong bản xem trước PDF nháp (${escapeHtml(grp.customer_label)}).</span>`;
                 openVinvoicePdfPreview(data.pdf_base64, data.file_name || 'preview.pdf');
             } else {
-                statusEl.innerHTML = `<span class="text-emerald-700 font-bold">${escapeHtml(data.message || 'Thành công')}</span>`;
-                alert(data.message || 'Thành công!');
-                if (data.redirect_url) {
-                    window.location.href = data.redirect_url;
+                grp.save_status = kind === 'issue' ? 'issued' : 'draft';
+                grp.error_message = '';
+                renderCustomerTabs();
+
+                const nextUnsavedIdx = invoiceGroups.findIndex((g, i) => i !== activeGroupIdx && (g.save_status === 'pending' || g.save_status === 'failed'));
+                if (invoiceGroups.length > 1 && nextUnsavedIdx !== -1) {
+                    statusEl.innerHTML = `<span class="text-emerald-700 font-bold">${escapeHtml(data.message || 'Đã lưu')} — đang chuyển sang khách tiếp theo: ${escapeHtml(invoiceGroups[nextUnsavedIdx].customer_label)}</span>`;
+                    loadTabIntoForm(nextUnsavedIdx);
+                } else if (invoiceGroups.length > 1) {
+                    statusEl.innerHTML = `<span class="text-emerald-700 font-bold">Hoàn tất toàn bộ ${invoiceGroups.length}/${invoiceGroups.length} khách! <a href="{{ route('invoices.index') }}" class="underline text-indigo-700 ml-1">Xem Lịch sử HĐ →</a></span>`;
+                    alert(`Đã lưu xong ${grp.customer_label} (${invoiceGroups.length}/${invoiceGroups.length} khách hoàn tất)!`);
+                } else {
+                    statusEl.innerHTML = `<span class="text-emerald-700 font-bold">${escapeHtml(data.message || 'Thành công')} <a href="{{ route('invoices.index') }}" class="underline text-indigo-700 ml-1">Xem Lịch sử HĐ →</a></span>`;
+                    alert(data.message || 'Thành công!');
+                    if (kind === 'issue' && data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                    }
                 }
             }
         } catch (err) {
             statusEl.innerHTML = '<span class="text-danger-600 font-bold">Lỗi kết nối đến máy chủ.</span>';
             alert('Lỗi kết nối đến máy chủ.');
+        } finally {
+            btnIds.forEach(id => {
+                const b = document.getElementById(id);
+                if (b) b.disabled = false;
+            });
+        }
+    }
+
+    async function saveAllPendingDrafts() {
+        persistActiveTabState();
+        const targets = invoiceGroups
+            .map((g, idx) => ({ grp: g, idx }))
+            .filter(x => x.grp.save_status === 'pending' || x.grp.save_status === 'failed');
+
+        if (targets.length === 0) {
+            alert('Tất cả các tab khách hàng đều đã được lưu nháp hoặc phát hành rồi.');
+            return;
+        }
+        if (!confirm(`Lưu nháp đồng loạt lên Viettel V-Invoice cho ${targets.length} khách hàng chưa lưu?`)) {
+            return;
+        }
+
+        const btnIds = ['btnPreviewVinvoice', 'btnSaveDraftVinvoice', 'btnIssueVinvoice', 'btnSaveAllDrafts'];
+        btnIds.forEach(id => {
+            const b = document.getElementById(id);
+            if (b) b.disabled = true;
+        });
+        const statusEl = document.getElementById('vinvoiceActionStatus');
+
+        let okCount = 0;
+        let failCount = 0;
+
+        try {
+            for (let step = 0; step < targets.length; step++) {
+                const { grp, idx } = targets[step];
+                if (!grp.items || grp.items.length === 0 || Number(grp.target_total_with_tax || 0) <= 0) {
+                    grp.save_status = 'failed';
+                    grp.error_message = 'Thiếu dòng hàng hoặc số tiền = 0';
+                    failCount++;
+                    renderCustomerTabs();
+                    continue;
+                }
+
+                statusEl.textContent = `Đang lưu nháp (${step + 1}/${targets.length}): ${grp.customer_label}...`;
+                const payload = collectPayloadForGroup(grp);
+
+                try {
+                    const res = await fetch('{{ route("invoices.save-draft") }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        },
+                        body: JSON.stringify(payload),
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.ok) {
+                        grp.save_status = 'draft';
+                        grp.error_message = '';
+                        if (data.transaction_uuid) grp.transaction_uuid = data.transaction_uuid;
+                        if (data.invoice_id) grp.invoice_id = data.invoice_id;
+                        okCount++;
+                    } else {
+                        grp.save_status = 'failed';
+                        grp.error_message = data.message || 'Lỗi V-Invoice';
+                        failCount++;
+                    }
+                } catch (err) {
+                    grp.save_status = 'failed';
+                    grp.error_message = 'Lỗi mạng';
+                    failCount++;
+                }
+                renderCustomerTabs();
+            }
+
+            if (failCount === 0) {
+                statusEl.innerHTML = `<span class="text-emerald-700 font-bold">Đã lưu nháp thành công ${okCount}/${targets.length} khách hàng! <a href="{{ route('invoices.index') }}" class="underline text-indigo-700 ml-1">Xem Lịch sử HĐ →</a></span>`;
+            } else {
+                statusEl.innerHTML = `<span class="text-amber-700 font-bold">Đã lưu nháp ${okCount} khách, lỗi ${failCount} khách (bấm vào tab Lỗi để kiểm tra).</span>`;
+            }
+            loadTabIntoForm(activeGroupIdx);
+            alert(`Hoàn tất lưu nháp hàng loạt: ${okCount} thành công${failCount > 0 ? ', ' + failCount + ' lỗi' : ''}.`);
         } finally {
             btnIds.forEach(id => {
                 const b = document.getElementById(id);
@@ -816,7 +1164,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        renderInvoiceItems();
+        loadTabIntoForm(0);
     });
 </script>
 @endsection

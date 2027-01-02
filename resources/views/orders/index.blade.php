@@ -28,50 +28,94 @@
                 $vTransferAmount = $vPosSum > 0 ? round($vPosSum) : round(abs($vNetSum));
                 $vPreVat10 = $vTransferAmount > 0 ? round($vTransferAmount / 1.1) : 0;
                 $vTax10 = $vTransferAmount - $vPreVat10;
+
+                // Gom nhóm chứng từ theo khách hàng để hiển thị chip lọc nhanh theo từng khách
+                $voucherCustomerChips = [];
+                foreach (($invoiceVouchers ?? collect()) as $vc) {
+                    $cId = $vc->customer_id ? (string) $vc->customer_id : ('unlinked_' . mb_strtolower(trim((string) ($vc->object_name ?: $vc->id))));
+                    if (!isset($voucherCustomerChips[$cId])) {
+                        $voucherCustomerChips[$cId] = [
+                            'customer_id' => $vc->customer_id,
+                            'label'       => $vc->customer?->name ?: ($vc->object_name ?: ('Chứng từ #' . $vc->id)),
+                            'count'       => 0,
+                            'amount'      => 0.0,
+                        ];
+                    }
+                    $voucherCustomerChips[$cId]['count']++;
+                    $amt = (float) $vc->amount;
+                    $voucherCustomerChips[$cId]['amount'] += ($amt > 0 ? $amt : 0);
+                }
+                $allSelectedVoucherCustIds = collect($voucherCustomerChips)->pluck('customer_id')->filter()->values()->all();
             @endphp
-            <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0 flex-1">
-                    <span class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                        <iconify-icon icon="hugeicons:invoice-03" class="text-2xl"></iconify-icon>
-                    </span>
-                    <div class="min-w-0">
-                        <div class="flex items-center flex-wrap gap-2">
-                            <span class="text-sm font-bold text-indigo-950">Chế độ Chọn đơn Xuất hóa đơn V-Invoice</span>
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">Tích chọn ít nhất 1 đơn hàng</span>
-                        </div>
-                        @if(isset($invoiceVouchers) && $invoiceVouchers->isNotEmpty())
-                            <div class="mt-1.5 text-xs text-indigo-900 flex flex-wrap items-center gap-x-4 gap-y-1">
-                                <span>
-                                    Dòng tiền đã chọn ({{ $invoiceVouchers->count() }} CT):
-                                    <strong>{{ $invoiceVouchers->pluck('voucher_code')->filter()->implode(', ') ?: 'Chứng từ #' . $invoiceVouchers->pluck('id')->implode(', #') }}</strong>
-                                </span>
-                                <span>Tiền chuyển vào (Sau VAT): <strong class="text-emerald-700">{{ number_format($vTransferAmount, 0, ',', '.') }}₫</strong></span>
-                                <span>Trước VAT (10%): <strong>{{ number_format($vPreVat10, 0, ',', '.') }}₫</strong></span>
-                                <span>Thuế VAT (10%): <strong>{{ number_format($vTax10, 0, ',', '.') }}₫</strong></span>
+            <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-start gap-3 min-w-0 flex-1">
+                        <span class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                            <iconify-icon icon="hugeicons:invoice-03" class="text-2xl"></iconify-icon>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="flex items-center flex-wrap gap-2">
+                                <span class="text-sm font-bold text-indigo-950">Chế độ Chọn đơn Xuất hóa đơn V-Invoice</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">Tích chọn nhiều đơn (cùng hoặc nhiều khách đều tự tách tab)</span>
                             </div>
-                        @else
-                            <p class="mt-1 mb-0 text-xs text-indigo-800">
-                                Chưa chọn dòng tiền bên Kế toán — hệ thống sẽ tự tổng hợp theo các đơn hàng bạn chọn (vẫn cho phép nhập lại Tiền chuyển vào sau VAT ở bước tiếp theo).
-                            </p>
+                            @if(isset($invoiceVouchers) && $invoiceVouchers->isNotEmpty())
+                                <div class="mt-1.5 text-xs text-indigo-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+                                    <span>
+                                        Dòng tiền đã chọn ({{ $invoiceVouchers->count() }} CT • {{ count($voucherCustomerChips) }} khách):
+                                        <strong>{{ $invoiceVouchers->pluck('voucher_code')->filter()->implode(', ') ?: 'Chứng từ #' . $invoiceVouchers->pluck('id')->implode(', #') }}</strong>
+                                    </span>
+                                    <span>Tổng tiền vào: <strong class="text-emerald-700">{{ number_format($vTransferAmount, 0, ',', '.') }}₫</strong></span>
+                                    <span>Trước VAT (10%): <strong>{{ number_format($vPreVat10, 0, ',', '.') }}₫</strong></span>
+                                    <span>Thuế VAT (10%): <strong>{{ number_format($vTax10, 0, ',', '.') }}₫</strong></span>
+                                </div>
+                            @else
+                                <p class="mt-1 mb-0 text-xs text-indigo-800">
+                                    Chưa chọn dòng tiền bên Kế toán — có thể tích chọn nhiều đơn của 1 hoặc nhiều khách hàng, hệ thống tự tách thành từng tab theo khách để xuất dần.
+                                </p>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        @if(request()->filled('filter_customer_id') || request()->filled('filter_customer_ids'))
+                        <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'filter_customer_ids', 'page'])) }}"
+                           class="btn btn-sm bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                            Hiện đơn tất cả KH
+                        </a>
                         @endif
+                        <a href="{{ route('accounting.index') }}"
+                           onclick="clearInvoiceOrderStorage()"
+                           class="btn btn-sm bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                            ← Về Kế toán
+                        </a>
+                        <a href="{{ route('orders.index') }}"
+                           onclick="clearInvoiceOrderStorage()"
+                           class="btn btn-sm bg-neutral-700 hover:bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">
+                            Thoát chế độ xuất HĐ
+                        </a>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                    @if(request()->filled('filter_customer_id'))
-                    <a href="{{ route('orders.index', request()->except(['filter_customer_id', 'page'])) }}"
-                       class="btn btn-sm bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        Hiện đơn tất cả KH
+
+                @if(count($voucherCustomerChips) > 1)
+                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70">
+                    <span class="text-[11px] font-bold text-indigo-800 mr-1">Lọc nhanh theo khách đã chọn:</span>
+                    <a href="{{ route('orders.index', array_merge(request()->except(['filter_customer_id', 'page']), ['filter_customer_ids' => implode(',', $allSelectedVoucherCustIds)])) }}"
+                       class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition {{ !request()->filled('filter_customer_id') && request()->filled('filter_customer_ids') ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100' }}">
+                        Tất cả {{ count($allSelectedVoucherCustIds) }} KH
                     </a>
-                    @endif
-                    <a href="{{ route('accounting.index') }}"
-                       class="btn btn-sm bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        ← Về Kế toán
-                    </a>
-                    <a href="{{ route('orders.index') }}"
-                       class="btn btn-sm bg-neutral-700 hover:bg-neutral-800 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">
-                        Thoát chế độ xuất HĐ
-                    </a>
+                    @foreach($voucherCustomerChips as $chip)
+                        @if($chip['customer_id'])
+                        <a href="{{ route('orders.index', array_merge(request()->except(['filter_customer_ids', 'page']), ['filter_customer_id' => $chip['customer_id']])) }}"
+                           class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition {{ (string)request('filter_customer_id') === (string)$chip['customer_id'] ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-neutral-700 border-indigo-200 hover:bg-indigo-100' }}">
+                            {{ $chip['label'] }} ({{ $chip['count'] }} CT • {{ number_format($chip['amount'], 0, ',', '.') }}₫)
+                        </a>
+                        @else
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/70 text-neutral-600 border border-neutral-200">
+                            {{ $chip['label'] }} ({{ $chip['count'] }} CT • {{ number_format($chip['amount'], 0, ',', '.') }}₫)
+                        </span>
+                        @endif
+                    @endforeach
                 </div>
+                @endif
             </div>
         @else
         {{-- Statistics Grid --}}
@@ -1063,9 +1107,47 @@
 <script>
     const ORDER_INVOICE_VOUCHER_IDS = @json($invoiceVoucherIds ?? []);
     const ORDER_INVOICE_MODE = @json(!empty($invoiceMode));
+    const ORDER_INVOICE_STORAGE_KEY = 'gervin_inv_orders_' + (ORDER_INVOICE_VOUCHER_IDS.length ? ORDER_INVOICE_VOUCHER_IDS.join('_') : 'all');
+
+    function getStoredInvoiceOrderIds() {
+        if (!ORDER_INVOICE_MODE) return [];
+        try {
+            const raw = sessionStorage.getItem(ORDER_INVOICE_STORAGE_KEY);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr.map(String) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function setStoredInvoiceOrderIds(ids) {
+        if (!ORDER_INVOICE_MODE) return;
+        try {
+            sessionStorage.setItem(ORDER_INVOICE_STORAGE_KEY, JSON.stringify(Array.from(new Set(ids.map(String)))));
+        } catch (e) {}
+    }
+
+    function clearInvoiceOrderStorage() {
+        try {
+            sessionStorage.removeItem(ORDER_INVOICE_STORAGE_KEY);
+        } catch (e) {}
+    }
+
+    function syncCurrentPageToInvoiceStorage() {
+        if (!ORDER_INVOICE_MODE) return [];
+        const allPageIds = Array.from(document.querySelectorAll('.bulk-order-checkbox')).map(cb => String(cb.value));
+        const checkedPageIds = Array.from(document.querySelectorAll('.bulk-order-checkbox:checked')).map(cb => String(cb.value));
+        const existing = getStoredInvoiceOrderIds().filter(id => !allPageIds.includes(id));
+        const merged = Array.from(new Set([...existing, ...checkedPageIds]));
+        setStoredInvoiceOrderIds(merged);
+        return merged;
+    }
 
     function goToPrepareInvoice() {
-        const selectedIds = Array.from(document.querySelectorAll('.bulk-order-checkbox:checked')).map(cb => cb.value);
+        const selectedIds = ORDER_INVOICE_MODE
+            ? syncCurrentPageToInvoiceStorage()
+            : Array.from(document.querySelectorAll('.bulk-order-checkbox:checked')).map(cb => cb.value);
+
         if (selectedIds.length === 0) {
             alert('Vui lòng tích chọn ít nhất 1 đơn hàng để xuất hóa đơn.');
             return;
@@ -1125,17 +1207,19 @@
     function updateBulkOrderSelection() {
         const selectedCheckboxes = document.querySelectorAll('.bulk-order-checkbox:checked');
         const selectedCount = selectedCheckboxes.length;
+        const storedIds = ORDER_INVOICE_MODE ? syncCurrentPageToInvoiceStorage() : [];
+        const effectiveCount = ORDER_INVOICE_MODE ? storedIds.length : selectedCount;
         const bulkBar = document.getElementById('bulkOrderActionBar');
         const countEl = document.getElementById('bulkSelectedCount');
         const selectAll = document.getElementById('bulkSelectAllOrders');
         const allCheckboxes = document.querySelectorAll('.bulk-order-checkbox');
 
         if (countEl) {
-            countEl.textContent = selectedCount;
+            countEl.textContent = effectiveCount;
         }
 
         if (bulkBar) {
-            bulkBar.classList.toggle('hidden', !isBulkDeleteMode() || selectedCount === 0);
+            bulkBar.classList.toggle('hidden', !isBulkDeleteMode() || effectiveCount === 0);
         }
 
         if (selectAll) {
@@ -1147,7 +1231,9 @@
     function clearBulkOrderSelection() {
         document.querySelectorAll('.bulk-order-checkbox').forEach(checkbox => {
             checkbox.checked = false;
+            checkbox.closest('tr')?.classList.remove('gervin-row-checked');
         });
+        clearInvoiceOrderStorage();
         updateBulkOrderSelection();
     }
 
@@ -1210,6 +1296,15 @@
 
         updateBulkDeleteToggleButton();
         if (ORDER_INVOICE_MODE) {
+            const restoredIds = getStoredInvoiceOrderIds();
+            if (restoredIds.length > 0) {
+                checkboxes.forEach(cb => {
+                    if (restoredIds.includes(String(cb.value))) {
+                        cb.checked = true;
+                        cb.closest('tr')?.classList.add('gervin-row-checked');
+                    }
+                });
+            }
             setBulkDeleteMode(true);
         } else {
             updateBulkOrderSelection();

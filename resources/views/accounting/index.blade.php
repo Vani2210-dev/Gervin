@@ -795,6 +795,8 @@ function goToOrdersForInvoice() {
         ));
         if (custIds.length === 1) {
             params.set('filter_customer_id', custIds[0]);
+        } else if (custIds.length > 1) {
+            params.set('filter_customer_ids', custIds.join(','));
         }
     }
 
