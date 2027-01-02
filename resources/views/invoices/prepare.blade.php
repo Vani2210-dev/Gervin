@@ -186,10 +186,11 @@
                     <select id="inv_customer_id" class="form-select form-select-sm rounded-lg border-neutral-300 text-xs" onchange="fillBuyerFromCustomer(this)">
                         <option value="">-- Khách lẻ / Tự nhập --</option>
                         @foreach($customers as $c)
+                            @php
+                                $cWardProv = implode(', ', array_values(array_filter([trim((string) ($c->ward ?? '')), trim((string) ($c->province ?? ''))])));
+                            @endphp
                             <option value="{{ $c->id }}"
-                                data-name="{{ $c->name }}"
-                                data-address="{{ $c->address }}"
-                                data-phone="{{ $c->phone }}"
+                                data-ward-province="{{ $cWardProv }}"
                                 {{ (int)($prepareData['buyer_defaults']['customer_id'] ?? 0) === (int)$c->id ? 'selected' : '' }}>
                                 {{ $c->customer_code ? "[{$c->customer_code}] " : '' }}{{ $c->name }}
                             </option>
@@ -423,8 +424,9 @@
             itemName: row.itemName || '',
             order_code: row.order_code || '',
             unitName: row.unitName || 'Lô',
-            quantity: Number(row.quantity || 1),
-            unitPrice: Number(row.unitPrice || 0),
+            quantity: Math.max(0.01, Math.round(Number(row.quantity || 1) * 100) / 100),
+            unitPrice: Math.round(Number(row.unitPrice || 0) * 100) / 100,
+            orig_unit_price: Math.round(Number(row.orig_unit_price || row.unitPrice || 0)),
             amount: Math.round(Number(row.amount || 0)),
             raw_amount: Math.round(Number(row.raw_amount || row.amount || 0)),
         })),
@@ -551,7 +553,7 @@
                         class="form-control form-control-sm text-xs rounded border-neutral-200 text-center px-1 py-1">
                 </td>
                 <td>
-                    <input type="number" step="0.001" min="0.001" value="${row.quantity}"
+                    <input type="number" step="0.01" min="0.01" value="${Math.round(Number(row.quantity || 0) * 100) / 100}"
                         onchange="onItemQtyOrPriceChange(${idx}, this.value, null)"
                         class="form-control form-control-sm text-xs rounded border-neutral-200 text-right px-1.5 py-1">
                 </td>
@@ -589,8 +591,11 @@
     function onItemQtyOrPriceChange(idx, newQty, newPrice) {
         const row = invoiceItems[idx];
         if (!row) return;
-        if (newQty !== null) row.quantity = Math.max(0.001, parseNum(newQty));
-        if (newPrice !== null) row.unitPrice = Math.max(0, parseNum(newPrice));
+        if (newQty !== null) row.quantity = Math.max(0.01, Math.round(parseNum(newQty) * 100) / 100);
+        if (newPrice !== null) {
+            row.unitPrice = Math.max(0, Math.round(parseNum(newPrice) * 100) / 100);
+            row.orig_unit_price = Math.round(row.unitPrice);
+        }
         row.amount = Math.round(row.quantity * row.unitPrice);
         renderInvoiceItems();
     }
@@ -599,6 +604,10 @@
         const row = invoiceItems[idx];
         if (!row) return;
         row.amount = Math.max(0, Math.round(parseNum(newAmt)));
+        const basePrice = Math.max(0, Math.round(Number(row.orig_unit_price || 0)));
+        if (basePrice > 0 && (row.amount / basePrice) >= 0.01) {
+            row.quantity = Math.max(0.01, Math.round((row.amount / basePrice) * 100) / 100);
+        }
         row.unitPrice = row.quantity > 0 ? Math.round((row.amount / row.quantity) * 100) / 100 : row.amount;
         renderInvoiceItems();
     }
@@ -636,24 +645,52 @@
         let running = 0;
         let maxIdx = 0;
         invoiceItems.forEach((row, idx) => {
-            let scaled = 0;
-            if (totalWeight > 0) {
-                scaled = Math.round(rev.preVat * (weights[idx] / totalWeight));
+            const scaledTarget = totalWeight > 0
+                ? (rev.preVat * (weights[idx] / totalWeight))
+                : (idx === 0 ? rev.preVat : 0);
+
+            const qtySafe = Math.max(0.01, Number(row.quantity || 1));
+            const basePrice = Math.max(0, Math.round(Number(row.orig_unit_price || row.unitPrice || (Number(row.raw_amount || 0) / qtySafe) || 0)));
+
+            let newQty, newPrice, newAmt;
+            if (basePrice > 0 && (scaledTarget / basePrice) >= 0.01) {
+                newQty = Math.max(0.01, Math.round((scaledTarget / basePrice) * 100) / 100);
+                newPrice = basePrice;
+                newAmt = Math.round(newQty * newPrice);
+            } else if (scaledTarget >= 100) {
+                newQty = 0.01;
+                newPrice = Math.round(scaledTarget / 0.01);
+                newAmt = Math.round(newQty * newPrice);
             } else {
-                scaled = idx === 0 ? rev.preVat : 0;
+                newQty = 1;
+                newPrice = Math.round(scaledTarget);
+                newAmt = newPrice;
             }
-            if (scaled > (invoiceItems[maxIdx]?.amount ?? -1)) maxIdx = idx;
-            row.amount = scaled;
-            row.unitPrice = row.quantity > 0 ? Math.round((scaled / row.quantity) * 100) / 100 : scaled;
-            running += scaled;
+
+            if (newAmt > (invoiceItems[maxIdx]?.amount ?? -1)) maxIdx = idx;
+            row.quantity = newQty;
+            row.unitPrice = newPrice;
+            row.orig_unit_price = basePrice > 0 ? basePrice : newPrice;
+            row.amount = newAmt;
+            running += newAmt;
         });
 
         const diff = rev.preVat - running;
         if (diff !== 0 && invoiceItems[maxIdx]) {
-            invoiceItems[maxIdx].amount = Math.max(0, invoiceItems[maxIdx].amount + diff);
-            invoiceItems[maxIdx].unitPrice = invoiceItems[maxIdx].quantity > 0
-                ? Math.round((invoiceItems[maxIdx].amount / invoiceItems[maxIdx].quantity) * 100) / 100
-                : invoiceItems[maxIdx].amount;
+            const maxRow = invoiceItems[maxIdx];
+            const newAmt = Math.max(0, maxRow.amount + diff);
+            const basePrice = Math.max(0, Math.round(Number(maxRow.orig_unit_price || 0)));
+            if (basePrice > 0 && (newAmt / basePrice) >= 0.01) {
+                maxRow.quantity = Math.max(0.01, Math.round((newAmt / basePrice) * 100) / 100);
+            }
+            const qty = Math.max(0.01, Math.round(Number(maxRow.quantity || 1) * 100) / 100);
+            maxRow.quantity = qty;
+            maxRow.amount = newAmt;
+            const exactUnit = newAmt / qty;
+            const roundedIntUnit = Math.round(exactUnit);
+            maxRow.unitPrice = (Math.abs(Math.round(roundedIntUnit * qty) - newAmt) <= 1)
+                ? roundedIntUnit
+                : Math.round(exactUnit * 100) / 100;
         }
 
         renderInvoiceItems();
@@ -686,10 +723,11 @@
                 grouped.set(key, { ...row });
             } else {
                 const ex = grouped.get(key);
-                ex.quantity = Math.round((ex.quantity + row.quantity) * 1000) / 1000;
+                ex.quantity = Math.max(0.01, Math.round((ex.quantity + row.quantity) * 100) / 100);
                 ex.amount = Math.round(ex.amount + row.amount);
                 ex.raw_amount = Math.round((ex.raw_amount || 0) + (row.raw_amount || 0));
-                ex.unitPrice = ex.quantity > 0 ? Math.round((ex.amount / ex.quantity) * 100) / 100 : ex.amount;
+                ex.unitPrice = ex.quantity > 0 ? Math.round(ex.amount / ex.quantity) : ex.amount;
+                ex.orig_unit_price = ex.unitPrice;
                 if (row.order_code && !ex.order_code.includes(row.order_code)) {
                     ex.order_code = [ex.order_code, row.order_code].filter(Boolean).join(', ');
                 }
@@ -709,6 +747,7 @@
             unitName: 'Lô',
             quantity: 1,
             unitPrice: rev.preVat,
+            orig_unit_price: rev.preVat,
             amount: rev.preVat,
             raw_amount: rev.preVat,
         }];
@@ -736,17 +775,11 @@
     function fillBuyerFromCustomer(sel) {
         const opt = sel.options[sel.selectedIndex];
         if (!opt || !opt.value) return;
-        const name = opt.dataset.name || '';
-        const addr = opt.dataset.address || '';
-        const phone = opt.dataset.phone || '';
-        if (name) {
-            document.getElementById('inv_buyer_name').value = name;
-            if (!document.getElementById('inv_buyer_legal_name').value) {
-                document.getElementById('inv_buyer_legal_name').value = name;
-            }
+        // Chỉ lấy Xã, Tỉnh từ Khách hàng; không ghi đè tên/SĐT (lấy từ Kế toán)
+        const wardProv = opt.dataset.wardProvince || '';
+        if (wardProv) {
+            document.getElementById('inv_buyer_address').value = wardProv;
         }
-        if (addr) document.getElementById('inv_buyer_address').value = addr;
-        if (phone) document.getElementById('inv_buyer_phone').value = phone;
     }
 
     function persistActiveTabState() {

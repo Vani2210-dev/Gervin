@@ -17,30 +17,7 @@ class OrderInvoiceSummaryService
      */
     public function buildPrepareData(array $orderIds, array $voucherIds = [], float $vatPercent = 10.0): array
     {
-        $cleanOrderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
-        $cleanVoucherIds = array_values(array_unique(array_filter(array_map('intval', $voucherIds))));
-
-        $orders = empty($cleanOrderIds)
-            ? collect()
-            : Order::with([
-                'customer:id,customer_code,name,phone,address,market_group_id',
-                'supplies.items',
-                'supplies.glassItems',
-                'paymentDetails',
-            ])
-                ->whereIn('id', $cleanOrderIds)
-                ->orderBy('order_date')
-                ->orderBy('id')
-                ->get();
-
-        $vouchers = empty($cleanVoucherIds)
-            ? collect()
-            : AccountingVoucher::with(['customer:id,customer_code,name,phone,address'])
-                ->whereIn('id', $cleanVoucherIds)
-                ->orderBy('accounting_date')
-                ->orderBy('id')
-                ->get();
-
+        [$orders, $vouchers] = $this->loadOrdersAndVouchers($orderIds, $voucherIds);
         return $this->buildDataFromCollections($orders, $vouchers, $vatPercent);
     }
 
@@ -52,29 +29,7 @@ class OrderInvoiceSummaryService
      */
     public function buildPrepareGroups(array $orderIds, array $voucherIds = [], float $vatPercent = 10.0): array
     {
-        $cleanOrderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
-        $cleanVoucherIds = array_values(array_unique(array_filter(array_map('intval', $voucherIds))));
-
-        $orders = empty($cleanOrderIds)
-            ? collect()
-            : Order::with([
-                'customer:id,customer_code,name,phone,address,market_group_id',
-                'supplies.items',
-                'supplies.glassItems',
-                'paymentDetails',
-            ])
-                ->whereIn('id', $cleanOrderIds)
-                ->orderBy('order_date')
-                ->orderBy('id')
-                ->get();
-
-        $vouchers = empty($cleanVoucherIds)
-            ? collect()
-            : AccountingVoucher::with(['customer:id,customer_code,name,phone,address'])
-                ->whereIn('id', $cleanVoucherIds)
-                ->orderBy('accounting_date')
-                ->orderBy('id')
-                ->get();
+        [$orders, $vouchers] = $this->loadOrdersAndVouchers($orderIds, $voucherIds);
 
         $orderBuckets = [];
         $codeToBucketKey = [];
@@ -219,6 +174,13 @@ class OrderInvoiceSummaryService
         $primaryCustomer = $this->resolvePrimaryCustomer($orders, $vouchers);
         $primaryVoucher = $vouchers->first();
 
+        // Chỉ lấy Xã (ward) + Tỉnh (province) từ Khách hàng; Tên đơn vị/người mua & địa chỉ dự phòng lấy bên /accounting, KHÔNG lấy SĐT/tên từ Khách hàng hay Đơn hàng
+        $wardPart = trim((string) ($primaryCustomer?->ward ?? ''));
+        $provincePart = trim((string) ($primaryCustomer?->province ?? ''));
+        $wardProvince = implode(', ', array_values(array_filter([$wardPart, $provincePart])));
+        $accountingObjectName = trim((string) ($primaryVoucher?->object_name ?? ''));
+        $accountingAddress = trim((string) ($primaryVoucher?->address ?? ''));
+
         return [
             'orders'               => $orders,
             'order_summaries'      => $orderSummaries,
@@ -237,11 +199,11 @@ class OrderInvoiceSummaryService
             'tax_amount'           => $vatCalc['tax_amount'],
             'buyer_defaults'       => [
                 'customer_id'      => $primaryCustomer?->id,
-                'buyerName'        => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ($orders->first()?->customer_name ?: '')),
-                'buyerLegalName'   => $primaryCustomer?->name ?: ($primaryVoucher?->object_name ?: ''),
+                'buyerName'        => $accountingObjectName,
+                'buyerLegalName'   => $accountingObjectName,
                 'buyerTaxCode'     => '',
-                'buyerAddressLine' => $primaryCustomer?->address ?: ($primaryVoucher?->address ?: ($orders->first()?->address ?: '')),
-                'buyerPhoneNumber' => $primaryCustomer?->phone ?: ($orders->first()?->phone ?: ''),
+                'buyerAddressLine' => $wardProvince !== '' ? $wardProvince : $accountingAddress,
+                'buyerPhoneNumber' => '',
                 'buyerEmail'       => '',
             ],
         ];
@@ -311,16 +273,20 @@ class OrderInvoiceSummaryService
                         $prodName = trim((string) ($gItem->product_name ?? ''));
                         $label = $supplyName !== '' ? $supplyName : ($prodName ?: 'Sản phẩm kính');
 
+                        $cleanQty = max(0.01, round($qty, 2));
+                        $cleanPrice = $unitPrice > 0 ? round($unitPrice, 0) : round($amount / $cleanQty, 0);
+
                         $lines[] = [
-                            'order_id'   => $order->id,
-                            'order_code' => $orderCode,
-                            'source'     => 'supply_glass',
-                            'itemCode'   => trim((string) ($supplyCode ?: $gItem->product_code)) ?: 'KINH',
-                            'itemName'   => $label,
-                            'unitName'   => $unit,
-                            'quantity'   => round($qty, 3),
-                            'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
-                            'raw_amount' => $amount,
+                            'order_id'        => $order->id,
+                            'order_code'      => $orderCode,
+                            'source'          => 'supply_glass',
+                            'itemCode'        => trim((string) ($supplyCode ?: $gItem->product_code)) ?: 'KINH',
+                            'itemName'        => $label,
+                            'unitName'        => $unit,
+                            'quantity'        => $cleanQty,
+                            'unitPrice'       => $cleanPrice,
+                            'orig_unit_price' => $cleanPrice,
+                            'raw_amount'      => $amount,
                         ];
                     }
                 } elseif ($supplyType !== 'min_late') {
@@ -362,16 +328,20 @@ class OrderInvoiceSummaryService
                             $label = $prodName ?: 'Sản phẩm Acrylic';
                         }
 
+                        $cleanQty = max(0.01, round($qty, 2));
+                        $cleanPrice = $unitPrice > 0 ? round($unitPrice, 0) : round($amount / $cleanQty, 0);
+
                         $lines[] = [
-                            'order_id'   => $order->id,
-                            'order_code' => $orderCode,
-                            'source'     => 'supply_acrylic',
-                            'itemCode'   => $supplyCode ?: 'ACRYLIC',
-                            'itemName'   => $label,
-                            'unitName'   => $unit,
-                            'quantity'   => round($qty, 3),
-                            'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
-                            'raw_amount' => $amount,
+                            'order_id'        => $order->id,
+                            'order_code'      => $orderCode,
+                            'source'          => 'supply_acrylic',
+                            'itemCode'        => $supplyCode ?: 'ACRYLIC',
+                            'itemName'        => $label,
+                            'unitName'        => $unit,
+                            'quantity'        => $cleanQty,
+                            'unitPrice'       => $cleanPrice,
+                            'orig_unit_price' => $cleanPrice,
+                            'raw_amount'      => $amount,
                         ];
                     }
                 }
@@ -399,16 +369,21 @@ class OrderInvoiceSummaryService
                 continue;
             }
 
+            $cleanQty = max(0.01, round($qty, 2));
+            $combinedUnit = $price + $priceOnly;
+            $cleanPrice = $combinedUnit > 0 ? round($combinedUnit, 0) : round($amount / $cleanQty, 0);
+
             $lines[] = [
-                'order_id'   => $order->id,
-                'order_code' => $orderCode,
-                'source'     => 'payment_detail',
-                'itemCode'   => 'DV',
-                'itemName'   => $name,
-                'unitName'   => trim((string) ($detail->unit ?? '')) ?: 'Lần',
-                'quantity'   => round($qty, 3),
-                'unitPrice'  => $qty > 0 ? round($amount / $qty, 2) : $amount,
-                'raw_amount' => $amount,
+                'order_id'        => $order->id,
+                'order_code'      => $orderCode,
+                'source'          => 'payment_detail',
+                'itemCode'        => 'DV',
+                'itemName'        => $name,
+                'unitName'        => trim((string) ($detail->unit ?? '')) ?: 'Lần',
+                'quantity'        => $cleanQty,
+                'unitPrice'       => $cleanPrice,
+                'orig_unit_price' => $cleanPrice,
+                'raw_amount'      => $amount,
             ];
         }
 
@@ -416,15 +391,16 @@ class OrderInvoiceSummaryService
         if (empty($lines) && (float) ($order->total_amount ?? 0) > 0) {
             $fallbackAmt = round((float) $order->total_amount, 0);
             $lines[] = [
-                'order_id'   => $order->id,
-                'order_code' => $orderCode,
-                'source'     => 'order_total',
-                'itemCode'   => $orderCode,
-                'itemName'   => 'Gia công & vật tư theo đơn hàng ' . $orderCode,
-                'unitName'   => 'Đơn',
-                'quantity'   => 1,
-                'unitPrice'  => $fallbackAmt,
-                'raw_amount' => $fallbackAmt,
+                'order_id'        => $order->id,
+                'order_code'      => $orderCode,
+                'source'          => 'order_total',
+                'itemCode'        => $orderCode,
+                'itemName'        => 'Gia công & vật tư theo đơn hàng ' . $orderCode,
+                'unitName'        => 'Đơn',
+                'quantity'        => 1,
+                'unitPrice'       => $fallbackAmt,
+                'orig_unit_price' => $fallbackAmt,
+                'raw_amount'      => $fallbackAmt,
             ];
         }
 
@@ -452,23 +428,29 @@ class OrderInvoiceSummaryService
             $orderCode = trim((string) ($row['order_code'] ?? ''));
 
             if (!isset($grouped[$key])) {
+                $cleanQty = max(0.01, round($qty, 2));
+                $basePrice = (float) ($row['orig_unit_price'] ?? $row['unitPrice'] ?? 0);
+                $cleanPrice = $basePrice > 0 ? round($basePrice, 0) : round($amt / $cleanQty, 0);
                 $grouped[$key] = [
-                    'order_id'    => $row['order_id'] ?? null,
-                    'order_codes' => $orderCode !== '' ? [$orderCode] : [],
-                    'order_code'  => $orderCode,
-                    'source'      => $row['source'] ?? 'merged',
-                    'itemCode'    => trim((string) ($row['itemCode'] ?? 'SP')) ?: 'SP',
-                    'itemName'    => $name,
-                    'unitName'    => $unit,
-                    'quantity'    => $qty,
-                    'unitPrice'   => $qty > 0 ? round($amt / $qty, 2) : $amt,
-                    'raw_amount'  => $amt,
+                    'order_id'        => $row['order_id'] ?? null,
+                    'order_codes'     => $orderCode !== '' ? [$orderCode] : [],
+                    'order_code'      => $orderCode,
+                    'source'          => $row['source'] ?? 'merged',
+                    'itemCode'        => trim((string) ($row['itemCode'] ?? 'SP')) ?: 'SP',
+                    'itemName'        => $name,
+                    'unitName'        => $unit,
+                    'quantity'        => $cleanQty,
+                    'unitPrice'       => $cleanPrice,
+                    'orig_unit_price' => $cleanPrice,
+                    'raw_amount'      => $amt,
                 ];
             } else {
-                $grouped[$key]['quantity'] = round($grouped[$key]['quantity'] + $qty, 3);
+                $grouped[$key]['quantity'] = max(0.01, round($grouped[$key]['quantity'] + $qty, 2));
                 $grouped[$key]['raw_amount'] = round($grouped[$key]['raw_amount'] + $amt, 0);
                 $newQty = $grouped[$key]['quantity'];
-                $grouped[$key]['unitPrice'] = $newQty > 0 ? round($grouped[$key]['raw_amount'] / $newQty, 2) : $grouped[$key]['raw_amount'];
+                $avgPrice = $newQty > 0 ? round($grouped[$key]['raw_amount'] / $newQty, 0) : $grouped[$key]['raw_amount'];
+                $grouped[$key]['unitPrice'] = $avgPrice;
+                $grouped[$key]['orig_unit_price'] = $avgPrice;
 
                 if ($orderCode !== '' && !in_array($orderCode, $grouped[$key]['order_codes'], true)) {
                     $grouped[$key]['order_codes'][] = $orderCode;
@@ -481,8 +463,9 @@ class OrderInvoiceSummaryService
     }
 
     /**
-     * Phân bổ tổng tiền trước VAT mục tiêu lên từng dòng hàng theo tỷ lệ thành tiền gốc,
-     * đảm bảo SUM(amount) === targetPreVat và SUM(taxAmount) === round(withVat - preVat).
+     * Phân bổ tổng tiền trước VAT mục tiêu lên từng dòng hàng:
+     * ưu tiên điều chỉnh SỐ LƯỢNG (làm tròn tối đa 2 chữ số thập phân) và giữ ĐƠN GIÁ gần đơn giá gốc,
+     * phần dư làm tròn được cân đối vào dòng lớn nhất để SUM(amount) === targetPreVat chính xác từng đồng.
      */
     public function allocatePreVatAcrossItems(array $items, float $targetPreVat, float $vatPercent = 10.0): array
     {
@@ -494,52 +477,102 @@ class OrderInvoiceSummaryService
         $rawSum = array_sum(array_map(fn ($r) => max(0.0, (float) ($r['raw_amount'] ?? 0)), $items));
         $result = [];
         $runningPreVat = 0.0;
-        $count = count($items);
         $maxIdx = 0;
 
         foreach ($items as $idx => $item) {
             $rawAmt = max(0.0, (float) ($item['raw_amount'] ?? 0));
-            $qty = max(0.001, (float) ($item['quantity'] ?? 1));
+            $origQty = max(0.01, round((float) ($item['quantity'] ?? 1), 2));
+            $basePrice = max(0.0, round((float) ($item['orig_unit_price'] ?? $item['unitPrice'] ?? ($rawAmt / $origQty)), 0));
 
             if ($rawSum > 0 && $targetPreVat > 0) {
-                $scaled = round($targetPreVat * ($rawAmt / $rawSum), 0);
+                $scaledTarget = $targetPreVat * ($rawAmt / $rawSum);
             } else {
-                $scaled = $idx === 0 ? $targetPreVat : 0.0;
+                $scaledTarget = $idx === 0 ? $targetPreVat : 0.0;
             }
 
-            if ($scaled > ($result[$maxIdx]['amount'] ?? -1)) {
+            if ($basePrice > 0 && ($scaledTarget / $basePrice) >= 0.01) {
+                $newQty = max(0.01, round($scaledTarget / $basePrice, 2));
+                $newUnitPrice = $basePrice;
+                $newAmount = round($newQty * $newUnitPrice, 0);
+            } elseif ($scaledTarget >= 100) {
+                $newQty = 0.01;
+                $newUnitPrice = round($scaledTarget / 0.01, 0);
+                $newAmount = round($newQty * $newUnitPrice, 0);
+            } else {
+                $newQty = 1.0;
+                $newUnitPrice = round($scaledTarget, 0);
+                $newAmount = $newUnitPrice;
+            }
+
+            if ($newAmount > ($result[$maxIdx]['amount'] ?? -1)) {
                 $maxIdx = $idx;
             }
 
-            $runningPreVat += $scaled;
+            $runningPreVat += $newAmount;
             $result[] = array_merge($item, [
-                'quantity'  => $qty,
-                'amount'    => $scaled,
-                'unitPrice' => $qty > 0 ? round($scaled / $qty, 2) : $scaled,
+                'quantity'        => $newQty,
+                'unitPrice'       => $newUnitPrice,
+                'orig_unit_price' => $basePrice > 0 ? $basePrice : $newUnitPrice,
+                'amount'          => $newAmount,
             ]);
         }
 
-        // Bù phần dư làm tròn (± vài đồng) vào dòng lớn nhất để tổng === targetPreVat tuyệt đối
+        // Bù phần dư làm tròn vào dòng lớn nhất -> giữ số lượng tối đa 2 số lẻ và chỉ chỉnh nhẹ đơn giá dòng cân đối
         $diff = round($targetPreVat - $runningPreVat, 0);
         if ($diff != 0.0 && isset($result[$maxIdx])) {
             $newAmt = max(0.0, round($result[$maxIdx]['amount'] + $diff, 0));
-            $qty = max(0.001, (float) $result[$maxIdx]['quantity']);
+            $basePrice = max(0.0, (float) ($result[$maxIdx]['orig_unit_price'] ?? 0));
+            if ($basePrice > 0 && ($newAmt / $basePrice) >= 0.01) {
+                $result[$maxIdx]['quantity'] = max(0.01, round($newAmt / $basePrice, 2));
+            }
+            $qty = max(0.01, round((float) $result[$maxIdx]['quantity'], 2));
+            $result[$maxIdx]['quantity'] = $qty;
             $result[$maxIdx]['amount'] = $newAmt;
-            $result[$maxIdx]['unitPrice'] = round($newAmt / $qty, 2);
+            $exactUnit = $newAmt / $qty;
+            $roundedIntUnit = round($exactUnit, 0);
+            $result[$maxIdx]['unitPrice'] = (abs(round($roundedIntUnit * $qty, 0) - $newAmt) <= 1)
+                ? $roundedIntUnit
+                : round($exactUnit, 2);
         }
 
-        // Tính thuế VAT từng dòng và cân chỉnh 1đ nếu cần
-        $targetTotalTax = $vatPercent > 0 ? round($targetPreVat * $vatPercent / 100, 0) : 0.0;
-        $runningTax = 0.0;
-        foreach ($result as $idx => &$row) {
+        // Tính thuế VAT từng dòng
+        foreach ($result as &$row) {
             $row['taxPercentage'] = $vatPercent;
             $row['taxAmount'] = $vatPercent > 0 ? round($row['amount'] * $vatPercent / 100, 0) : 0.0;
             $row['amountWithTax'] = round($row['amount'] + $row['taxAmount'], 0);
-            $runningTax += $row['taxAmount'];
         }
         unset($row);
 
         return $result;
+    }
+
+    private function loadOrdersAndVouchers(array $orderIds, array $voucherIds): array
+    {
+        $cleanOrderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
+        $cleanVoucherIds = array_values(array_unique(array_filter(array_map('intval', $voucherIds))));
+
+        $orders = empty($cleanOrderIds)
+            ? collect()
+            : Order::with([
+                'customer:id,customer_code,name,ward,province,market_group_id',
+                'supplies.items',
+                'supplies.glassItems',
+                'paymentDetails',
+            ])
+                ->whereIn('id', $cleanOrderIds)
+                ->orderBy('order_date')
+                ->orderBy('id')
+                ->get();
+
+        $vouchers = empty($cleanVoucherIds)
+            ? collect()
+            : AccountingVoucher::with(['customer:id,customer_code,name,ward,province'])
+                ->whereIn('id', $cleanVoucherIds)
+                ->orderBy('accounting_date')
+                ->orderBy('id')
+                ->get();
+
+        return [$orders, $vouchers];
     }
 
     private function resolvePrimaryCustomer(Collection $orders, Collection $vouchers): ?\App\Models\Customer

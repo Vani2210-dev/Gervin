@@ -107,7 +107,7 @@ class ElectronicInvoiceController extends Controller
                 ->with('error', 'Không tìm thấy đơn hàng hợp lệ trong danh sách đã chọn.');
         }
 
-        $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'address', 'phone']);
+        $customers = Customer::orderBy('name')->get(['id', 'customer_code', 'name', 'ward', 'province']);
         $firstGroup = $groupsData['groups'][0];
 
         return view('invoices.prepare', [
