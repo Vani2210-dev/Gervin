@@ -170,7 +170,7 @@
                     Hồ sơ V-Invoice &amp; Thông tin người mua
                 </h6>
                 <div class="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-100">
-                    @php $defMode = $vinvoiceConfig['default_mode'] ?? 'tpt'; @endphp
+                    @php $defMode = trim((string) ($prepareData['buyer_defaults']['buyerTaxCode'] ?? '')) !== '' ? 'tpt' : 'mpt'; @endphp
                     <button type="button" id="btnModeTpt" onclick="switchInvoiceMode('tpt')"
                         class="px-2.5 py-0.5 rounded-md text-xs font-bold transition {{ $defMode === 'tpt' ? 'bg-blue-600 text-white shadow-xs' : 'text-neutral-600' }}">
                         TPT (Thường)
@@ -419,9 +419,8 @@
             invoiceSeries: @json($vinvoiceConfig['mpt_invoice_series'] ?? ''),
         },
     };
-    let currentInvoiceMode = @json($vinvoiceConfig['default_mode'] ?? 'tpt');
+    let currentInvoiceMode = @json(trim((string) ($prepareData['buyer_defaults']['buyerTaxCode'] ?? '')) !== '' ? 'tpt' : 'mpt');
     let currentTransactionUuid = '';
-    const DEFAULT_INV_MODE = currentInvoiceMode;
 
     const TAX_PRODUCTS_MAP = @json($taxProductsMap ?? []);
     const SAVE_TAX_PRODUCT_URL = '{{ route("invoices.tax-products.upsert") }}';
@@ -430,60 +429,66 @@
         return String(code || '').replace(/\s+/g, '').trim().toUpperCase();
     }
 
-    const invoiceGroups = @json($allGroups).map((grp, idx) => ({
-        group_index: idx,
-        group_key: grp.group_key || ('g_' + idx),
-        customer_id: grp.customer_id || '',
-        customer_code: grp.customer_code || '',
-        customer_name: grp.customer_name || ('Khách ' + (idx + 1)),
-        customer_label: grp.customer_label || grp.customer_name || ('Khách ' + (idx + 1)),
-        order_ids: grp.order_ids || [],
-        voucher_ids: grp.voucher_ids || [],
-        order_summaries: grp.order_summaries || [],
-        order_codes: (grp.order_summaries || []).map(o => o.order_code),
-        orders_total_amount: Math.round(Number(grp.orders_total_amount || 0)),
-        raw_items_total: Math.round(Number(grp.raw_items_total || 0)),
-        unmerged_items_count: Number(grp.unmerged_items_count || 0),
-        vouchers_total: Math.round(Number(grp.vouchers_total || 0)),
-        target_total_with_tax: Math.round(Number(grp.target_with_vat || 0)),
-        target_pre_vat: Math.round(Number(grp.pre_vat_amount || 0)),
-        target_tax_amount: Math.round(Number(grp.tax_amount || 0)),
-        vat_percent: Number(grp.vat_percent ?? 10),
-        calc_mode: grp.calc_mode || (Number(grp.vouchers_total || 0) > 0 ? 'reverse' : 'forward'),
-        pre_vat_percent: Number(grp.pre_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? (grp.vat_percent ?? 10) : 0)),
-        after_vat_percent: Number(grp.after_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? 0 : (grp.vat_percent ?? 10))),
-        mode: DEFAULT_INV_MODE,
-        invoice_type: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceType || '1',
-        template_code: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).templateCode || '',
-        invoice_series: (INVOICE_PROFILES[DEFAULT_INV_MODE] || INVOICE_PROFILES.tpt).invoiceSeries || '',
-        buyer_name: grp.buyer_defaults?.buyerName || '',
-        buyer_legal_name: grp.buyer_defaults?.buyerLegalName || '',
-        buyer_tax_code: grp.buyer_defaults?.buyerTaxCode || '',
-        buyer_address: grp.buyer_defaults?.buyerAddressLine || '',
-        buyer_email: grp.buyer_defaults?.buyerEmail || '',
-        buyer_phone: grp.buyer_defaults?.buyerPhoneNumber || '',
-        payment_method: 'TM/CK',
-        payment_status: true,
-        invoice_note: '',
-        transaction_uuid: '',
-        invoice_id: null,
-        invoice_no: '',
-        save_status: 'pending', // pending | draft | issued | failed
-        error_message: '',
-        items: (grp.calibrated_items || []).map(row => ({
-            itemCode: row.itemCode || 'SP',
-            itemName: row.itemName || '',
-            tax_product_matched: Boolean(row.tax_product_matched),
-            tax_product_dirty: false,
-            order_code: row.order_code || '',
-            unitName: row.unitName || 'Lô',
-            quantity: Math.max(0.0001, Math.round(Number(row.quantity || 1) * 10000) / 10000),
-            unitPrice: Math.round(Number(row.unitPrice || 0) * 100) / 100,
-            orig_unit_price: Math.round(Number(row.orig_unit_price || row.unitPrice || 0)),
-            amount: Math.round(Number(row.amount || 0)),
-            raw_amount: Math.round(Number(row.raw_amount || row.amount || 0)),
-        })),
-    }));
+    const invoiceGroups = @json($allGroups).map((grp, idx) => {
+        const grpTaxCode = String(grp.buyer_defaults?.buyerTaxCode || '').trim();
+        const grpMode = grpTaxCode !== '' ? 'tpt' : 'mpt';
+        const grpProf = INVOICE_PROFILES[grpMode] || INVOICE_PROFILES.tpt;
+        return {
+            group_index: idx,
+            group_key: grp.group_key || ('g_' + idx),
+            customer_id: grp.customer_id || '',
+            customer_code: grp.customer_code || '',
+            customer_name: grp.customer_name || ('Khách ' + (idx + 1)),
+            customer_label: grp.customer_label || grp.customer_name || ('Khách ' + (idx + 1)),
+            order_ids: grp.order_ids || [],
+            voucher_ids: grp.voucher_ids || [],
+            order_summaries: grp.order_summaries || [],
+            order_codes: (grp.order_summaries || []).map(o => o.order_code),
+            orders_total_amount: Math.round(Number(grp.orders_total_amount || 0)),
+            raw_items_total: Math.round(Number(grp.raw_items_total || 0)),
+            unmerged_items_count: Number(grp.unmerged_items_count || 0),
+            vouchers_total: Math.round(Number(grp.vouchers_total || 0)),
+            target_total_with_tax: Math.round(Number(grp.target_with_vat || 0)),
+            target_pre_vat: Math.round(Number(grp.pre_vat_amount || 0)),
+            target_tax_amount: Math.round(Number(grp.tax_amount || 0)),
+            vat_percent: Number(grp.vat_percent ?? 10),
+            calc_mode: grp.calc_mode || (Number(grp.vouchers_total || 0) > 0 ? 'reverse' : 'forward'),
+            pre_vat_percent: Number(grp.pre_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? (grp.vat_percent ?? 10) : 0)),
+            after_vat_percent: Number(grp.after_vat_percent ?? (Number(grp.vouchers_total || 0) > 0 ? 0 : (grp.vat_percent ?? 10))),
+            mode: grpMode,
+            invoice_type: grpProf.invoiceType || '1',
+            template_code: grpProf.templateCode || '',
+            invoice_series: grpProf.invoiceSeries || '',
+            buyer_name: grp.buyer_defaults?.buyerName || '',
+            initial_buyer_name: grp.buyer_defaults?.buyerName || '',
+            buyer_legal_name: grp.buyer_defaults?.buyerLegalName || '',
+            buyer_tax_code: grpTaxCode,
+            buyer_address: grp.buyer_defaults?.buyerAddressLine || '',
+            buyer_email: grp.buyer_defaults?.buyerEmail || '',
+            buyer_phone: grp.buyer_defaults?.buyerPhoneNumber || '',
+            payment_method: 'TM/CK',
+            payment_status: true,
+            invoice_note: '',
+            transaction_uuid: '',
+            invoice_id: null,
+            invoice_no: '',
+            save_status: 'pending', // pending | draft | issued | failed
+            error_message: '',
+            items: (grp.calibrated_items || []).map(row => ({
+                itemCode: row.itemCode || 'SP',
+                itemName: row.itemName || '',
+                tax_product_matched: Boolean(row.tax_product_matched),
+                tax_product_dirty: false,
+                order_code: row.order_code || '',
+                unitName: row.unitName || 'Lô',
+                quantity: Math.max(0.0001, Math.round(Number(row.quantity || 1) * 10000) / 10000),
+                unitPrice: Math.round(Number(row.unitPrice || 0) * 100) / 100,
+                orig_unit_price: Math.round(Number(row.orig_unit_price || row.unitPrice || 0)),
+                amount: Math.round(Number(row.amount || 0)),
+                raw_amount: Math.round(Number(row.raw_amount || row.amount || 0)),
+            })),
+        };
+    });
 
     let activeGroupIdx = 0;
     let SOURCE_ORDER_IDS = invoiceGroups[0]?.order_ids || [];
@@ -1085,6 +1090,9 @@
         const cleaned = normalizeTaxInput(rawTrim);
 
         if (rawTrim !== '') {
+            if (currentInvoiceMode !== 'tpt') {
+                switchInvoiceMode('tpt');
+            }
             const buyerNameEl = document.getElementById('inv_buyer_name');
             if (buyerNameEl && buyerNameEl.value !== '') {
                 buyerNameEl.value = '';
@@ -1094,10 +1102,21 @@
         clearTimeout(_taxLookupTimer);
         if (!cleaned) {
             _lastAutoLookedTax = '';
+            if (currentInvoiceMode !== 'mpt') {
+                switchInvoiceMode('mpt');
+            }
+            const legalEl = document.getElementById('inv_buyer_legal_name');
+            if (legalEl) legalEl.value = '';
+            const buyerNameEl = document.getElementById('inv_buyer_name');
+            const grp = invoiceGroups[activeGroupIdx];
+            if (buyerNameEl && !buyerNameEl.value && grp?.initial_buyer_name) {
+                buyerNameEl.value = grp.initial_buyer_name;
+            }
             if (statusEl) {
                 statusEl.textContent = '';
                 statusEl.className = 'text-[10px] font-medium truncate';
             }
+            persistActiveTabState();
             return;
         }
 
@@ -1255,12 +1274,13 @@
         const btnTpt = document.getElementById('btnModeTpt');
         const btnMpt = document.getElementById('btnModeMpt');
         if (mode === 'mpt') {
-            btnMpt.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-purple-600 text-white shadow-xs';
-            btnTpt.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition text-neutral-600';
+            btnMpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition bg-purple-600 text-white shadow-xs';
+            btnTpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition text-neutral-600';
         } else {
-            btnTpt.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-blue-600 text-white shadow-xs';
-            btnMpt.className = 'px-2.5 py-1 rounded-md text-xs font-bold transition text-neutral-600';
+            btnTpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition bg-blue-600 text-white shadow-xs';
+            btnMpt.className = 'px-2.5 py-0.5 rounded-md text-xs font-bold transition text-neutral-600';
         }
+        persistActiveTabState();
     }
 
     function fillBuyerFromCustomer(sel) {
@@ -1274,6 +1294,7 @@
         const wardProv = opt.dataset.wardProvince || '';
 
         if (taxCode) {
+            switchInvoiceMode('tpt');
             document.getElementById('inv_buyer_tax_code').value = taxCode;
             document.getElementById('inv_buyer_name').value = '';
             _lastAutoLookedTax = taxCode;
@@ -1282,6 +1303,7 @@
             else if (wardProv) document.getElementById('inv_buyer_address').value = wardProv;
             if (taxEmail) document.getElementById('inv_buyer_email').value = taxEmail;
         } else {
+            switchInvoiceMode('mpt');
             document.getElementById('inv_buyer_tax_code').value = '';
             document.getElementById('inv_buyer_legal_name').value = '';
             _lastAutoLookedTax = '';
