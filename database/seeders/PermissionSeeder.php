@@ -163,6 +163,12 @@ class PermissionSeeder extends Seeder
 
             // Sequence permissions (Sắp xếp đơn hàng)
             'view sequence',
+
+            // Accounting permissions (Kế toán)
+            'view accounting',
+            'add accounting',
+            'edit accounting',
+            'delete accounting',
         ];
 
 

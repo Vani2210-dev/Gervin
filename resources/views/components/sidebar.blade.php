@@ -69,7 +69,7 @@
 
 
             {{-- Nhóm Nghiệp vụ & Đơn hàng --}}
-            @if(auth()->check() && (auth()->user()->can('view customer') || auth()->user()->can('view order') || auth()->user()->can('view revenue report') || auth()->user()->hasRole('Admin')))
+            @if(auth()->check() && (auth()->user()->can('view customer') || auth()->user()->can('view order') || auth()->user()->can('view revenue report') || auth()->user()->can('view accounting') || auth()->user()->hasRole('Admin')))
             <li class="sidebar-menu-group-title">Kinh doanh & Đơn hàng</li>
             @endif
 
@@ -96,6 +96,15 @@
                 </a>
             </li>
             @endif
+
+            @can('view accounting')
+            <li class="{{ request()->routeIs('accounting.*') ? 'active-page' : '' }}">
+                <a href="{{ route('accounting.index') }}">
+                    <iconify-icon icon="solar:calculator-minimalistic-bold-duotone" class="menu-icon"></iconify-icon>
+                    <span>Kế toán</span>
+                </a>
+            </li>
+            @endcan
 
             @can('view order')
             <li>

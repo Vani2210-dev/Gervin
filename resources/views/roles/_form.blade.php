@@ -10,6 +10,7 @@
         'media'         => 'Tệp tin',
         'supply'        => 'Vật tư',
         'customer'      => 'Khách hàng',
+        'accounting'    => 'Kế toán',
         'order'         => 'Đơn hàng',
         'market group'  => 'Nhóm thị trường',
         'warehouse'     => 'Kho vật tư',

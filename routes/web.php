@@ -18,6 +18,7 @@ use App\Http\Controllers\MediaController;
 use App\Http\Controllers\WoodBoardController;
 use App\Http\Controllers\CncTemplateController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QrCodeGeneratorController;
 use App\Http\Controllers\OrderSequenceController;
@@ -611,6 +612,20 @@ Route::middleware(['auth'])->prefix('reports')->name('reports.')->group(function
     Route::get('/collections/export', [RevenueReportController::class, 'exportCollections'])->name('collections.export');
     Route::post('/revenue/target', [RevenueReportController::class, 'saveTarget'])->name('revenue.target');
     Route::get('/revenue/get-target', [RevenueReportController::class, 'getTarget'])->name('revenue.get-target');
+});
+
+// Kế toán (Thu, Chi tiền - độc lập công nợ khách hàng)
+Route::middleware(['auth'])->prefix('accounting')->name('accounting.')->group(function () {
+    Route::get('/', [AccountingController::class, 'index'])->name('index');
+    Route::get('/excel-values', [AccountingController::class, 'excelValues'])->name('excel-values');
+    Route::get('/export', [AccountingController::class, 'export'])->name('export');
+    Route::get('/sample', [AccountingController::class, 'downloadSample'])->name('sample');
+    Route::post('/import', [AccountingController::class, 'import'])->name('import');
+    Route::post('/relink-customers', [AccountingController::class, 'relinkCustomers'])->name('relink-customers');
+    Route::post('/', [AccountingController::class, 'store'])->name('store');
+    Route::put('/{voucher}', [AccountingController::class, 'update'])->name('update');
+    Route::delete('/bulk-destroy', [AccountingController::class, 'bulkDestroy'])->name('bulk-destroy');
+    Route::delete('/{voucher}', [AccountingController::class, 'destroy'])->name('destroy');
 });
 
 // Quản lý Xe & Nhật ký đổ dầu
